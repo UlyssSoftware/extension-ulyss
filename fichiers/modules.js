@@ -37,7 +37,9 @@
   // Modules RÉSERVÉS (28/11/2026) : coupés pour tout le monde d'office, sur tous les postes et sans passer par le serveur.
   // Ils ne s'allument que poste par poste, avec le code d'accès (« Sur ce poste »). « Activité commerciale » : Guillaume seul pour le moment.
   const RESERVES = ['commercial', 'dashboard2', 'projet', 'factures'];   // « Gestion de projet » : Guillaume seul pour le moment (29/11/2026)
-  const avecReserves = (c) => c.concat(RESERVES.filter((n) => c.indexOf(n) < 0));
+  // 29/11/2026, 15 h 09 (Guillaume) : un module réservé peut être OUVERT à tout le monde depuis les réglages (code d'accès).
+  // Le serveur ne garde qu'une liste de mots : « ouvert-<module> » dans cette liste = module réservé ouvert à tous.
+  const avecReserves = (c) => c.concat(RESERVES.filter((n) => c.indexOf(n) < 0 && c.indexOf('ouvert-' + n) < 0));
   const lire = () => { try { const m = JSON.parse(localStorage.getItem(CLE) || 'null'); return m && typeof m === 'object' ? { coupes: avecReserves(m.coupes || []), poste: m.poste || [], exempt: m.exempt || [], quand: m.quand || 0 } : { coupes: avecReserves([]), poste: [], exempt: [], quand: 0 }; } catch (e) { return { coupes: avecReserves([]), poste: [], exempt: [], quand: 0 }; } };
   const garder = (m) => { try { localStorage.setItem(CLE, JSON.stringify(m)); } catch (e) {} };
   // État au chargement de la page : c'est lui qui vaut jusqu'au rechargement (pas de bouton à moitié retiré).
@@ -134,8 +136,10 @@
 
     async function reglerPourTous(nom, actif) {
       dire('Enregistrement…');
+      // Module réservé : l'ouvrir pose le mot « ouvert-<module> » (et retire une coupure explicite) ; le fermer l'enlève.
+      const modules = RESERVES.indexOf(nom) >= 0 ? { ['ouvert-' + nom]: !actif, [nom]: actif } : { [nom]: actif };
       try {
-        await serveur({ action: 'regler', modules: { [nom]: actif }, preuve });
+        await serveur({ action: 'regler', modules, preuve });
         change = true; dire('Enregistré pour tout le monde. Les autres postes suivent dans les 5 minutes, au rechargement de leur page.', 'ok');
       } catch (e) {
         if (/refusé/i.test(e.message)) preuve = '';
@@ -176,7 +180,7 @@
           reglerPourTous(nom, tous.checked);
         } });
         tous.checked = !coupe;
-        if (RESERVES.indexOf(nom) >= 0) { tous.disabled = true; tous.title = 'Module réservé pour le moment : il s\'allume poste par poste (colonne « Sur ce poste »).'; }
+        if (RESERVES.indexOf(nom) >= 0 && coupe) tous.title = 'Module réservé : coupé d\'office pour tout le monde. L\'allumer ici l\'ouvre à tous les postes.';
         const exempte = coupe && m.exempt.indexOf(nom) >= 0;
         const poste = el('input', { type: 'checkbox', class: 'inter' + (exempte ? ' exempt' : ''), title: exempte ? 'Coupé pour tout le monde, gardé actif sur ce poste (code d\'accès)' : coupe ? 'Coupé pour tout le monde. Le rallumer sur ce poste seulement demande le code d\'accès.' : 'Activer ou désactiver sur ce poste seulement', onchange: () => {
           if (coupe) {
@@ -189,7 +193,7 @@
           change = true; dire('Enregistré pour ce poste. La page se recharge à la fermeture.', 'ok');
         } });
         poste.checked = coupe ? exempte : !perso;
-        return el('div', { class: 'grille ligne' }, el('div', {}, el('div', { class: 'nom' }, titre), el('div', { class: 'desc' }, desc + (exempte ? ' — coupé pour les autres, actif ici' : RESERVES.indexOf(nom) >= 0 ? ' — réservé : s\'allume poste par poste' : coupe ? ' — coupé pour tout le monde' : ''))), el('div', { class: 'c' }, tous), el('div', { class: 'c' }, poste));
+        return el('div', { class: 'grille ligne' }, el('div', {}, el('div', { class: 'nom' }, titre), el('div', { class: 'desc' }, desc + (exempte ? ' — coupé pour les autres, actif ici' : RESERVES.indexOf(nom) >= 0 && coupe ? ' — réservé : coupé d\'office pour tout le monde' : RESERVES.indexOf(nom) >= 0 ? ' — ouvert à tout le monde' : coupe ? ' — coupé pour tout le monde' : ''))), el('div', { class: 'c' }, tous), el('div', { class: 'c' }, poste));
       }));
     }
     const version = el('span', { class: 'version' }, EXT ? 'Version ' + EXT.getManifest().version : '');
