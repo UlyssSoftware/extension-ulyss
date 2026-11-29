@@ -186,6 +186,17 @@
     .fil-quand{font-size:11.5px;font-weight:700;color:#56608a;background:#f1f3f8;border-radius:999px;padding:3px 9px;white-space:nowrap} .fil-quand.rouge{background:#fdebe4;color:#b42318} .fil-quand.orange{background:#fff1dc;color:#b45309}
     .fil-va{color:#c3c9dc;font-size:18px;flex:none} .fil-l:hover .fil-va{color:#111a66}
     .fil-plus{display:block;margin:2px 20px 14px;border:0;background:#f1f3f8;color:#111a66;font:800 12.5px Manrope,system-ui,sans-serif;border-radius:10px;padding:9px;width:calc(100% - 40px);cursor:pointer} .fil-plus:hover{background:#e6eafa}
+    .compo-voile{font-family:Manrope,system-ui,-apple-system,'Segoe UI',Arial,sans-serif;color:#1f2a44;font-size:13px;position:fixed;inset:0;background:rgba(15,23,42,.38);backdrop-filter:blur(2px);z-index:1000;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:40px 16px}
+    .compo{background:#fff;width:min(1040px,100%);border-radius:18px;box-shadow:0 24px 60px rgba(15,23,42,.28);overflow:hidden}
+    .compo-tete{display:flex;justify-content:space-between;gap:16px;padding:20px 24px 10px} .compo-tete b{font-size:18px;color:#111a66;display:block} .compo-tete small{color:#6b7392;font-size:12.5px} .x{border:0;background:#f1f3f7;border-radius:10px;width:32px;height:32px;cursor:pointer}
+    .compo-pers{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:6px 24px 14px;border-bottom:1px solid #eef1fa} .compo-pers span{font-weight:800;color:#56608a} .compo-pers .cherche,.compo-pers select{box-shadow:0 0 0 1px #dfe4f3}
+    .compo-cols{display:grid;grid-template-columns:1fr 1.1fr;gap:0} .compo-col{padding:14px 20px;max-height:58vh;overflow:auto} .compo-col+.compo-col{border-left:1px solid #eef1fa;background:#fafbff}
+    .compo-h{font-size:11px;font-weight:800;color:#8088a8;text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px}
+    .compo-g{margin-bottom:12px} .compo-gt{font-size:12px;font-weight:800;color:var(--c);margin:6px 0 4px}
+    .compo-d{display:flex;justify-content:space-between;align-items:center;width:100%;border:0;background:none;text-align:left;font:600 13px Manrope,system-ui,sans-serif;color:#1f2a44;padding:7px 10px;border-radius:9px;cursor:pointer} .compo-d:hover{background:#f1f3fb} .compo-d b{color:#1d4fd7;font-size:16px}
+    .compo-s{display:flex;align-items:center;gap:8px;background:#fff;border-radius:10px;padding:7px 8px;margin-bottom:6px;box-shadow:0 1px 2px rgba(17,26,102,.07)} .compo-n{width:22px;height:22px;border-radius:7px;background:#eef1fa;display:grid;place-items:center;font-size:11px;font-weight:800;color:#56608a;flex:none} .compo-t{flex:1;font-weight:700;font-size:13px;color:#111a66;min-width:0}
+    .seg.petit button{padding:4px 9px;font-size:11.5px} .compo-b{border:0;background:#f1f3f8;border-radius:8px;width:28px;height:28px;cursor:pointer;color:#111a66;font-weight:800} .compo-b[disabled]{opacity:.35;cursor:default}
+    .compo-pied{display:flex;align-items:center;gap:10px;padding:14px 24px;border-top:1px solid #eef1fa} .compo-msg{flex:1;font-size:12.5px;color:#22693a} .compo-msg.err{color:#b42318} .btn.fonce{background:#111a66;color:#fff}
     .anneau{display:flex;align-items:center;gap:24px;padding:4px 20px 18px;flex-wrap:wrap} .anneau table{width:auto;flex:1;min-width:220px} .anneau td{padding:6px 10px 6px 0;border-top:1px solid #eef1fa} .anneau tr:first-child td{border-top:0} .anneau tbody tr{cursor:default} .anneau tbody tr:hover td{background:none}
     .tuile{background:#fff;border:0;border-radius:14px;padding:10px 12px;text-align:left;cursor:pointer;box-shadow:0 1px 3px rgba(17,26,102,.06);font-family:inherit;border-top:3px solid var(--c);display:flex;flex-direction:column;gap:2px;min-width:0}
     .tuile b{font-size:21px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:800;color:#111a66;letter-spacing:-.02em;line-height:1.1} .tuile span{font-size:12px;font-weight:600;color:#56608a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .tuile:hover{box-shadow:0 4px 14px rgba(17,26,102,.12)} .tuile.zero b{color:#b3bad2}
@@ -581,7 +592,7 @@
       b.tableau ? el('div', { style: 'padding:0 20px 14px' }, el('table', { class: 'mini' }, el('thead', {}, el('tr', {}, b.tableau.entetes.map((t, i) => el('th', { class: i ? 'd' : '' }, t)))), el('tbody', {}, b.tableau.lignes.map((l) => el('tr', {}, l.map((v, i) => el('td', { class: i ? 'd' + (i === 3 ? ' montant' : '') : '' }, i === 0 && STES[v] ? el('span', { class: 'ste', style: 'background:' + STES[v] }, v) : v))))))) : null,
       b.lien ? el('div', { style: 'padding:0 20px 14px' }, el('a', { class: 'detail', href: b.lien[1], onclick: (e) => { e.preventDefault(); const a = document.getElementById('ext-ulyss-raccourci-commercial'); if (a) a.click(); } }, b.lien[0] + ' ›')) : null,
       !b.gros && !b.chiffres.length && !b.graphiques.length ? el('div', { class: 'rien' }, 'Ce bloc ne contient rien que l\'extension sache lire : ouvrez le tableau de bord d\'Ulyss pour le voir.') : null];
-    return el('section', { class: 'carte' + (b.large || (b.chiffres.length && !b.graphiques.length) ? ' large' : ''), id: 'bloc-' + b.id, style: '--c:' + c },
+    return el('section', { class: 'carte' + (b.large || (!b.demi && b.chiffres.length && !b.graphiques.length) ? ' large' : ''), id: 'bloc-' + b.id, style: '--c:' + c },
       el('div', { class: 'tete' }, el('div', { class: 'ico' }, icone(b.id, b)), el('h2', {}, b.titre), menus, b.total !== null && b.total !== undefined ? el('span', { class: 'nb' }, b.total) : null),
       corps,
       b.table && b.lignes.length !== b.total && !b.erreur ? el('div', { class: 'pied' }, b.lignes.length + ' lignes affichées par Ulyss sur ' + b.total + '.') : null,
@@ -610,21 +621,185 @@
     bd.classList.toggle('colle', zone.scrollTop > 60);
     bd.querySelectorAll('.tuile').forEach((t) => t.classList.toggle('ici', zone.scrollTop > 60 && t.dataset.bloc === ici));
   }
+  // ---------------------------------------------------------------------------
+  // Tableaux personnels (29/11/2026, 8 h 12, Guillaume) : « créer son propre dashboard en reprenant certains blocs d'Ulyss,
+  // en créer d'autres, et reconnaître l'utilisateur ». Choix : gardés sur le serveur (tableaux/), composés par Guillaume seul
+  // pour le moment (code d'accès), premiers blocs de l'extension au choix de Claude.
+  //  - La personne est reconnue par le nom affiché dans Ulyss (menu « Déconnexion ») : personnalisation, pas sécurité ;
+  //    chaque bloc reste lu avec la session de la personne, qui ne voit rien de plus qu'Ulyss ne lui montre.
+  //  - Une personne qui a un tableau l'obtient en onglet « Mon tableau », ouvert d'office tant qu'elle n'a pas choisi un profil.
+  // ---------------------------------------------------------------------------
+  const CATALOGUE = {
+    'communication-requests': '/dashboards/service_requests?category=communication', 'after_sales-requests': '/dashboards/service_requests?category=after_sales',
+    'waiting_authorizations-parking_decrees': '/dashboards/parking_decrees?scope=waiting_authorizations', 'authorizations_needed-parking_decrees': '/dashboards/parking_decrees?scope=authorizations_needed',
+    'external-needs': '/dashboards/external_needs', 'validated_waiting-contracts': '/dashboards/contracts?scope=validated_waiting', 'late_payment-contracts': '/dashboards/contracts?scope=late_payment',
+    'need_planning-contracts': '/dashboards/contracts?scope=need_planning', 'manual-invoices': '/dashboards/manual_invoices', 'in-progress-figures': '/dashboards/in_progress_figures',
+    'sales-figures': '/dashboards/sales_figures', 'cumulative-sales-figures': '/dashboards/cumulative_sales_figures', 'cumulative-self-stockage-figures': '/dashboards/cumulative_self_storage_figures',
+    'temporary-workers': '/dashboards/temporary_workers', 'proposals-list': '/dashboards/proposals', 'to_be_processed-contracts': '/dashboards/contracts?scope=to_be_processed',
+    'follow_up-contracts': '/dashboards/contracts?scope=follow_up', 'conversion-rate': '/dashboards/proposals_conversion_rate', 'movings-to-plan': '/dashboards/movings?scope=to_plan',
+    'movings-to-store': '/dashboards/movings?scope=to_store', 'validities': '/dashboards/validities', 'current-unavailabilities': '/dashboards/unavailabilities',
+    'indisponibilities': '/dashboards/indisponibilities', 'furniture-storage-occupation-rates': '/dashboards/furniture_storage_occupation_rates', 'self-storage-occupation-rates': '/dashboards/self_storage_occupation_rates',
+  };
+  const PROFILS_ULYSS = {
+    assistant: ['communication-requests', 'after_sales-requests', 'waiting_authorizations-parking_decrees', 'authorizations_needed-parking_decrees', 'external-needs', 'validated_waiting-contracts', 'late_payment-contracts', 'need_planning-contracts', 'manual-invoices'],
+    direction: ['communication-requests', 'after_sales-requests', 'in-progress-figures', 'sales-figures', 'cumulative-sales-figures', 'cumulative-self-stockage-figures', 'temporary-workers'],
+    commercial: ['communication-requests', 'after_sales-requests', 'proposals-list', 'to_be_processed-contracts', 'follow_up-contracts', 'conversion-rate', 'sales-figures', 'cumulative-sales-figures'],
+    exploitation: ['communication-requests', 'after_sales-requests', 'movings-to-plan', 'movings-to-store', 'validities'],
+    comptability: ['communication-requests', 'after_sales-requests', 'late_payment-contracts', 'manual-invoices', 'current-unavailabilities', 'in-progress-figures', 'indisponibilities', 'temporary-workers'],
+    stockage: ['furniture-storage-occupation-rates', 'self-storage-occupation-rates'],
+  };
+  const NOMS_PROFILS = { assistant: 'Assistante', direction: 'Direction', commercial: 'Commercial', exploitation: 'Exploitation', comptability: 'Comptabilité', stockage: 'Stockage' };
+  const TITRES_LONGS = { 'communication-requests': 'Échanges client', 'after_sales-requests': 'Demandes de SAV', 'waiting_authorizations-parking_decrees': 'Demandes d\'autorisation à effectuer', 'authorizations_needed-parking_decrees': 'Arrêtés en attente de réception', 'external-needs': 'Besoins externes < 90 j', 'validated_waiting-contracts': 'Dossiers validés mais en attente', 'late_payment-contracts': 'Règlements en attente depuis plus de 30 jours', 'need_planning-contracts': 'Devis à mettre au planning', 'manual-invoices': 'Factures non envoyées', 'in-progress-figures': 'En cours (encours, paiements)', 'sales-figures': 'Chiffre d\'affaires', 'cumulative-sales-figures': 'Chiffre d\'affaires cumulé', 'cumulative-self-stockage-figures': 'Chiffre d\'affaires cumulé self-stockage', 'temporary-workers': 'Journées d\'intérim', 'proposals-list': 'Devis acceptés', 'to_be_processed-contracts': 'Dossiers à traiter', 'follow_up-contracts': 'Dossiers à relancer (Ulyss)', 'conversion-rate': 'Taux de transformation (calcul Limo Dem)', 'movings-to-plan': 'Déménagements à planifier', 'movings-to-store': 'Déménagements à placer au garde-meuble', 'validities': 'Validités', 'current-unavailabilities': 'Arrêts en cours', 'indisponibilities': 'Journées d\'absence', 'furniture-storage-occupation-rates': 'Taux d\'occupation garde-meuble', 'self-storage-occupation-rates': 'Taux d\'occupation self-stockage',
+    'x-relances': 'Devis à relancer (15 à 60 jours)', 'x-activite': 'Activité commerciale du mois', 'x-niveau-prix': 'Niveau de prix (écart à la grille)' };
+  const EXTENSION = ['x-relances', 'x-activite', 'x-niveau-prix'];
+  Object.assign(COURTS, { 'x-relances': 'À relancer', 'x-activite': 'Activité du mois', 'x-niveau-prix': 'Niveau de prix' });
+  Object.assign(ICONES, { 'x-relances': '<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/><path d="M12 8v4l3 2"/>', 'x-activite': '<path d="M4 19V5M4 19h16M8 15v-3M12 15V8M16 15v-5"/>', 'x-niveau-prix': '<path d="M12 3v18M7 8h7.5a3 3 0 0 1 0 6H8"/>' });
+  const cleNom = (n) => String(n || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  let tableau = null, preuveAdmin = '';
+  async function serveurTableaux(donnees) {
+    const r = await demander({ type: 'gc-rdv', cible: 'tableaux', donnees: { instance: location.hostname, ...donnees } });
+    if (!r || !r.ok) throw new Error(r && r.motif === 'code' ? 'code d\'accès de l\'extension jamais saisi sur ce poste' : (r && r.motif) || 'pas de réponse de l\'extension');
+    if (!r.corps) throw new Error('réponse illisible (code ' + r.statut + ') : le dossier « tableaux » est-il déposé sur le serveur ?');
+    if (!r.corps.ok) throw new Error(r.corps.erreur || 'refusé');
+    return r.corps;
+  }
+  async function preuveDuCode(code) {   // même dérivation que modules.js : le serveur ne reçoit jamais le code
+    const enc = new TextEncoder(), cle = await crypto.subtle.importKey('raw', enc.encode(String(code)), 'PBKDF2', false, ['deriveBits']);
+    const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode('extension-ulyss/modules'), iterations: 150000 }, cle, 256);
+    return Array.prototype.map.call(new Uint8Array(bits), (o) => ('0' + o.toString(16)).slice(-2)).join('');
+  }
+  // --- blocs créés par l'extension ---
+  let commerciaux = null;   // { cléNom: id } lus dans la liste déroulante du filtre des dossiers, une fois par écran
+  async function listeBrute(url) {
+    const r = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'text/html' } });
+    if (r.redirected && /sign_in|login/.test(r.url)) throw new Error('session Ulyss expirée');
+    if (!r.ok) throw new Error('Ulyss a répondu ' + r.status);
+    return r.text();
+  }
+  async function idCommercial(nom) {
+    if (!commerciaux) {
+      commerciaux = {};
+      const h = await listeBrute('/contracts/filter?filter_contract%5Bsearch%5D=zzzzzzzz'), s = (h.match(/<select[^>]*collaborator_ids[\s\S]*?<\/select>/i) || [''])[0];
+      (s.match(/<option[^>]*value="(\d+)"[^>]*>[^<]*/gi) || []).forEach((o) => { const m = o.match(/value="(\d+)"[^>]*>([^<]*)/i); if (m) commerciaux[cleNom(m[2]).split(' ').sort().join(' ')] = +m[1]; });
+    }
+    return commerciaux[cleNom(nom).split(' ').sort().join(' ')] || 0;
+  }
+  const blocVide = (id, o) => ({ id, titre: TITRES_LONGS[id], total: null, colonnes: [], lignes: [], chiffres: [], graphiques: [], menus: [], gros: '', note: '', table: false, figure: true, ...o });
+  async function blocRelances(personne) {
+    const id = personne ? await idCommercial(personne) : 0, auj = new Date(), a = new Date(auj), z = new Date(auj); a.setDate(a.getDate() - 60); z.setDate(z.getDate() - 15);
+    const base = '/contracts/filter?filter_contract%5Bcontractable_type_models%5D%5B%5D=MovingContract&filter_contract%5Bstate_ids%5D%5B%5D=2&filter_contract%5Bcreated_after%5D=' + isoJ(a) + '&filter_contract%5Bcreated_before%5D=' + isoJ(z) + (id ? '&filter_contract%5Bcollaborator_ids%5D%5B%5D=' + id : '') + (choix.ste ? '&filter_contract%5Bstructure_ids%5D%5B%5D=' + encodeURIComponent(choix.ste) : '') + '&page=';
+    const lignes = [];
+    for (let p = 1; p <= 10; p++) {
+      const d = new DOMParser().parseFromString((await listeBrute(base + p)).replace(/<select[\s\S]*?<\/select>/gi, '').replace(/<script[\s\S]*?<\/script>/gi, ''), 'text/html');
+      const t = [...d.querySelectorAll('table')].find((x) => /numéro/i.test((x.querySelector('thead') || {}).textContent || '')); if (!t) break;
+      const col = {}; [...t.querySelectorAll('thead th')].forEach((th, i) => { col[propre(th.textContent).toLowerCase()] = i; });
+      const rows = [...t.querySelectorAll('tbody tr')]; if (!rows.length) break;
+      rows.forEach((tr) => {
+        const v = (n) => (col[n] !== undefined && tr.cells[col[n]] ? propre(tr.cells[col[n]].textContent) : ''), num = (v('numéro').match(/DGT[CD]([A-Z])\d{4}-\d{3}(?:_\d+)?/) || ['', '']);
+        const a2 = [...tr.querySelectorAll('a[href]')].map((x) => x.getAttribute('href')).find((h) => /^\/contracts\/\d+$/.test(h)) || '';
+        lignes.push({ ste: LETTRES[num[1]] || '', couleur: '', href: a2, dossier: (a2.match(/\d+/) || [''])[0], cellules: [{ t: v('date') }, { t: num[0] }, { t: v('nom du client') || v('client') }, { t: v('nom de l\'opération') }, { t: v('tarif') }].concat(id ? [] : [{ t: v('commercial') }]) });
+      });
+    }
+    const colonnes = [{ nom: 'Créé le', genre: 'date' }, { nom: 'Numéro', genre: 'numero' }, { nom: 'Client', genre: 'client' }, { nom: 'Opération', genre: 'texte' }, { nom: 'Tarif HT', genre: 'montant' }].concat(id ? [] : [{ nom: 'Commercial', genre: 'texte' }]);
+    return blocVide('x-relances', { titre: 'Devis à relancer' + (id ? '' : ' · tous les commerciaux'), table: true, figure: false, colonnes, lignes, total: lignes.length, info: 'Devis toujours en « Devisé », créés il y a 15 à 60 jours' + (id ? ', suivis par ' + personne : (personne ? ' — ' + personne + ' n\'est pas dans la liste des commerciaux d\'Ulyss : tous les commerciaux sont affichés' : '')) + '. Au-delà de 60 jours, un devis est compté perdu.' });
+  }
+  async function blocActivite(personne) {
+    const d = await lireReleve();
+    if (!d) return blocVide('x-activite', { erreur: 'relevé des dossiers pas encore disponible (module « Relevé des dossiers »)' });
+    const id = personne ? await idCommercial(personne) : 0, auj = new Date(), mois = isoJ(auj).slice(0, 7), lettre = choix.ste ? LETTRE_STE[choix.ste] : '';
+    const par = {}; Object.keys(d.dossiers).forEach((ref) => { const m = ref.match(/^(DGT[CD]([FLB])\d{4}-\d{3})(?:_(\d+))?$/), x = d.dossiers[ref]; if (!m || (lettre && m[2] !== lettre) || (id && +x.k !== id)) return; const r = +(m[3] || 1); if (!par[m[1]] || par[m[1]].r < r) par[m[1]] = { r, c: x.c, t: +x.t || 0, e: +x.e || 0 }; });
+    const tous = Object.values(par), ceMois = tous.filter((a) => String(a.c).slice(0, 7) === mois && HORS.indexOf(a.e) < 0), sig = ceMois.filter((a) => SIGNES.indexOf(a.e) >= 0);
+    const jeu = tous.filter((a) => a.e === 2 && (auj - new Date(a.c)) / 86400000 <= PEREMPTION_J), bientot = jeu.filter((a) => (auj - new Date(a.c)) / 86400000 > PEREMPTION_J - 20);
+    const ht = (l) => l.reduce((t, a) => t + a.t, 0), nomMois = MOIS_L[auj.getMonth()];
+    return blocVide('x-activite', {
+      titre: 'Activité commerciale de ' + nomMois + (id ? '' : ' · toutes les affaires'),
+      chiffres: [{ nom: 'Devis émis en ' + nomMois, valeur: fr(ceMois.length), plus: court(ht(ceMois)) + ' € HT' }, { nom: 'Signés', valeur: fr(sig.length), plus: court(ht(sig)) + ' € HT' }, { nom: 'Taux de transformation', valeur: ceMois.length ? Math.round(sig.length / ceMois.length * 100) + ' %' : '—', plus: 'signés sur devis émis du mois' }, { nom: 'En jeu', valeur: fr(jeu.length), plus: court(ht(jeu)) + ' € HT · ' + bientot.length + ' perdus sous 20 j sans relance', rouge: bientot.length > 0 }],
+      lien: document.getElementById('ext-ulyss-raccourci-commercial') ? ['Voir le détail dans « Activité commerciale »', '#activite-commerciale'] : null,
+      info: 'Relevé des dossiers du ' + String(d.fait).split('-').reverse().join('/') + (id ? ' · affaires suivies par ' + personne : (personne ? ' · ' + personne + ' n\'est pas dans la liste des commerciaux : toutes les affaires' : '')) + ' · re-devis regroupés · déménagements créés dans le mois.',
+    });
+  }
+  async function blocNiveauPrix(personne) {
+    const r = await demander({ type: 'gc-rdv', cible: 'prix', donnees: { instance: location.hostname, action: 'tout' } }), px = r && r.ok && r.corps && r.corps.ok ? r.corps : null;
+    if (!px) return blocVide('x-niveau-prix', { erreur: 'données « Niveau de prix » indisponibles (dossier « prix » à déposer sur le serveur ?)' });
+    const d = await lireReleve(), id = personne && d ? await idCommercial(personne) : 0, lettre = choix.ste ? LETTRE_STE[choix.ste] : '';
+    const lignes = [];
+    Object.keys(px.dossiers || {}).forEach((ref) => {
+      const x = (d && d.dossiers[ref]) || null, ph = Object.values(px.dossiers[ref].phases || {}), g = ph.filter((p) => p.m === 'g').reduce((t, p) => t + (+p.v || 0), 0), f = ph.filter((p) => p.m === 'f').reduce((t, p) => t + (+p.v || 0), 0), m = ref.match(/^DGT[CD]([FLB])/);
+      if (!x || !(g > 0) || !(x.t > 0) || HORS.indexOf(+x.e) >= 0 || (lettre && (!m || m[1] !== lettre)) || (id && +x.k !== id)) return;
+      lignes.push({ ref, ste: m ? LETTRES[m[1]] : '', g, vendu: x.t - f, e: (x.t - f - g) / g });
+    });
+    const cat = { haut: 0, egal: 0, bas: 0, tresbas: 0 }; lignes.forEach((l) => { cat[l.e > 0.03 ? 'haut' : l.e >= -0.03 ? 'egal' : l.e >= -0.10 ? 'bas' : 'tresbas']++; });
+    const pires = lignes.filter((l) => l.e < -0.03).sort((a, z) => a.e - z.e).slice(0, 6), moy = lignes.length ? lignes.reduce((t, l) => t + l.e, 0) / lignes.length : null;
+    return blocVide('x-niveau-prix', {
+      chiffres: [{ nom: 'Au-dessus (> +3 %)', valeur: fr(cat.haut) }, { nom: 'À la grille (± 3 %)', valeur: fr(cat.egal) }, { nom: 'En dessous (−3 à −10 %)', valeur: fr(cat.bas), rouge: cat.bas > 0 }, { nom: 'Très en dessous (< −10 %)', valeur: fr(cat.tresbas), rouge: cat.tresbas > 0 }],
+      tableau: pires.length ? { entetes: ['Ste', 'Dossier', 'Grille', 'Vendu', 'Écart'], lignes: pires.map((l) => [l.ste, l.ref, fr(l.g) + ' €', fr(l.vendu) + ' €', '−' + fr(Math.abs(l.e * 100), 1) + ' %']) } : null,
+      info: lignes.length ? fr(lignes.length) + ' devis chiffrés à la grille depuis le ' + String(px.depuis || '').split('-').reverse().join('/') + ', écart moyen ' + (moy >= 0 ? '+' : '−') + fr(Math.abs(moy * 100), 1) + ' %' + (id ? ', suivis par ' + personne : '') + '. Les plus en dessous de la grille sont listés.' : 'Aucun devis chiffré à la grille depuis la mise en service du module' + (px.depuis ? ' (' + String(px.depuis).split('-').reverse().join('/') + ')' : '') + '.',
+    });
+  }
+  function blocExtension(id, personne) { return id === 'x-relances' ? blocRelances(personne) : id === 'x-activite' ? blocActivite(personne) : id === 'x-niveau-prix' ? blocNiveauPrix(personne) : Promise.resolve(blocVide(id, { erreur: 'bloc inconnu' })); }
+  // --- composition (Guillaume, avec le code d'accès) ---
+  function ouvrirComposeur() {
+    const racine = ecran && ecran.shadowRoot; if (!racine || racine.querySelector('.compo-voile')) return;
+    let personne = (tableau && tableau.nom) || utilisateur || '', sel = tableau ? tableau.blocs.map((x) => ({ ...x })) : [], noms = [], attente = false;
+    const fermer = () => voile.remove();
+    const voile = el('div', { class: 'compo-voile', onclick: (e) => { if (e.target === voile) fermer(); } }), fen = el('div', { class: 'compo' }), msg = el('div', { class: 'compo-msg' });
+    voile.append(fen); racine.append(voile);
+    const dire = (t, err) => { msg.textContent = t || ''; msg.className = 'compo-msg' + (err ? ' err' : ''); };
+    async function charge(n) { personne = propre(n); if (!personne) return; dire('Lecture du tableau de ' + personne + '…'); try { const t = await serveurTableaux({ action: 'lire', personne }); sel = t.tableau ? t.tableau.blocs.map((x) => ({ ...x })) : []; dire(t.tableau ? 'Tableau de ' + t.tableau.nom + ' chargé.' : 'Aucun tableau pour ' + personne + ' : partez d\'un profil ou ajoutez des blocs.'); } catch (e) { dire('Lecture impossible : ' + e.message + '.', true); } rendre(); }
+    async function enregistrer(code) {
+      try {
+        if (!preuveAdmin) { const r = await demander({ type: 'gc-code', code }); if (!r || !r.ok) { dire(r && r.motif === 'code' ? 'Code incorrect.' : 'Contrôle du code impossible.', true); return; } preuveAdmin = await preuveDuCode(code); }
+        dire('Enregistrement…');
+        const t = await serveurTableaux({ action: 'ecrire', personne, blocs: sel, preuve: preuveAdmin });
+        dire('Tableau de ' + personne + ' enregistré (' + sel.length + ' blocs).'); attente = false;
+        if (cleNom(personne) === cleNom(utilisateur)) { tableau = t.tableau && t.tableau.blocs.length ? t.tableau : null; choix.scope = tableau ? 'perso' : ''; fermer(); charger(); return; }
+        rendre();
+      } catch (e) { if (/refus/i.test(e.message)) preuveAdmin = ''; dire('Non enregistré : ' + e.message + '.', true); }
+    }
+    function rendre() {
+      const choisis = new Set(sel.map((x) => x.id)), champ = el('input', { class: 'cherche', list: 'compo-noms', value: personne, placeholder: 'Prénom NOM, tel qu\'affiché dans Ulyss', style: 'width:260px' });
+      champ.addEventListener('keydown', (e) => { if (e.key === 'Enter') charge(champ.value); });
+      const groupes = THEMES.map((t) => [t[0], t[1], t[2].filter((id) => CATALOGUE[id])]).concat([['Créés par l\'extension', '#111a66', EXTENSION]]);
+      const dispo = groupes.map((g) => { const l = g[2].filter((id) => !choisis.has(id)); return l.length ? el('div', { class: 'compo-g' }, el('div', { class: 'compo-gt', style: '--c:' + g[1] }, g[0]), l.map((id) => el('button', { class: 'compo-d', onclick: () => { sel.push({ id, t: 'demi' }); rendre(); } }, el('span', {}, TITRES_LONGS[id] || id), el('b', {}, '+')))) : null; });
+      const liste = sel.map((x, i) => el('div', { class: 'compo-s' },
+        el('span', { class: 'compo-n' }, i + 1), el('span', { class: 'compo-t' }, TITRES_LONGS[x.id] || x.id),
+        el('div', { class: 'seg petit' }, [['demi', '½'], ['plein', 'Pleine']].map(([v, l]) => el('button', { 'aria-pressed': String(x.t === v), title: v === 'demi' ? 'Demi-largeur' : 'Pleine largeur', onclick: () => { x.t = v; rendre(); } }, l))),
+        el('button', { class: 'compo-b', title: 'Monter', disabled: i ? null : '', onclick: () => { sel.splice(i - 1, 0, sel.splice(i, 1)[0]); rendre(); } }, '↑'),
+        el('button', { class: 'compo-b', title: 'Descendre', disabled: i < sel.length - 1 ? null : '', onclick: () => { sel.splice(i + 1, 0, sel.splice(i, 1)[0]); rendre(); } }, '↓'),
+        el('button', { class: 'compo-b', title: 'Retirer', onclick: () => { sel.splice(i, 1); rendre(); } }, '✕')));
+      const depuis = el('select', { onchange: () => { if (!depuis.value) return; sel = PROFILS_ULYSS[depuis.value].map((id) => ({ id, t: 'demi' })); rendre(); } }, el('option', { value: '' }, 'Partir d\'un profil d\'Ulyss…'), Object.keys(PROFILS_ULYSS).map((k) => el('option', { value: k }, NOMS_PROFILS[k])));
+      const code = el('input', { type: 'password', class: 'cherche', placeholder: 'Code d\'accès', autocomplete: 'off', style: 'width:150px' });
+      const bOk = el('button', { class: 'btn fonce', onclick: () => { if (!personne) { dire('Indiquez la personne.', true); return; } if (!preuveAdmin && !attente) { attente = true; rendre(); return; } enregistrer(code.value); } }, preuveAdmin || attente ? 'Enregistrer' : 'Enregistrer…');
+      code.addEventListener('keydown', (e) => { if (e.key === 'Enter') bOk.click(); });
+      fen.replaceChildren(
+        el('div', { class: 'compo-tete' }, el('div', {}, el('b', {}, 'Composer un tableau de bord'), el('small', {}, 'Le tableau s\'ouvre pour la personne dont le nom est affiché en haut à droite d\'Ulyss. Chaque bloc est lu avec ses propres droits.')), el('button', { class: 'x', onclick: fermer }, '✕')),
+        el('div', { class: 'compo-pers' }, el('span', {}, 'Pour'), champ, el('datalist', { id: 'compo-noms' }, [...new Set([utilisateur, ...noms].filter(Boolean))].map((n) => el('option', { value: n }))), el('button', { class: 'btn', onclick: () => charge(champ.value) }, 'Charger'), depuis),
+        el('div', { class: 'compo-cols' },
+          el('div', { class: 'compo-col' }, el('div', { class: 'compo-h' }, 'Blocs disponibles'), dispo),
+          el('div', { class: 'compo-col' }, el('div', { class: 'compo-h' }, 'Tableau de ' + (personne || '…') + ' · ' + sel.length + ' bloc' + (sel.length > 1 ? 's' : '')), sel.length ? liste : el('div', { class: 'rien' }, 'Aucun bloc : ajoutez-en depuis la colonne de gauche.'))),
+        el('div', { class: 'compo-pied' }, msg, attente && !preuveAdmin ? code : null, el('button', { class: 'btn', onclick: fermer }, 'Fermer'), bOk));
+      if (attente && !preuveAdmin) code.focus();
+    }
+    rendre();
+    serveurTableaux({ action: 'liste' }).then((r) => { noms = (r.personnes || []).map((p) => p.nom); rendre(); }).catch((e) => dire('Serveur des tableaux : ' + e.message + '.', true));
+  }
   function dessiner() {
     if (!ecran) return;
     const zone = ecran.shadowRoot.querySelector('.page'); if (!zone) return;
     const haut = zone.scrollTop, defil = {}; zone.querySelectorAll('.carte').forEach((c) => { const l = c.querySelector('.liste'); if (l) defil[c.id] = l.scrollTop; });
     const champ = listes === 'fil' ? el('input', { class: 'cherche', type: 'search', placeholder: 'Rechercher dans les listes…', 'aria-label': 'Rechercher un client, une adresse, un numéro dans toutes les listes', value: rechercheTexte }) : null;
     if (champ) champ.addEventListener('input', () => { rechercheTexte = champ.value; clearTimeout(champ.t); champ.t = setTimeout(() => { dessiner(); const c = ecran && ecran.shadowRoot.querySelector('.cherche'); if (c) { c.focus(); c.setSelectionRange(c.value.length, c.value.length); } }, 220); });
+    const bPerso = el('button', { class: 'btn', title: 'Composer le tableau de bord d\'une personne (code d\'accès)', onclick: () => ouvrirComposeur() }, 'Personnaliser');
     const bMaj = el('button', { class: 'btn', onclick: () => charger(), title: 'Relire le tableau de bord d\'Ulyss' }, enCharge ? 'Lecture…' : 'Actualiser'); bMaj.disabled = enCharge;
     const sSte = el('select', { 'aria-label': 'Société', title: 'Filtre par société d\'Ulyss', onchange: () => { choix.ste = sSte.value; charger(); } }, el('option', { value: '' }, 'Toutes les sociétés'), profil.structures.map((x) => el('option', { value: x[0] }, x[1]))); sSte.value = choix.ste || '';
     const tete = el('div', { class: 'haut' },
       el('div', {}, el('h1', {}, 'Tableau de bord', utilisateur ? el('span', { class: 'qui', title: 'Personne connectée à Ulyss' }, utilisateur) : null), el('div', { class: 'sous' }, quand ? 'Mêmes informations que le tableau de bord d\'Ulyss · lu à ' + ('0' + quand.getHours()).slice(-2) + ' h ' + ('0' + quand.getMinutes()).slice(-2) : 'Mêmes informations que le tableau de bord d\'Ulyss')),
-      el('div', { class: 'outils' }, champ, el('div', { class: 'seg', title: 'Présentation des listes' }, el('span', { class: 'seg-l' }, 'Listes'), [['tableau', 'Tableaux'], ['fil', 'Fil (essai)']].map(([v, t]) => el('button', { 'aria-pressed': String(listes === v), onclick: () => { if (listes === v) return; listes = v; if (v !== 'fil') rechercheTexte = ''; try { localStorage.setItem(CLE_LISTES, v); } catch (e) {} dessiner(); } }, t))), el('div', { class: 'seg', title: 'Style des graphiques' }, el('span', { class: 'seg-l' }, 'Graphiques'), [['moderne', 'Moderne'], ['classique', 'Classique']].map(([v, t]) => el('button', { 'aria-pressed': String(style === v), onclick: () => { if (style === v) return; style = v; try { localStorage.setItem(CLE_STYLE, v); } catch (e) {} dessiner(); } }, t))), profil.structures.length ? sSte : null, bMaj));
-    const onglets = profil.profils.length > 1 ? el('div', { class: 'onglets', role: 'tablist', 'aria-label': 'Profil du tableau de bord' }, profil.profils.map((p) => el('button', { role: 'tab', 'aria-selected': String(p[0] === profil.scope), onclick: () => { if (p[0] === profil.scope || enCharge) return; choix.scope = p[0]; blocs = null; zone.scrollTop = 0; charger(); } }, p[1]))) : null;
+      el('div', { class: 'outils' }, champ, el('div', { class: 'seg', title: 'Présentation des listes' }, el('span', { class: 'seg-l' }, 'Listes'), [['tableau', 'Tableaux'], ['fil', 'Fil (essai)']].map(([v, t]) => el('button', { 'aria-pressed': String(listes === v), onclick: () => { if (listes === v) return; listes = v; if (v !== 'fil') rechercheTexte = ''; try { localStorage.setItem(CLE_LISTES, v); } catch (e) {} dessiner(); } }, t))), el('div', { class: 'seg', title: 'Style des graphiques' }, el('span', { class: 'seg-l' }, 'Graphiques'), [['moderne', 'Moderne'], ['classique', 'Classique']].map(([v, t]) => el('button', { 'aria-pressed': String(style === v), onclick: () => { if (style === v) return; style = v; try { localStorage.setItem(CLE_STYLE, v); } catch (e) {} dessiner(); } }, t))), profil.structures.length ? sSte : null, bPerso, bMaj));
+    const onglets = profil.profils.length > 1 ? el('div', { class: 'onglets', role: 'tablist', 'aria-label': 'Profil du tableau de bord' }, profil.profils.map((p) => el('button', { role: 'tab', 'aria-selected': String(p[0] === profil.scope), onclick: () => { if (p[0] === profil.scope || enCharge) return; choix.scope = p[0]; choix.vu = p[0] !== 'perso'; blocs = null; zone.scrollTop = 0; charger(); } }, p[1]))) : null;
     if (!blocs || !blocs.length) { zone.replaceChildren(tete, ...(onglets ? [onglets] : []), el('div', { class: 'msg' + (message ? ' err' : '') }, message || (blocs ? 'Ulyss ne propose aucun bloc à ce profil.' : 'Lecture du tableau de bord d\'Ulyss…'))); return; }
-    const ordre = [], reste = blocs.filter((b) => !THEMES.some((t) => t[2].indexOf(b.id) >= 0));
-    THEMES.forEach((t) => { const l = t[2].map((id) => blocs.find((b) => b.id === id)).filter(Boolean); if (l.length) ordre.push([t[0], t[1], l]); });
+    const ordre = [], reste = profil.scope === 'perso' ? [] : blocs.filter((b) => !THEMES.some((t) => t[2].indexOf(b.id) >= 0));
+    if (profil.scope === 'perso') ordre.push(['Tableau de ' + (tableau ? tableau.nom : utilisateur), '#111a66', blocs]);
+    else THEMES.forEach((t) => { const l = t[2].map((id) => blocs.find((b) => b.id === id)).filter(Boolean); if (l.length) ordre.push([t[0], t[1], l]); });
     if (reste.length) ordre.push(['Autres', '#56608a', reste]);
     const bandeau = el('div', { class: 'bandeau' }, el('div', { class: 'tuiles' }, ordre.flatMap((t) => t[2].map((b) => el('button', { class: 'tuile' + (resume(b) === '0' ? ' zero' : ''), 'data-bloc': 'bloc-' + b.id, style: '--c:' + t[1], title: b.titre, onclick: () => { const c = zone.querySelector('#' + CSS.escape('bloc-' + b.id)); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, el('b', {}, resume(b)), el('span', {}, COURTS[b.id] || b.titre))))));
     zone.replaceChildren(tete, ...(onglets ? [onglets] : []), bandeau,
@@ -636,13 +811,19 @@
   async function charger() {
     if (enCharge) return; enCharge = true; message = ''; releve = null; dessiner();
     try {
-      let p = await profilUlyss(choix.scope || '', choix.ste || '');
+      const perso = choix.scope === 'perso';
+      let p = await profilUlyss(perso ? '' : choix.scope || '', choix.ste || '');
+      // Tableau personnel de la personne connectée (serveur tableaux/) ; sans serveur ou sans tableau : profils d'Ulyss.
+      try { const t = utilisateur ? await serveurTableaux({ action: 'lire', personne: utilisateur }) : null; tableau = t && t.tableau && t.tableau.blocs && t.tableau.blocs.length ? t.tableau : null; } catch (e) { tableau = null; }
+      if (tableau && !choix.scope && !choix.vu) choix.scope = 'perso';
+      if (choix.scope === 'perso' && !tableau) choix.scope = '';
       // Profil ou société gardés sur le poste mais plus proposés par Ulyss : retour au tableau de bord par défaut.
-      if ((choix.scope && !p.profils.some((x) => x[0] === choix.scope)) || (choix.ste && !p.structures.some((x) => x[0] === choix.ste))) { choix.scope = ''; choix.ste = ''; p = await profilUlyss('', ''); }
-      profil = { ...p, structures: p.structures.map((x) => [x[0], nomSte(x[1])]) };
-      try { localStorage.setItem(CLE_CHOIX, JSON.stringify({ scope: choix.scope || '', ste: choix.ste || '' })); } catch (e) {}
-      const liste = p.cadres, lus = new Array(liste.length); let i = 0;
-      const ouvrier = async () => { while (i < liste.length) { const n = i++, b = liste[n]; try { lus[n] = lireBloc(b.id, await html(b.src, b.id)); } catch (e) { lus[n] = { id: b.id, titre: COURTS[b.id] || b.id, total: null, colonnes: [], lignes: [], chiffres: [], graphiques: [], menus: [], gros: '', note: '', erreur: String(e.message || e) }; } lus[n].src = b.src; lus[n].large = b.large; } };
+      if ((choix.scope && choix.scope !== 'perso' && !p.profils.some((x) => x[0] === choix.scope)) || (choix.ste && !p.structures.some((x) => x[0] === choix.ste))) { choix.scope = ''; choix.ste = ''; p = await profilUlyss('', ''); }
+      profil = { ...p, structures: p.structures.map((x) => [x[0], nomSte(x[1])]), profils: (tableau ? [['perso', 'Mon tableau']] : []).concat(p.profils), scope: choix.scope === 'perso' ? 'perso' : p.scope };
+      try { localStorage.setItem(CLE_CHOIX, JSON.stringify({ scope: choix.scope || '', ste: choix.ste || '', vu: !!choix.vu })); } catch (e) {}
+      const sid = (u) => (choix.ste ? u + (u.indexOf('?') >= 0 ? '&' : '?') + 'structure_id=' + encodeURIComponent(choix.ste) : u);
+      const liste = profil.scope === 'perso' ? tableau.blocs.map((x) => ({ id: x.id, src: CATALOGUE[x.id] ? sid(CATALOGUE[x.id]) : '', large: x.t === 'plein', perso: true })) : p.cadres, lus = new Array(liste.length); let i = 0;
+      const ouvrier = async () => { while (i < liste.length) { const n = i++, b = liste[n]; try { if (/^x-/.test(b.id)) lus[n] = await blocExtension(b.id, utilisateur); else if (!b.src) throw new Error('bloc inconnu d\'Ulyss'); else lus[n] = lireBloc(b.id, await html(b.src, b.id)); } catch (e) { lus[n] = { id: b.id, titre: COURTS[b.id] || b.id, total: null, colonnes: [], lignes: [], chiffres: [], graphiques: [], menus: [], gros: '', note: '', erreur: String(e.message || e) }; } lus[n].src = b.src; lus[n].large = b.large; if (b.perso) lus[n].demi = !b.large; } };
       await Promise.all([ouvrier(), ouvrier(), ouvrier()]);
       lus.forEach((b) => { if (b.id === 'conversion-rate' && !b.erreur) Object.assign(b, { gros: '…', note: 'calcul en cours…', graphiques: [], menus: [] }); });
       blocs = lus; quand = new Date();
