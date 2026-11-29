@@ -121,6 +121,8 @@
     .voile{position:fixed;inset:0;background:rgba(15,23,42,.38);backdrop-filter:blur(2px);z-index:2147483000;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:40px 12px;font-family:Inter,'Segoe UI',system-ui,-apple-system,Arial,sans-serif}
     .fen{background:#fff;width:min(720px,100%);border-radius:18px;box-shadow:0 24px 60px rgba(15,23,42,.22);color:#1f2a44;font-size:13px;overflow:hidden}
     .tete{display:flex;justify-content:space-between;align-items:center;padding:18px 22px 6px}
+    .mode{display:inline-flex;background:#f1f5f9;border-radius:10px;padding:3px;gap:2px;margin-right:10px} .mode button{border:0;background:none;border-radius:8px;padding:6px 11px;font:inherit;font-size:12.5px;font-weight:600;color:#475569;cursor:pointer} .mode button[aria-pressed="true"]{background:#fff;color:#0f172a;box-shadow:0 1px 3px rgba(15,23,42,.12)}
+    .case .iq{font-size:10.5px;opacity:.75;margin-top:1px} .case.sansi .n::after{content:'?';font-size:12px;opacity:.6;margin-left:2px;vertical-align:super}
     .tete b{font-size:17px;font-weight:600;letter-spacing:-.2px} .tete small{display:block;font-size:12px;color:#64748b;font-weight:400;margin-top:2px}
     .x{background:none;border:0;font-size:18px;cursor:pointer;color:#94a3b8;border-radius:8px;width:32px;height:32px} .x:hover{background:#f1f5f9;color:#475569}
     .corps{padding:12px 22px 16px;max-height:70vh;overflow:auto}
@@ -176,6 +178,14 @@
     const fermer = () => { vivant = false; ouverte = false; hote.remove(); };
 
     const auj = aujourdhui(), premierLundi = lundi(auj);
+    /* 29/11/2026, 20 h 17 (Guillaume) : un bouton pour retirer du chiffre de chaque jour le nombre d'intérimaires présents au
+       Planning, sur toute la période affichée — « savoir combien de personnes il reste vraiment de nos équipes non vendues ».
+       Chiffre affiché = libres la journée − intérimaires dans les effectifs du jour (pris ou pas). Les intérimaires étant déjà
+       relevés chaque matin pour 8 semaines, ce mode ne coûte aucune lecture de plus ; jours sans nombre connu : lus en série.
+       Mode par défaut, choix gardé sur le poste. */
+    const CLE_MODE = 'ext-ulyss-charge-mode';
+    let sansInterim = (() => { try { return localStorage.getItem(CLE_MODE) !== 'brut'; } catch (e) { return true; } })();
+    const valeur = (c) => (sansInterim && typeof c.i === 'number' ? c.j - c.i : c.j);
     let connus = {}, heureServeur = Math.floor(Date.now() / 1000), partage = true;
     const vides = new Set();        // jours qu'Ulyss n'affiche pas (non retentés dans cette fenêtre)
     const grille = el('div', { class: 'grille' });
@@ -184,6 +194,18 @@
     const bPlus = el('button', { class: 'btn', onclick: () => { semaines += SEMAINES_EN_PLUS; dessiner(); mettreAJour(false); } }, `+ ${SEMAINES_EN_PLUS} semaines`);
     const bActu = el('button', { class: 'btn', title: 'Relire maintenant dans Ulyss tous les jours affichés', onclick: () => mettreAJour(true) }, 'Actualiser');
     const dire = (t, erreur) => { msg.textContent = t; msg.className = 'msg' + (erreur ? ' err' : ''); };
+    const note = el('span', { class: 'note' });
+    const majNote = () => { note.textContent = sansInterim ? 'Le chiffre : nos équipes encore libres la journée entière, intérimaires présents au Planning retirés (« ? » : nombre d\'intérimaires pas encore lu). Dessous : libres en plus sur une demi-journée.' : 'Le chiffre : libres la journée entière, intérimaires compris. Dessous : libres en plus sur une demi-journée. Au survol : intérimaires dans les effectifs du jour.'; };
+    const modeBox = el('div', { class: 'mode', title: 'Retirer ou non les intérimaires présents au Planning du chiffre de chaque jour' });
+    const dessinerMode = () => { modeBox.replaceChildren(...[[false, 'Avec intérimaires'], [true, 'Sans intérimaires']].map(([v, t]) => el('button', { 'aria-pressed': String(sansInterim === v), onclick: () => { if (sansInterim === v) return; sansInterim = v; try { localStorage.setItem(CLE_MODE, v ? 'sans' : 'brut'); } catch (e) {} dessinerMode(); majNote(); dessiner(); if (v) completerInterimaires(); } }, t))); };
+    dessinerMode(); majNote();
+    /** Mode « sans intérimaires » : lit en série les jours affichés dont le nombre d'intérimaires manque (rare : le relevé du
+     *  matin couvre 8 semaines ; surtout après « + 4 semaines »). */
+    async function completerInterimaires() {
+      if (!sansInterim || !vivant) return;
+      const manque = joursAffiches().filter((d) => connus[d] && typeof connus[d].i !== 'number' && !vides.has(d));
+      if (manque.length) await lireInterimaires(manque);
+    }
 
     const joursAffiches = () => plage(premierLundi, plus(premierLundi, semaines * 7 - 1), 400).filter((d) => ouvre(d) && d >= auj);
     function perime(d, tout) {
@@ -206,10 +228,12 @@
           if (d < auj) { grille.append(el('div', { class: 'case passe' }, el('div', { class: 'd' }, court(d)))); continue; }
           const k = el('div', { class: 'case' + (d === auj ? ' auj' : ''), 'data-d': d, onmouseenter: () => survoler(d, k), onmouseleave: () => quitter(d) }, el('div', { class: 'd' }, el('span', {}, court(d))));
           if (c) {
-            const sl = seuil(c.j);
+            const sl = seuil(valeur(c));
+            if (sansInterim && typeof c.i !== 'number') k.classList.add('sansi');
             k.style.background = sl.fond; k.style.color = sl.texte; k.style.boxShadow = 'inset 3px 0 0 ' + sl.trait;
             const demi = [c.m ? `matin ${c.m > 0 ? '+' : ''}${c.m}` : '', c.a ? `ap.-midi ${c.a > 0 ? '+' : ''}${c.a}` : ''].filter(Boolean).join(' · ');
-            k.append(el('div', { class: 'n' }, String(c.j)), el('div', { class: 's' }, (enAttente.has(d) ? '↻ ' : '') + demi));
+            k.append(el('div', { class: 'n' }, String(valeur(c))), el('div', { class: 's' }, (enAttente.has(d) ? '↻ ' : '') + demi),
+              sansInterim ? el('div', { class: 'iq' }, typeof c.i === 'number' ? (c.i ? `${c.j} − ${c.i} intérim.` : 'aucun intérim.') : 'intérim. à lire') : '');
             const desequilibre = [c.m >= ALERTE_DEMI ? `${c.m} libres le matin` : '', c.a >= ALERTE_DEMI ? `${c.a} libres l'après-midi` : ''].filter(Boolean);
             if (desequilibre.length) {
               const al = el('span', { class: 'alerte' }); al.innerHTML = PANNEAU;
@@ -330,15 +354,16 @@
       } finally {
         enLecture = false; bActu.disabled = false; bPlus.disabled = false;
       }
+      if (vivant) completerInterimaires();
     }
 
     racine.append(el('style', {}, CSS), el('div', { class: 'voile', onclick: (e) => { if (e.target === e.currentTarget) fermer(); } },
       el('div', { class: 'fen' },
-        el('div', { class: 'tete' }, el('b', {}, 'Taux de charge', el('small', {}, 'Déménageurs encore libres par jour, tout le groupe')), el('button', { class: 'x', title: 'Fermer', onclick: fermer }, '✕')),
+        el('div', { class: 'tete' }, el('b', {}, 'Taux de charge', el('small', {}, 'Déménageurs encore libres par jour, tout le groupe')), el('div', {}, modeBox, el('button', { class: 'x', title: 'Fermer', onclick: fermer }, '✕'))),
         el('div', { class: 'corps' }, grille,
           el('div', { class: 'leg' }, SEUILS.slice().reverse().map((s) => el('span', {}, el('i', { style: 'background:' + s.fond + ';box-shadow:inset 3px 0 0 ' + s.trait }), s.nom)),
             (() => { const a = el('span', {}); a.innerHTML = '<span class="alerte">' + PANNEAU + '</span>' + ALERTE_DEMI + ' libres ou plus sur une demi-journée : charge à équilibrer'; return a; })(),
-            el('span', { class: 'note' }, 'Le chiffre : libres la journée entière. Dessous : libres en plus sur une demi-journée. Au survol : intérimaires dans les effectifs du jour.'))),
+            note)),
         el('div', { class: 'pied' }, msg, bPlus, bActu))), bulle);
     const surJour = (e) => { if (!vivant) { document.removeEventListener('ext-ulyss-charge-jour', surJour); return; } connus[e.detail.d] = e.detail.v; vides.delete(e.detail.d); if (!enLecture) dessiner(); };
     document.addEventListener('ext-ulyss-charge-jour', surJour);
