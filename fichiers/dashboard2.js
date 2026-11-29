@@ -547,8 +547,12 @@
   function demander(msg) {
     if (window.__extUlyssRdvEssai) return window.__extUlyssRdvEssai(msg);
     if (!EXT) return Promise.resolve({ ok: false });
-    return new Promise((ok) => { try { EXT.sendMessage(msg, (r) => { void chrome.runtime.lastError; ok(r || { ok: false }); }); } catch (e) { ok({ ok: false }); } });
+    // 29/11/2026, 20 h 13 : après une mise à jour automatique, une page restée ouverte n'a plus de lien avec l'extension
+    // (le message part dans le vide). On le dit clairement au lieu de « pas de réponse ».
+    const RECHARGER = 'l\'extension vient d\'être mise à jour : recharger la page (F5)';
+    return new Promise((ok) => { try { if (!chrome.runtime || !chrome.runtime.id) return ok({ ok: false, motif: RECHARGER }); EXT.sendMessage(msg, (r) => { const err = chrome.runtime.lastError; ok(r || { ok: false, motif: err ? RECHARGER : '' }); }); } catch (e) { ok({ ok: false, motif: RECHARGER }); } });
   }
+  let alerteTableau = '';
   let releve = null;   // { quand, donnees } : relevé gardé 10 minutes tant que l'écran reste ouvert
   async function lireReleve() {
     if (releve && Date.now() - releve.quand < 600000) return releve.donnees;
@@ -897,7 +901,7 @@
       el('div', { class: 'hamb-b' }, bPerso, bMaj)) : null;
     const hamb = el('div', { class: 'hamb' }, el('button', { class: 'hamb-btn' + (menuHamb ? ' ouvert' : ''), 'aria-label': 'Réglages du tableau de bord', 'aria-expanded': String(menuHamb), title: 'Réglages : recherche, affichage, société, personnaliser, actualiser', onclick: (e) => { e.stopPropagation(); menuHamb = !menuHamb; dessiner(); if (menuHamb) { const c = ecran.shadowRoot.querySelector('.hamb-p .cherche'); if (c) c.focus(); } } }, el('i', {}), el('i', {}), el('i', {}), actif ? el('b', { class: 'hamb-pt', title: choix.ste ? 'Société filtrée' : 'Recherche en cours' }) : null), panneau);
     const tete = el('div', { class: 'haut' },
-      el('div', {}, el('h1', { title: infoLecture }, 'Tableau de bord', utilisateur ? el('span', { class: 'qui', title: 'Connecté à Ulyss : ' + utilisateur + '\n' + infoLecture }, utilisateur) : null)),
+      el('div', {}, el('h1', { title: infoLecture }, 'Tableau de bord', utilisateur ? el('span', { class: 'qui', title: 'Connecté à Ulyss : ' + utilisateur + '\n' + infoLecture }, utilisateur) : null), alerteTableau ? el('div', { style: 'color:#b42318;font-size:12.5px;font-weight:600;margin-top:4px' }, alerteTableau) : null),
       el('div', { class: 'droite' }, selProfil, hamb));
     const onglets = null;
     if (!blocs || !blocs.length) { zone.replaceChildren(tete, ...(onglets ? [onglets] : []), el('div', { class: 'msg' + (message ? ' err' : '') }, message || (blocs ? 'Ulyss ne propose aucun bloc à ce profil.' : 'Lecture du tableau de bord d\'Ulyss…'))); return; }
@@ -918,7 +922,7 @@
       const perso = choix.scope === 'perso';
       let p = await profilUlyss(perso ? '' : choix.scope || '', choix.ste || '');
       // Tableau personnel de la personne connectée (serveur tableaux/) ; sans serveur ou sans tableau : profils d'Ulyss.
-      try { const t = utilisateur ? await serveurTableaux({ action: 'lire', personne: utilisateur }) : null; tableau = t && t.tableau && t.tableau.blocs && t.tableau.blocs.length ? t.tableau : null; } catch (e) { tableau = null; }
+      try { const t = utilisateur ? await serveurTableaux({ action: 'lire', personne: utilisateur }) : null; tableau = t && t.tableau && t.tableau.blocs && t.tableau.blocs.length ? t.tableau : null; alerteTableau = ''; } catch (e) { tableau = null; alerteTableau = 'Votre tableau personnel n\'a pas pu être lu (' + e.message + ') : profil d\'Ulyss affiché à la place.'; }
       if (tableau && !choix.scope && !choix.vu) choix.scope = 'perso';
       if (choix.scope === 'perso' && !tableau) choix.scope = '';
       // Profil ou société gardés sur le poste mais plus proposés par Ulyss : retour au tableau de bord par défaut.
