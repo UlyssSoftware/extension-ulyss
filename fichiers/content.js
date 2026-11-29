@@ -205,7 +205,7 @@
   }
   // Recharge l'extension (nouveaux fichiers du disque) puis la page, et affiche un mot à l'arrivée.
   function mettreEnService(version) {
-    try { sessionStorage.setItem('gc-maj-tentee', version); sessionStorage.setItem('gc-message', JSON.stringify({ texte: 'Extension de chiffrage mise à jour : version ' + version + '.', erreur: false })); } catch (e) {}
+    try { sessionStorage.setItem('gc-maj-tentee', version); sessionStorage.setItem('gc-message', JSON.stringify({ texte: 'Extension Ulyss mise à jour : version ' + version + '.', erreur: false, auto: 3000 })); } catch (e) {}
     // L'extension rechargée réaffiche elle-même cet onglet ; le délai ci-dessous n'est qu'un filet si elle ne le fait pas.
     demander({ type: 'gc-recharger' }).then(function () { setTimeout(function () { location.reload(); }, 8000); });
   }
@@ -1562,6 +1562,8 @@
     x.style.cssText = 'display:block;margin:8px auto 0;border:0;background:none;color:inherit;text-decoration:underline;cursor:pointer;font:inherit';
     x.addEventListener('click', function () { b.remove(); });
     b.appendChild(x);
+    // Message de mise à jour (29/11/2026, Guillaume) : se ferme de lui-même au bout de 3 secondes.
+    if (msg.auto) setTimeout(function () { b.style.transition = 'opacity .4s'; b.style.opacity = '0'; setTimeout(function () { b.remove(); }, 400); }, +msg.auto);
   }
   // À l'arrivée sur une page : reprendre ce qu'une validation a laissé en attente, ou afficher le compte rendu gardé pendant un rechargement.
   (function () {
