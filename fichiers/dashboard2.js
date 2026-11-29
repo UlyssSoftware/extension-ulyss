@@ -36,6 +36,7 @@
     ['Facturation', '#b45309', ['late_payment-contracts', 'manual-invoices']],
     ['Stockage', '#4d7c0f', ['furniture-storage-occupation-rates', 'self-storage-occupation-rates']],
   ];
+  const ORDRE_ULYSS = new Set(['communication-requests', 'after_sales-requests']);
   const COURTS = { 'communication-requests': 'Échanges client', 'after_sales-requests': 'SAV', 'waiting_authorizations-parking_decrees': 'Autorisations à demander', 'authorizations_needed-parking_decrees': 'Arrêtés attendus', 'need_planning-contracts': 'Devis à planifier', 'external-needs': 'Besoins externes', 'validated_waiting-contracts': 'Validés en attente', 'late_payment-contracts': 'Règlements en retard', 'manual-invoices': 'Factures à envoyer', 'in-progress-figures': 'En cours', 'sales-figures': 'Chiffre d\'affaires', 'cumulative-sales-figures': 'CA cumulé', 'cumulative-self-stockage-figures': 'CA self-stockage', 'conversion-rate': 'Transformation', 'proposals-list': 'Devis acceptés', 'to_be_processed-contracts': 'Dossiers à traiter', 'follow_up-contracts': 'Dossiers à relancer', 'movings-to-plan': 'À planifier', 'movings-to-store': 'À placer au GM', 'validities': 'Validités', 'current-unavailabilities': 'Arrêts en cours', 'indisponibilities': 'Absences', 'temporary-workers': 'Intérim', 'furniture-storage-occupation-rates': 'Garde-meuble', 'self-storage-occupation-rates': 'Self-stockage' };
   const NOMS_STE = { 'fraisseix déménagements': 'FRA', 'les déménageurs limousins': 'LDL', 'bardon déménagements': 'BD', 'fraisseix libre stockage': 'FLS', 'sas limo dem': 'LIM' };
   const MOIS = ['Janv.', 'Févr.', 'Mars', 'Avr.', 'Mai', 'Juin', 'Juil.', 'Août', 'Sept.', 'Oct.', 'Nov.', 'Déc.'];
@@ -224,7 +225,15 @@
     .tuile{background:#fff;border:0;border-radius:14px;padding:10px 12px;text-align:left;cursor:pointer;box-shadow:0 1px 3px rgba(17,26,102,.06);font-family:inherit;border-top:3px solid var(--c);display:flex;flex-direction:column;gap:2px;min-width:0}
     .tuile b{font-size:21px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:800;color:#111a66;letter-spacing:-.02em;line-height:1.1} .tuile span{font-size:12px;font-weight:600;color:#56608a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .tuile:hover{box-shadow:0 4px 14px rgba(17,26,102,.12)} .tuile.zero b{color:#b3bad2}
     .theme{display:flex;align-items:center;gap:10px;margin:26px 0 12px;font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#56608a} .theme i{width:22px;height:3px;border-radius:2px;background:var(--c)} .theme::after{content:'';flex:1;height:1px;background:#dfe4f3}
-    .blocs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,560px),1fr));gap:14px;align-items:start}
+    /* 29/11/2026, 15 h 14 (Guillaume) : « demi-page » = 2 blocs par ligne quelle que soit la largeur de l'écran (auto-fit en
+       mettait 3 ou 4 sur un grand écran), et des blocs de même taille les uns par rapport aux autres : hauteur fixe, le contenu
+       défile dans le bloc. Seuls les blocs de chiffres seuls (bandeau « En cours ») gardent leur hauteur naturelle. */
+    .blocs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:stretch}
+    .blocs > .carte{height:560px;display:flex;flex-direction:column;overflow-y:auto}
+    .blocs > .carte > *{flex:none}
+    .blocs > .carte > .liste,.blocs > .carte > .fil{flex:1 1 auto;min-height:0;max-height:none;overflow:auto}
+    .blocs > .carte.chiffres{height:auto;overflow:visible}
+    @media (max-width:1100px){.blocs{grid-template-columns:minmax(0,1fr)}}
     .carte{background:#fff;border-radius:16px;box-shadow:0 1px 3px rgba(17,26,102,.06);min-width:0;overflow:hidden;scroll-margin-top:var(--haut,120px)}
     .tete{display:flex;align-items:center;gap:12px;padding:16px 20px 12px}
     .ico{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;flex:none;color:var(--c);background:color-mix(in srgb,var(--c) 12%,#fff)}
@@ -428,7 +437,9 @@
     // échéances : à venir (autorisations, besoins…) ou en attente depuis (règlements, échanges…)
     const datees = lignes.filter((x) => x.d1), futur = datees.filter((x) => x.d2 >= auj).length >= datees.length / 2;
     const jours = (x) => Math.round(((futur ? x.d1 : x.d2) - auj) / 86400000);
-    const avecGroupes = datees.length >= 4;
+    // 29/11/2026, 15 h 14 (Guillaume) : échanges client et SAV gardent l'ordre d'Ulyss — le dernier échange du fil en haut —,
+    // pour tout le monde : pas de regroupement par ancienneté, qui les remettait dans l'ordre de leur date de création.
+    const avecGroupes = datees.length >= 4 && !ORDRE_ULYSS.has(b.id);
     const groupeDe = (x) => { if (!avecGroupes || !x.d1) return ''; const j = jours(x); if (futur) return j < 0 ? 'Date passée' : j <= 7 ? 'Dans les 7 jours' : j <= 15 ? 'Sous quinze jours' : 'Plus tard'; return -j > 60 ? 'Depuis plus de 60 jours' : -j > 30 ? 'Depuis 30 à 60 jours' : 'Depuis moins de 30 jours'; };
     const ordre = !avecGroupes ? [''] : futur ? ['Date passée', 'Dans les 7 jours', 'Sous quinze jours', 'Plus tard', ''] : ['Depuis plus de 60 jours', 'Depuis 30 à 60 jours', 'Depuis moins de 30 jours', ''];
     const quand = (x) => { if (!x.d1) return x.dt ? el('span', { class: 'fil-quand' }, x.dt) : null; const j = jours(x), t = j === 0 ? 'aujourd\'hui' : j === 1 ? 'demain' : j === -1 ? 'hier' : j > 0 ? 'dans ' + j + ' j' : 'il y a ' + (-j) + ' j'; const ton = futur ? (j <= 7 ? 'rouge' : j <= 15 ? 'orange' : '') : (-j > 60 ? 'rouge' : -j > 30 ? 'orange' : ''); return el('span', { class: 'fil-quand ' + ton, title: x.dt }, t); };
@@ -616,7 +627,8 @@
       b.tableau ? el('div', { style: 'padding:0 20px 14px' }, el('table', { class: 'mini' }, el('thead', {}, el('tr', {}, b.tableau.entetes.map((t, i) => el('th', { class: i ? 'd' : '' }, t)))), el('tbody', {}, b.tableau.lignes.map((l) => el('tr', {}, l.map((v, i) => el('td', { class: i ? 'd' + (i === 3 ? ' montant' : '') : '' }, i === 0 && STES[v] ? el('span', { class: 'ste', style: 'background:' + STES[v] }, v) : v))))))) : null,
       b.lien ? el('div', { style: 'padding:0 20px 14px' }, el('a', { class: 'detail', href: b.lien[1], onclick: (e) => { e.preventDefault(); const a = document.getElementById('ext-ulyss-raccourci-commercial'); if (a) a.click(); } }, b.lien[0] + ' ›')) : null,
       !b.gros && !b.chiffres.length && !b.graphiques.length ? el('div', { class: 'rien' }, 'Ce bloc ne contient rien que l\'extension sache lire : ouvrez le tableau de bord d\'Ulyss pour le voir.') : null];
-    return el('section', { class: 'carte' + (b.large || (!b.demi && b.chiffres.length && !b.graphiques.length) ? ' large' : ''), id: 'bloc-' + b.id, style: '--c:' + c },
+    const seulsChiffres = b.chiffres.length && !b.graphiques.length && !(b.lignes && b.lignes.length) && !b.tableau;
+    return el('section', { class: 'carte' + (b.large || (!b.demi && b.chiffres.length && !b.graphiques.length) ? ' large' : '') + (seulsChiffres ? ' chiffres' : ''), id: 'bloc-' + b.id, style: '--c:' + c },
       el('div', { class: 'tete' }, el('div', { class: 'ico' }, icone(b.id, b)), el('h2', {}, b.titre), menus, b.total !== null && b.total !== undefined ? el('span', { class: 'nb' }, b.total) : null),
       corps,
       b.table && b.lignes.length !== b.total && !b.erreur ? el('div', { class: 'pied' }, b.lignes.length + ' lignes affichées par Ulyss sur ' + b.total + '.') : null,
