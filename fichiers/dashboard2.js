@@ -61,10 +61,18 @@
     if (!r.ok) throw new Error('Ulyss a répondu ' + r.status);
     return new DOMParser().parseFromString((await r.text()).replace(/<script[\s\S]*?<\/script>/gi, ''), 'text/html');
   }
+  /** Personne connectée à Ulyss : texte du menu qui porte « Déconnexion » (en haut à droite du tableau de bord d'Ulyss). */
+  function utilisateurDe(doc) {
+    const d = [...(doc || document).querySelectorAll('.dropdown')].find((x) => /déconnexion/i.test(x.textContent));
+    const a = d && d.querySelector(':scope > a, :scope > button');
+    return a ? propre(a.textContent) : '';
+  }
+  let utilisateur = utilisateurDe(document);
   /** Tableau de bord d'un profil : { scope, profils: [[scope, nom]], structures: [[id, nom]], cadres: [{ id, src, large }] }. */
   async function profilUlyss(scope, structure) {
     const q = new URLSearchParams(); if (scope) q.set('dashboard_scope', scope); if (structure) q.set('structure_id', structure); if (scope || structure) q.set('view_option', 'small');
     const d = await html('/dashboard' + (String(q) ? '?' + q : ''));
+    utilisateur = utilisateurDe(d) || utilisateur;
     const liens = [...d.querySelectorAll('a[href*="dashboard_scope"]')].map((a) => [new URL(a.getAttribute('href'), location.origin).searchParams, propre(a.textContent)]);
     const profils = [...new Map(liens.filter((l) => !l[0].get('structure_id') && !/colonnes|^toutes$/i.test(l[1])).map((l) => [l[0].get('dashboard_scope'), l[1]])).entries()];
     const structures = [...new Map(liens.filter((l) => l[0].get('structure_id')).map((l) => [l[0].get('structure_id'), l[1]])).entries()];
@@ -163,6 +171,7 @@
     .mod-jauge{display:flex;align-items:center;gap:20px;padding:4px 20px 16px;flex-wrap:wrap} .mod-lignes{flex:1;min-width:240px;display:flex;flex-direction:column;gap:9px}
     .lb{display:grid;grid-template-columns:minmax(120px,2.2fr) 1.6fr auto 54px;gap:10px;align-items:center;font-size:12.5px} .lb-n{display:flex;align-items:center;gap:8px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .lb-n i{width:10px;height:10px;border-radius:3px;flex:none}
     .lb-f{height:8px;background:#eef1fa;border-radius:999px;overflow:hidden} .lb-f i{display:block;height:100%;border-radius:999px} .lb b{color:#111a66;font-variant-numeric:tabular-nums;text-align:right} .lb-p{color:#8088a8;text-align:right;font-size:12px}
+    .qui{display:inline-flex;align-items:center;gap:6px;margin-left:14px;vertical-align:middle;font-size:12.5px;font-weight:700;color:#4a5578;background:#fff;border-radius:999px;padding:5px 12px 5px 8px;box-shadow:0 1px 2px rgba(17,26,102,.06);letter-spacing:0} .qui::before{content:'';width:8px;height:8px;border-radius:50%;background:#22a05a}
     .seg-l{font-size:10px;font-weight:800;color:#8088a8;text-transform:uppercase;letter-spacing:.06em;padding:0 6px 0 8px;align-self:center}
     .cherche{border:0;background:#fff;border-radius:12px;padding:9px 12px;font:600 12.5px Manrope,system-ui,sans-serif;color:#1f2a44;box-shadow:0 1px 2px rgba(17,26,102,.06);width:230px;outline:none} .cherche:focus{box-shadow:0 0 0 2px #c9d3f5}
     .fil-res{display:flex;align-items:center;gap:14px;padding:0 20px 8px;flex-wrap:wrap} .fil-repart{display:flex;flex:1;min-width:180px;gap:3px;height:26px}
@@ -610,7 +619,7 @@
     const bMaj = el('button', { class: 'btn', onclick: () => charger(), title: 'Relire le tableau de bord d\'Ulyss' }, enCharge ? 'Lecture…' : 'Actualiser'); bMaj.disabled = enCharge;
     const sSte = el('select', { 'aria-label': 'Société', title: 'Filtre par société d\'Ulyss', onchange: () => { choix.ste = sSte.value; charger(); } }, el('option', { value: '' }, 'Toutes les sociétés'), profil.structures.map((x) => el('option', { value: x[0] }, x[1]))); sSte.value = choix.ste || '';
     const tete = el('div', { class: 'haut' },
-      el('div', {}, el('h1', {}, 'Tableau de bord'), el('div', { class: 'sous' }, quand ? 'Mêmes informations que le tableau de bord d\'Ulyss · lu à ' + ('0' + quand.getHours()).slice(-2) + ' h ' + ('0' + quand.getMinutes()).slice(-2) : 'Mêmes informations que le tableau de bord d\'Ulyss')),
+      el('div', {}, el('h1', {}, 'Tableau de bord', utilisateur ? el('span', { class: 'qui', title: 'Personne connectée à Ulyss' }, utilisateur) : null), el('div', { class: 'sous' }, quand ? 'Mêmes informations que le tableau de bord d\'Ulyss · lu à ' + ('0' + quand.getHours()).slice(-2) + ' h ' + ('0' + quand.getMinutes()).slice(-2) : 'Mêmes informations que le tableau de bord d\'Ulyss')),
       el('div', { class: 'outils' }, champ, el('div', { class: 'seg', title: 'Présentation des listes' }, el('span', { class: 'seg-l' }, 'Listes'), [['tableau', 'Tableaux'], ['fil', 'Fil (essai)']].map(([v, t]) => el('button', { 'aria-pressed': String(listes === v), onclick: () => { if (listes === v) return; listes = v; if (v !== 'fil') rechercheTexte = ''; try { localStorage.setItem(CLE_LISTES, v); } catch (e) {} dessiner(); } }, t))), el('div', { class: 'seg', title: 'Style des graphiques' }, el('span', { class: 'seg-l' }, 'Graphiques'), [['moderne', 'Moderne'], ['classique', 'Classique']].map(([v, t]) => el('button', { 'aria-pressed': String(style === v), onclick: () => { if (style === v) return; style = v; try { localStorage.setItem(CLE_STYLE, v); } catch (e) {} dessiner(); } }, t))), profil.structures.length ? sSte : null, bMaj));
     const onglets = profil.profils.length > 1 ? el('div', { class: 'onglets', role: 'tablist', 'aria-label': 'Profil du tableau de bord' }, profil.profils.map((p) => el('button', { role: 'tab', 'aria-selected': String(p[0] === profil.scope), onclick: () => { if (p[0] === profil.scope || enCharge) return; choix.scope = p[0]; blocs = null; zone.scrollTop = 0; charger(); } }, p[1]))) : null;
     if (!blocs || !blocs.length) { zone.replaceChildren(tete, ...(onglets ? [onglets] : []), el('div', { class: 'msg' + (message ? ' err' : '') }, message || (blocs ? 'Ulyss ne propose aucun bloc à ce profil.' : 'Lecture du tableau de bord d\'Ulyss…'))); return; }
