@@ -330,13 +330,22 @@
     document.head.appendChild(st);
   }
   const fr = (iso) => iso ? iso.split('-').reverse().join('/') : '';
+  /* 29/11/2026, 18 h 13 : DGTDF2607-087_2 (Réalisé, fini le 27/11) restait grisé. Cause probable : lors d'une navigation
+     Turbo, l'adresse change avant la page ; le verdict était tiré de l'en-tête du dossier PRÉCÉDENT et gardé pour le nouveau.
+     Désormais tout (numéro, état, dates) est lu dans la page /contracts/<id>/phases du dossier visé, jamais dans l'écran. */
   async function verdict(id) {
-    if (SOCIETES.indexOf((numeroDossier().match(/^DGT[CD]([A-Z])/) || [])[1]) < 0) return { ok: false, raison: 'Demande d\'avis disponible pour les dossiers Fraisseix seulement (modèle de mail LDL et Bardon à venir).' };
-    if (!document.querySelector('#contract_header_banner')) return { ok: !!window.__extUlyssRdvEssai, raison: '' };
-    const etat = etatDossier();
+    const r = await fetch(`/contracts/${id}/phases`, { credentials: 'same-origin' });
+    if (!r.ok) throw new Error('lecture ' + r.status);
+    const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
+    const bandeau = doc.querySelector('#contract_header_banner');
+    if (!bandeau) return window.__extUlyssRdvEssai ? { ok: true, raison: '' } : { ok: false, raison: 'En-tête du dossier illisible : recharger la page.' };
+    const num = (bandeau.textContent.match(/DGT[CD][A-Z]\d{4}-\d{3}(?:_\d+)?/) || [''])[0];
+    if (SOCIETES.indexOf((num.match(/^DGT[CD]([A-Z])/) || [])[1]) < 0) return { ok: false, raison: 'Demande d\'avis disponible pour les dossiers Fraisseix seulement (modèle de mail LDL et Bardon à venir).' };
+    const b = bandeau.querySelector('.badge.embed') || bandeau.querySelector('.badge[class*="contract-"]');
+    const etat = b ? b.textContent.replace(/\s+/g, ' ').trim().toLowerCase() : '';
     if (/^(réalisé|clôturé)$/.test(etat)) return { ok: true, raison: '' };
     if (/^(lv ok|planning ok)$/.test(etat)) {
-      const p = await datesDuDossier(id);
+      const p = datesDePhase(doc);
       if (p && p.fin < aujourdhui()) return { ok: true, raison: '' };
       return { ok: false, raison: 'Disponible une fois le déménagement passé' + (p ? ' (dernier jour : ' + fr(p.fin) + ').' : '.') };
     }
@@ -355,7 +364,7 @@
     const b = f.querySelector('button'); b.title = 'Vérification…';
     b.addEventListener('click', (e) => { e.preventDefault(); if (f.className === 'pret') ouvrirFenetre(); });
     barre.appendChild(f);
-    if (!verdicts.has(m[1])) verdicts.set(m[1], verdict(m[1]).catch(() => ({ ok: false, raison: 'Dates du dossier illisibles.' })));
+    if (!verdicts.has(m[1])) verdicts.set(m[1], verdict(m[1]).catch((e) => { verdicts.delete(m[1]); return { ok: false, raison: 'Dossier illisible (' + e.message + ') : recharger la page.' }; }));
     verdicts.get(m[1]).then((v) => {
       if (!f.isConnected) return;
       f.className = v.ok ? 'pret' : 'non';
