@@ -26,6 +26,7 @@
     ['dashboard2', 'Dashboard V2', 'Le tableau de bord d\'Ulyss remis en forme, dans un écran à part (le tableau de bord d\'origine reste en place)'],
     ['commercial', 'Activité commerciale', 'Écran de suivi commercial'],
     ['projet', 'Gestion de projet', 'Onglet « Projet » des dossiers des clients Pro : rétro-planning, suivi, comptes rendus, Docs Projet'],
+    ['documents', 'Documents en bibliothèque', 'Onglet « Documents » du dossier rangé en classeurs, vignettes ou liste (la vue Ulyss reste à un clic)'],
     ['releve', 'Relevé des dossiers', 'Une fois par jour, le premier poste connecté lit la liste des dossiers en arrière-plan : alimente l\'activité commerciale et le taux de transformation'],
     ['demande-avis', 'Demande d\'avis', 'Onglet « Demander un avis » au bout de la barre d\'onglets du dossier'],
     ['suivi', 'Collaborateurs en suivi', 'Fenêtre d\'échange client ou de SAV : les collaborateurs des bureaux proposés d\'office, avec leur photo'],
@@ -37,7 +38,7 @@
   ];
   // Modules RÉSERVÉS (28/11/2026) : coupés pour tout le monde d'office, sur tous les postes et sans passer par le serveur.
   // Ils ne s'allument que poste par poste, avec le code d'accès (« Sur ce poste »). « Activité commerciale » : Guillaume seul pour le moment.
-  const RESERVES = ['commercial', 'dashboard2', 'projet', 'factures'];   // « Gestion de projet » : Guillaume seul pour le moment (29/11/2026)
+  const RESERVES = ['commercial', 'dashboard2', 'projet', 'factures', 'documents'];   // « Documents en bibliothèque » : 29/11/2026   // « Gestion de projet » : Guillaume seul pour le moment (29/11/2026)
   // 29/11/2026, 15 h 09 (Guillaume) : un module réservé peut être OUVERT à tout le monde depuis les réglages (code d'accès).
   // Le serveur ne garde qu'une liste de mots : « ouvert-<module> » dans cette liste = module réservé ouvert à tous.
   const avecReserves = (c) => c.concat(RESERVES.filter((n) => c.indexOf(n) < 0 && c.indexOf('ouvert-' + n) < 0));
