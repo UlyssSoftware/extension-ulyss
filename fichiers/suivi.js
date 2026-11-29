@@ -105,10 +105,81 @@
   }
   const initiales = (t) => (String(t).match(/[A-Za-zÀ-ÿ]+/g) || ['?']).slice(0, 2).map((x) => x[0].toUpperCase()).join('');
 
+  // ---------------------------------------------------------------------------
+  // Fenêtre « Ajouter un message » d'un échange (29/11/2026, 18 h 38, Guillaume) : « quand on y répond, on voit au-dessus qui
+  // sont les personnes en suivi et on peut en cocher d'autres ou en retirer sans passer par le bouton Modifier. »
+  // Page /contracts/<id>/communication_requests/<n> : modale #add-service-request-item-modal (formulaire du message).
+  // Un clic ENREGISTRE aussitôt dans Ulyss : le formulaire de « Modifier » (…/<n>/edit, PATCH, sujet et état inchangés) est
+  // relu, seule la liste des suivis change, puis la fiche est relue pour vérifier (Ulyss peut répondre 200 sans rien garder).
+  // ---------------------------------------------------------------------------
+  const PAGE_ECHANGE = /^\/contracts\/(\d+)\/communication_requests\/(\d+)\/?$/;
+  async function lireEdition(base) {
+    const r = await fetch(base + '/edit', { credentials: 'same-origin' });
+    if (!r.ok) throw new Error('fiche de l\'échange (' + r.status + ')');
+    const d = new DOMParser().parseFromString(await r.text(), 'text/html');
+    const f = d.querySelector('form[action*="communication_requests"]'), sel = f && f.querySelector(CHAMP);
+    if (!f || !sel) throw new Error('formulaire de modification introuvable');
+    return { f, suivis: [...sel.options].filter((o) => o.selected).map((o) => ({ id: o.value, nom: propre(o.textContent) })) };
+  }
+  async function enregistrerSuivis(base, ids) {
+    const { f } = await lireEdition(base);
+    const fd = new FormData(f), cle = 'service_request[collaborator_ids][]';
+    fd.delete(cle); fd.append(cle, ''); ids.forEach((id) => fd.append(cle, id));
+    const r = await fetch(f.getAttribute('action'), { method: 'POST', body: fd, credentials: 'same-origin', headers: { Accept: 'text/vnd.turbo-stream.html, text/html' } });
+    const relu = await lireEdition(base);   // relecture obligatoire : seul l'état relu fait foi
+    const voulu = [...ids].sort().join(','), obtenu = relu.suivis.map((x) => x.id).sort().join(',');
+    if (voulu !== obtenu) throw new Error('Ulyss n\'a pas gardé la modification (réponse ' + r.status + ')');
+    return relu.suivis;
+  }
+  async function rafraichirAvatars(base) {
+    try {
+      const d = new DOMParser().parseFromString(await (await fetch(base, { credentials: 'same-origin' })).text(), 'text/html');
+      const neuf = d.querySelector('turbo-frame#collaborators-avatars'), ici = document.querySelector('turbo-frame#collaborators-avatars');
+      if (neuf && ici) ici.innerHTML = neuf.innerHTML;
+    } catch (e) {}
+  }
+  function equiperReponse() {
+    const m = location.pathname.match(PAGE_ECHANGE), modale = document.getElementById('add-service-request-item-modal');
+    if (!m || !modale || modale.querySelector('.ext-bx')) return;
+    const base = '/contracts/' + m[1] + '/communication_requests/' + m[2];
+    poserStyle();
+    const boite = document.createElement('div'); boite.className = 'ext-bx';
+    boite.innerHTML = '<div class="ext-bx-t"><span>En suivi — un clic ajoute ou retire, enregistré aussitôt</span><span class="ext-bx-etat"></span></div><div class="ext-bx-l"><span class="ext-bx-m">Lecture des personnes en suivi…</span></div>';
+    const titre = modale.querySelector('h2'); (titre || modale.firstElementChild || modale).insertAdjacentElement(titre ? 'afterend' : 'afterbegin', boite);
+    const zone = boite.querySelector('.ext-bx-l'), etat = boite.querySelector('.ext-bx-etat');
+    let suivis = [], liste = [], occupe = false;
+    const dire = (t, rouge) => { etat.textContent = t; etat.style.color = rouge ? '#b42318' : '#2a9d8f'; };
+    const peindre = () => {
+      const ids = new Set(suivis.map((x) => x.id));
+      const tous = liste.concat(suivis.filter((x) => !liste.some((p) => p.id === x.id)).map((x) => ({ id: x.id, nom: x.nom, poste: 'hors bureaux', photo: '' })));
+      zone.replaceChildren();
+      tous.forEach((p) => {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'ext-bx-p' + (ids.has(p.id) ? ' oui' : ''); b.dataset.id = p.id;
+        b.title = p.nom + (p.poste ? ' — ' + p.poste : '') + (ids.has(p.id) ? ' (en suivi : clic pour retirer)' : ' (clic pour mettre en suivi)');
+        if (p.photo) { const im = document.createElement('img'); im.src = p.photo; im.alt = ''; b.appendChild(im); }
+        else { const i = document.createElement('div'); i.className = 'ini'; i.textContent = initiales(p.nom); b.appendChild(i); }
+        const n = document.createElement('span'); n.textContent = p.nom; b.appendChild(n);
+        b.addEventListener('click', async (e) => {
+          e.preventDefault(); e.stopPropagation(); if (occupe) return; occupe = true;
+          const voulu = ids.has(p.id) ? suivis.map((x) => x.id).filter((x) => x !== p.id) : suivis.map((x) => x.id).concat(p.id);
+          zone.style.opacity = '.5'; dire('Enregistrement…');
+          try { suivis = await enregistrerSuivis(base, voulu); dire(ids.has(p.id) ? p.nom + ' retiré du suivi.' : p.nom + ' mis en suivi.'); rafraichirAvatars(base); }
+          catch (x) { dire(x.message + '.', true); try { suivis = (await lireEdition(base)).suivis; } catch (y) {} }
+          zone.style.opacity = ''; occupe = false; peindre();
+        });
+        zone.appendChild(b);
+      });
+      if (!tous.length) zone.innerHTML = '<span class="ext-bx-m">Personne en suivi.</span>';
+    };
+    Promise.all([lireEdition(base), bureaux().catch(() => [])]).then(([e, l]) => { suivis = e.suivis; liste = l; peindre(); })
+      .catch((x) => { zone.innerHTML = '<span class="ext-bx-m">Suivi illisible : ' + propre(x.message) + '.</span>'; });
+  }
+
   function balayer() {
     if (window.__extUlyssActif && !window.__extUlyssActif('suivi')) return;
     if (!HOTES.test(location.hostname) && !window.__extUlyssRdvEssai) return;
     document.querySelectorAll(CHAMP).forEach(equiper);
+    equiperReponse();
   }
   new MutationObserver(balayer).observe(document.documentElement, { childList: true, subtree: true });
   document.addEventListener('turbo:load', balayer);
