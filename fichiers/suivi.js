@@ -12,7 +12,7 @@
  *  - Collaborateurs actifs : /collaborators/filter?scope=job&filter_collaborator[active_status]=active&page=N (≈10 par page) :
  *    cellule 2 = photo + nom (<b>), cellule 3 = poste. Intérimaires : même liste avec filter_collaborator[contract_type]=Interim.
  * Bureaux = actifs dont le poste n'est pas déménageur / chauffeur / compagnon / stagiaire / sorti / supprimé, hors intérim.
- * Liste gardée 12 heures sur le poste. Ulyss n'est pas modifié : on ne fait que cliquer pour l'utilisateur dans le formulaire,
+ * Liste gardée sur le poste pour l'affichage immédiat, relue dans Ulyss à chaque ouverture (depuis la 1.8.62). Ulyss n'est pas modifié : on ne fait que cliquer pour l'utilisateur dans le formulaire,
  * c'est lui qui l'enregistre.
  */
 (() => {
@@ -40,9 +40,11 @@
     }
     return out;
   }
+  /* 29/11/2026, 19 h 54 (Guillaume) : deux personnes sorties des effectifs restaient proposées — la liste était gardée 12 h.
+     Désormais : la liste gardée s'affiche tout de suite, puis Ulyss est relu à CHAQUE ouverture et les vignettes sont
+     remplacées si la liste a changé (un départ ou une arrivée se voit donc dès la fenêtre suivante, voire la même). */
   let enCours = null;
-  function bureaux() {
-    try { const m = JSON.parse(localStorage.getItem(CLE) || 'null'); if (m && m.hote === location.host && Date.now() - m.t < DUREE && Array.isArray(m.liste)) return Promise.resolve(m.liste); } catch (e) {}
+  function relire() {
     if (!enCours) enCours = (async () => {
       const [tous, interims] = await Promise.all([lireListe(''), lireListe('&filter_collaborator[contract_type]=Interim')]);
       const exclus = new Set(interims.map((x) => x.id));
@@ -51,6 +53,15 @@
       return liste;
     })().finally(() => { enCours = null; });
     return enCours;
+  }
+  /** Liste des bureaux : celle gardée sur le poste tout de suite (si elle existe), puis la liste relue dans Ulyss via maj(). */
+  function bureaux(maj) {
+    let garde = null;
+    try { const m = JSON.parse(localStorage.getItem(CLE) || 'null'); if (m && m.hote === location.host && Date.now() - m.t < DUREE && Array.isArray(m.liste)) garde = m.liste; } catch (e) {}
+    const frais = relire();
+    if (!garde) return frais;
+    frais.then((l) => { if (maj && JSON.stringify(l) !== JSON.stringify(garde)) maj(l); }).catch(() => {});
+    return Promise.resolve(garde);
   }
 
   const STYLE = `.ext-bx{margin:10px 0 4px;padding:10px 12px;border-radius:12px;background:#f6f8fe;border:1px solid #e3e8f6}
@@ -98,7 +109,7 @@
       });
       peindre();
     };
-    const charger = () => bureaux().then(remplir).catch((e) => { zone.innerHTML = '<span class="ext-bx-m">Liste illisible : ' + propre(e.message) + '.</span>'; });
+    const charger = () => bureaux(remplir).then(remplir).catch((e) => { zone.innerHTML = '<span class="ext-bx-m">Liste illisible : ' + propre(e.message) + '.</span>'; });
     boite.querySelector('.ext-bx-t button').addEventListener('click', (e) => { e.preventDefault(); try { localStorage.removeItem(CLE); } catch (x) {} zone.innerHTML = '<span class="ext-bx-m">Relecture…</span>'; charger(); });
     new MutationObserver(peindre).observe(w, { childList: true, subtree: true });
     charger();
@@ -171,7 +182,8 @@
       });
       if (!tous.length) zone.innerHTML = '<span class="ext-bx-m">Personne en suivi.</span>';
     };
-    Promise.all([lireEdition(base), bureaux().catch(() => [])]).then(([e, l]) => { suivis = e.suivis; liste = l; peindre(); })
+    let relue = false;
+    Promise.all([lireEdition(base), bureaux((l) => { liste = l; relue = true; peindre(); }).catch(() => [])]).then(([e, l]) => { suivis = e.suivis; if (!relue) liste = l; peindre(); })
       .catch((x) => { zone.innerHTML = '<span class="ext-bx-m">Suivi illisible : ' + propre(x.message) + '.</span>'; });
   }
 
