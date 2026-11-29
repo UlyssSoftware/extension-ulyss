@@ -79,14 +79,8 @@
   // ---------- Bouton dans la page de pré-planification ----------
   function poserBouton() {
     var ancre = document.querySelector('a#new_proposal-link');
-    // 28/11/2026 (Guillaume) : le bouton de la grille REMPLACE « Estimation », pour que tout devis passe par la grille ou par
-    // un forfait. Le bouton d'Ulyss reste dans la page, invisible : le panneau l'actionne pour reporter ses montants.
-    // « Estimation » reste visible sur un poste sans l'extension, si le module « Chiffrage » est coupé dans les réglages, et
-    // tant que le code d'accès des tarifs n'a pas été saisi sur le poste (sans lui, ni grille ni forfait : on ne bloque personne).
-    if (ancre && document.getElementById('gc-bouton') && tarifsPrets(true) && !ancre.getAttribute('data-gc-masque')) {
-      ancre.setAttribute('data-gc-masque', '1'); ancre.setAttribute('aria-hidden', 'true'); ancre.tabIndex = -1;
-      ancre.style.cssText += ';position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:0!important;border:0!important;overflow:hidden!important;clip-path:inset(50%)!important;opacity:0!important;pointer-events:none!important';
-    }
+    // 28/11/2026 : « Estimation » avait été masqué au profit de la grille. 29/11/2026 (Guillaume) : « pour l'instant, on laisse
+    // le bouton Estimation à côté » — il reste visible, à droite de « Grille » et « Forfait ».
     if (!(CHEMIN.test(location.pathname) || window.__chiffrageApercu) || !ancre || document.getElementById('gc-bouton')) return;
     // Deux boutons côte à côte : « Grille » (chiffrage d'après la pré-planification) et « Forfait » (demande du 22/11/2026).
     var b = document.createElement('a');
