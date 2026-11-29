@@ -254,6 +254,10 @@
     .rang{display:flex;gap:6px;margin-top:6px} .rang input{flex:1;min-width:0;border:1px solid #d5dae3;border-radius:8px;padding:6px 8px;font-size:12px;color:#1f2a44}
     .mini{border:1px solid #d5dae3;background:#fff;border-radius:8px;padding:6px 10px;font-size:12px;cursor:pointer;color:#1f2a44;white-space:nowrap} .mini:disabled{opacity:.5}
     .info{font-size:11.5px;color:#8a94a6;margin-top:6px;min-height:14px} .info.err{color:#c0392b}
+    .dem{width:100%;border-collapse:collapse;font-size:12.5px} .dem th{text-align:left;font-size:11px;color:#8a94a6;font-weight:650;text-transform:uppercase;letter-spacing:.04em;padding:8px 10px;border-bottom:1px solid #e6e9ef}
+    .dem td{padding:9px 10px;border-bottom:1px solid #f0f2f6;vertical-align:middle} .dem td a{color:#2d6f8a;font-weight:600}
+    .pastille.recu{background:#e3f4ea;color:#23774a} .pastille.attente{background:#fdf2d6;color:#8a6410} .pastille.echec{background:#fbe6e4;color:#a3362c}
+    .resume{display:flex;gap:18px;flex-wrap:wrap;padding:4px 0 12px;color:#566074} .resume b{font-size:18px;color:#1f2a44;margin-right:4px}
     @media(max-width:900px){.avis{grid-template-columns:1fr}}
   `;
   function el(tag, attrs = {}, ...enfants) {
@@ -287,10 +291,37 @@
       bRelever.disabled = false;
     } }, 'Relever maintenant');
     const bTout = el('button', { class: 'lien', onclick: () => { tout = !tout; dessiner(); } }, '');
+    // 29/11/2026, 19 h 15 (Guillaume) : historique des demandes d'avis envoyées et leur statut (avis reçu ou non).
+    let vueDemandes = false;
+    const bDemandes = el('button', { class: 'mini', title: 'Demandes d\'avis envoyées aux clients et réponses reçues sur Google', onclick: () => { vueDemandes = !vueDemandes; bDemandes.textContent = vueDemandes ? 'Revenir aux avis' : 'Demandes envoyées'; if (vueDemandes) demandes(); else if (etat) dessiner(); } }, 'Demandes envoyées');
+    async function demandes() {
+      liste.replaceChildren(el('div', { class: 'vide' }, 'Lecture des demandes envoyées…'));
+      let r; try { r = await serveur({ action: 'demandes' }); } catch (e) { liste.replaceChildren(el('div', { class: 'vide err' }, 'Historique indisponible : ' + e.message)); return; }
+      if (!vueDemandes) return;
+      const d = r.demandes || [];
+      if (!d.length) { liste.replaceChildren(el('div', { class: 'vide' }, 'Aucune demande d\'avis envoyée pour le moment.')); return; }
+      const recus = d.filter((x) => x.statut === 'repondu').length, envoyees = d.filter((x) => x.statut !== 'echec').length;
+      const jour = (iso) => fr(String(iso).slice(0, 10));
+      const statut = (x) => x.statut === 'repondu'
+        ? el('span', { class: 'pastille recu', title: 'Avis Google relevé et rattaché à ce dossier' + (x.avis.niveau === 'probable' ? ' (rapprochement probable)' : '') }, 'Avis reçu ' + '★'.repeat(x.avis.note || 0) + ' le ' + fr(x.avis.date))
+        : x.statut === 'attente' ? el('span', { class: 'pastille attente' }, 'Pas encore d\'avis' + (x.jours !== null ? ' · envoyée il y a ' + x.jours + ' j' : ''))
+        : el('span', { class: 'pastille echec' }, 'Échec de l\'envoi');
+      liste.replaceChildren(
+        el('div', { class: 'resume' }, el('span', {}, el('b', {}, String(envoyees)), 'demande' + (envoyees > 1 ? 's' : '') + ' envoyée' + (envoyees > 1 ? 's' : '')), el('span', {}, el('b', {}, String(recus)), 'avis reçu' + (recus > 1 ? 's' : '')), envoyees ? el('span', {}, el('b', {}, Math.round(recus / envoyees * 100) + ' %'), 'de réponse') : ''),
+        el('table', { class: 'dem' }, el('thead', {}, el('tr', {}, ['Envoyée le', 'Dossier', 'Client', 'Statut', 'Envois'].map((t) => el('th', {}, t)))),
+          el('tbody', {}, d.map((x) => el('tr', {},
+            el('td', {}, x.premier ? jour(x.premier) : jour(x.dernier)),
+            el('td', {}, x.dossier_id ? el('a', { href: '/contracts/' + x.dossier_id, target: '_blank' }, x.ref) : x.ref),
+            el('td', {}, x.client || '—'),
+            el('td', {}, statut(x)),
+            el('td', { title: x.echecs ? x.echecs + ' échec(s) d\'envoi' : '' }, String(x.envois) + (x.envois > 1 ? ' (renvoyée)' : '')))))),
+        el('div', { class: 'info' }, 'Un avis compte comme reçu quand il a été relevé sur Google et rattaché au dossier (automatiquement ou à la main, depuis la liste des avis). Un client qui signe son avis d\'un autre nom reste « Pas encore d\'avis » tant qu\'on ne rattache pas son avis au dossier.'));
+    }
     const bDepot = el('button', { class: 'mini', title: 'La bande verticale prévue pour l\'écran du dépôt, avec les avis et les équipes du moment', onclick: () => { if (etat) apercuDepot(etat); } }, 'Aperçu écran dépôt');
     function dire(t, erreur) { msg.textContent = t || ''; msg.className = 'msg' + (erreur ? ' err' : ''); }
 
     function dessiner() {
+      if (vueDemandes) return;
       const fiches = (etat.releve && etat.releve.fiches) || {};
       zoneFiches.replaceChildren(...FICHES.map((f) => {
         const e = fiches[f.s];
@@ -352,7 +383,7 @@
     racine.append(el('div', { class: 'voile', onclick: (e) => { if (e.target === e.currentTarget) fermer(); } },
       el('div', { class: 'fen' },
         el('div', { class: 'tete' }, el('div', {}, el('b', {}, 'Avis clients'), el('small', {}, 'Avis Google de la semaine, rapprochés des dossiers et des équipes. Un avis reste affiché 7 jours.')), el('button', { class: 'x', title: 'Fermer', onclick: fermer }, '✕')),
-        el('div', { class: 'barre' }, zoneFiches, msg, bTout, bDepot, bRelever),
+        el('div', { class: 'barre' }, zoneFiches, msg, bTout, bDemandes, bDepot, bRelever),
         liste)));
     liste.append(el('div', { class: 'vide' }, 'Chargement…'));
     serveur({ action: 'lire', poste: idPoste() }).then((r) => { etat = r; dessiner(); if (r.releve && r.releve.en_cours && !r.releve.a_moi) dire('Un poste relève les avis en ce moment.'); })

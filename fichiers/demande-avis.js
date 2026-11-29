@@ -223,7 +223,7 @@
     }
     function donnees(extra = {}) {
       return {
-        client_civilite: fCiv.value, client_nom: fNom.value.trim(), client_email: fMail.value.trim(), dossier_reference: fRef.value.trim(), dem_date: fDate.value,
+        client_civilite: fCiv.value, client_nom: fNom.value.trim(), client_email: fMail.value.trim(), dossier_reference: fRef.value.trim(), dossier_id: dossierId || '', dem_date: fDate.value,
         equipe: membres.filter((m) => m.prenom.trim()).map((m) => ({ prenom: m.prenom.trim(), role: m.role, collaborateur_id: m.id, photo_base64: m.vignette })),
         ...extra,
       };
