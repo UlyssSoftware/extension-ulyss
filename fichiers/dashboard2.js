@@ -201,7 +201,19 @@
     .compo{background:#fff;width:min(1040px,100%);border-radius:18px;box-shadow:0 24px 60px rgba(15,23,42,.28);overflow:hidden}
     .compo-tete{display:flex;justify-content:space-between;gap:16px;padding:20px 24px 10px} .compo-tete b{font-size:18px;color:#111a66;display:block} .compo-tete small{color:#6b7392;font-size:12.5px} .x{border:0;background:#f1f3f7;border-radius:10px;width:32px;height:32px;cursor:pointer}
     .compo-pers{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:6px 24px 14px;border-bottom:1px solid #eef1fa} .compo-pers span{font-weight:800;color:#56608a} .compo-pers .cherche,.compo-pers select{box-shadow:0 0 0 1px #dfe4f3}
-    .compo-cols{display:grid;grid-template-columns:1fr 1.1fr;gap:0} .compo-col{padding:14px 20px;max-height:58vh;overflow:auto} .compo-col+.compo-col{border-left:1px solid #eef1fa;background:#fafbff}
+    .compo-cols{display:grid;grid-template-columns:.75fr 1.45fr;gap:0}
+    .plan{background:#eef1fa;border-radius:14px;padding:12px}
+    .pl-bandeau{display:grid;grid-template-columns:repeat(auto-fit,minmax(28px,1fr));gap:4px;margin-bottom:10px} .pl-bandeau i{display:block;height:16px;border-radius:5px;background:#fff;border-top:3px solid var(--c)}
+    .pl-grille{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start}
+    .pl-b{background:#fff;border-radius:12px;padding:10px 10px 8px;box-shadow:0 1px 2px rgba(17,26,102,.08);cursor:grab;border:2px solid transparent;transition:border-color .12s,opacity .12s;display:flex;flex-direction:column;gap:8px;min-width:0}
+    .pl-b.plein{grid-column:1 / -1} .pl-b.tire{opacity:.4} .pl-b.cible{border-color:#1d4fd7} .pl-b:active{cursor:grabbing}
+    .pl-t{display:flex;align-items:center;gap:7px;min-width:0} .pl-n{width:20px;height:20px;border-radius:6px;background:color-mix(in srgb,var(--c) 14%,#fff);color:var(--c);display:grid;place-items:center;font-size:10.5px;font-weight:800;flex:none}
+    .pl-titre{font-size:12px;font-weight:800;color:#111a66;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .pl-li{display:flex;flex-direction:column;gap:5px} .pl-li i{display:block;height:7px;border-radius:4px;background:#eef1fa} .pl-li i:nth-child(2n){width:85%}
+    .pl-ch{display:grid;grid-template-columns:repeat(3,1fr);gap:6px} .pl-ch i{display:block;height:26px;border-radius:7px;background:color-mix(in srgb,var(--c) 10%,#f4f6fd)}
+    .pl-gr{display:flex;align-items:flex-end;gap:5px;height:34px} .pl-gr i{display:block;flex:1;border-radius:3px 3px 0 0;background:color-mix(in srgb,var(--c) 35%,#fff)}
+    .pl-act{display:flex;gap:4px;justify-content:flex-end} .pl-act button{border:0;background:#f1f3f8;border-radius:7px;height:24px;min-width:24px;padding:0 7px;cursor:pointer;font:800 11.5px Manrope,system-ui,sans-serif;color:#111a66} .pl-act button[disabled]{opacity:.3;cursor:default}
+    .pl-act .pl-taille{margin-right:auto;background:color-mix(in srgb,var(--c) 12%,#fff);color:var(--c)} .pl-act .pl-x:hover{background:#fdebe4;color:#b42318} .compo-col{padding:14px 20px;max-height:58vh;overflow:auto} .compo-col+.compo-col{border-left:1px solid #eef1fa;background:#fafbff}
     .compo-h{font-size:11px;font-weight:800;color:#8088a8;text-transform:uppercase;letter-spacing:.06em;margin-bottom:8px}
     .compo-g{margin-bottom:12px} .compo-gt{font-size:12px;font-weight:800;color:var(--c);margin:6px 0 4px}
     .compo-d{display:flex;justify-content:space-between;align-items:center;width:100%;border:0;background:none;text-align:left;font:600 13px Manrope,system-ui,sans-serif;color:#1f2a44;padding:7px 10px;border-radius:9px;cursor:pointer} .compo-d:hover{background:#f1f3fb} .compo-d b{color:#1d4fd7;font-size:16px}
@@ -773,12 +785,30 @@
       champ.addEventListener('keydown', (e) => { if (e.key === 'Enter') charge(champ.value); });
       const groupes = THEMES.map((t) => [t[0], t[1], t[2].filter((id) => CATALOGUE[id])]).concat([['Créés par l\'extension', '#111a66', EXTENSION]]);
       const dispo = groupes.map((g) => { const l = g[2].filter((id) => !choisis.has(id)); return l.length ? el('div', { class: 'compo-g' }, el('div', { class: 'compo-gt', style: '--c:' + g[1] }, g[0]), l.map((id) => el('button', { class: 'compo-d', onclick: () => { sel.push({ id, t: 'demi' }); rendre(); } }, el('span', {}, TITRES_LONGS[id] || id), el('b', {}, '+')))) : null; });
-      const liste = sel.map((x, i) => el('div', { class: 'compo-s' },
-        el('span', { class: 'compo-n' }, i + 1), el('span', { class: 'compo-t' }, TITRES_LONGS[x.id] || x.id),
-        el('div', { class: 'seg petit' }, [['demi', '½'], ['plein', 'Pleine']].map(([v, l]) => el('button', { 'aria-pressed': String(x.t === v), title: v === 'demi' ? 'Demi-largeur' : 'Pleine largeur', onclick: () => { x.t = v; rendre(); } }, l))),
-        el('button', { class: 'compo-b', title: 'Monter', disabled: i ? null : '', onclick: () => { sel.splice(i - 1, 0, sel.splice(i, 1)[0]); rendre(); } }, '↑'),
-        el('button', { class: 'compo-b', title: 'Descendre', disabled: i < sel.length - 1 ? null : '', onclick: () => { sel.splice(i + 1, 0, sel.splice(i, 1)[0]); rendre(); } }, '↓'),
-        el('button', { class: 'compo-b', title: 'Retirer', onclick: () => { sel.splice(i, 1); rendre(); } }, '✕')));
+      // 29/11/2026, 8 h 46 (Guillaume) : voir la page comme une maquette — chaque bloc à sa place et à sa taille (demi ou pleine
+      // largeur), sur deux colonnes comme l'écran ; glisser-déposer pour ranger, clic sur ↔ pour changer la largeur.
+      const genre = (id) => (/^(in-progress-figures|x-activite|x-niveau-prix)$/.test(id) ? 'chiffres' : /figures|workers|indisponibilities|conversion-rate|occupation/.test(id) ? 'graphique' : 'liste');
+      const fauxContenu = (g) => g === 'chiffres' ? el('div', { class: 'pl-ch' }, [0, 1, 2].map(() => el('i', {}))) : g === 'graphique' ? el('div', { class: 'pl-gr' }, [5, 8, 6, 9, 7, 10, 8].map((h) => el('i', { style: 'height:' + h * 3 + 'px' }))) : el('div', { class: 'pl-li' }, [0, 1, 2, 3].map(() => el('i', {})));
+      let tire = null;
+      const liste = el('div', { class: 'plan' },
+        el('div', { class: 'pl-bandeau' }, sel.map((x) => el('i', { title: COURTS[x.id] || TITRES_LONGS[x.id] || x.id, style: '--c:' + (themeDe(x.id)[1] || '#111a66') }))),
+        el('div', { class: 'pl-grille' }, sel.map((x, i) => {
+          const g = genre(x.id), c = /^x-/.test(x.id) ? '#111a66' : themeDe(x.id)[1];
+          const b = el('div', { class: 'pl-b ' + g + (x.t === 'plein' ? ' plein' : ''), draggable: 'true', style: '--c:' + c, title: 'Glisser pour déplacer' },
+            el('div', { class: 'pl-t' }, el('span', { class: 'pl-n' }, i + 1), el('span', { class: 'pl-titre' }, TITRES_LONGS[x.id] || x.id)),
+            fauxContenu(g),
+            el('div', { class: 'pl-act' },
+              el('button', { title: 'Déplacer avant', disabled: i ? null : '', onclick: () => { sel.splice(i - 1, 0, sel.splice(i, 1)[0]); rendre(); } }, '‹'),
+              el('button', { class: 'pl-taille', title: x.t === 'plein' ? 'Passer en demi-largeur' : 'Passer en pleine largeur', onclick: () => { x.t = x.t === 'plein' ? 'demi' : 'plein'; rendre(); } }, x.t === 'plein' ? '↔ Pleine' : '↔ ½'),
+              el('button', { title: 'Déplacer après', disabled: i < sel.length - 1 ? null : '', onclick: () => { sel.splice(i + 1, 0, sel.splice(i, 1)[0]); rendre(); } }, '›'),
+              el('button', { class: 'pl-x', title: 'Retirer', onclick: () => { sel.splice(i, 1); rendre(); } }, '✕')));
+          b.addEventListener('dragstart', (e) => { tire = i; b.classList.add('tire'); try { e.dataTransfer.setData('text/plain', String(i)); e.dataTransfer.effectAllowed = 'move'; } catch (er) {} });
+          b.addEventListener('dragend', () => b.classList.remove('tire'));
+          b.addEventListener('dragover', (e) => { e.preventDefault(); b.classList.add('cible'); });
+          b.addEventListener('dragleave', () => b.classList.remove('cible'));
+          b.addEventListener('drop', (e) => { e.preventDefault(); const de = tire !== null ? tire : +(e.dataTransfer.getData('text/plain') || -1); tire = null; if (de < 0 || de === i) { b.classList.remove('cible'); return; } sel.splice(i, 0, sel.splice(de, 1)[0]); rendre(); });
+          return b;
+        })));
       const depuis = el('select', { onchange: () => { if (!depuis.value) return; sel = PROFILS_ULYSS[depuis.value].map((id) => ({ id, t: 'demi' })); rendre(); } }, el('option', { value: '' }, 'Partir d\'un profil d\'Ulyss…'), Object.keys(PROFILS_ULYSS).map((k) => el('option', { value: k }, NOMS_PROFILS[k])));
       const code = el('input', { type: 'password', class: 'cherche', placeholder: 'Code d\'accès', autocomplete: 'off', style: 'width:150px' });
       const bOk = el('button', { class: 'btn fonce', onclick: () => { if (!personne) { dire('Indiquez la personne.', true); return; } if (!preuveAdmin && !attente) { attente = true; rendre(); return; } enregistrer(code.value); } }, preuveAdmin || attente ? 'Enregistrer' : 'Enregistrer…');
@@ -788,7 +818,7 @@
         el('div', { class: 'compo-pers' }, el('span', {}, 'Pour'), champ, el('datalist', { id: 'compo-noms' }, [...new Set([utilisateur, ...noms].filter(Boolean))].map((n) => el('option', { value: n }))), el('button', { class: 'btn', onclick: () => charge(champ.value) }, 'Charger'), depuis),
         el('div', { class: 'compo-cols' },
           el('div', { class: 'compo-col' }, el('div', { class: 'compo-h' }, 'Blocs disponibles'), dispo),
-          el('div', { class: 'compo-col' }, el('div', { class: 'compo-h' }, 'Tableau de ' + (personne || '…') + ' · ' + sel.length + ' bloc' + (sel.length > 1 ? 's' : '')), sel.length ? liste : el('div', { class: 'rien' }, 'Aucun bloc : ajoutez-en depuis la colonne de gauche.'))),
+          el('div', { class: 'compo-col' }, el('div', { class: 'compo-h' }, 'Plan de la page de ' + (personne || '…') + ' · ' + sel.length + ' bloc' + (sel.length > 1 ? 's' : '') + ' · glisser pour ranger'), sel.length ? liste : el('div', { class: 'rien' }, 'Aucun bloc : ajoutez-en depuis la colonne de gauche.'))),
         el('div', { class: 'compo-pied' }, msg, attente && !preuveAdmin ? code : null, el('button', { class: 'btn', onclick: fermer }, 'Fermer'), bOk));
       if (attente && !preuveAdmin) code.focus();
     }
