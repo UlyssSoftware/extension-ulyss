@@ -1,8 +1,8 @@
 /*
  * Extension Ulyss — facturation visible sur les cartes du Planning (29/11/2026, demande de Guillaume).
  * À côté de l'icône de la lettre de voiture (en haut à gauche de chaque carte de déménagement), une pastille « € » :
- *   vert = factures réglées · moitié verte = partiellement réglée · orange = facturé, pas réglé · rouge = une facture non
- *   réglée depuis plus de 30 jours · orange cerclé « À facturer » = aucune facture · gris pointillé = brouillon seulement.
+ *   badge de notification sur le coin haut droit de l'icône LV : vert = réglé · moitié vert/orange = partiellement réglé ·
+ *   orange = facturé, pas réglé · rouge = non réglé depuis plus de 30 jours · blanc cerclé d'orange = à facturer · gris pointillé = brouillon.
  * Règles de Guillaume (29/11, 13 h 25) :
  *   - état lu pour le DOSSIER (« s'il y a une facture dans le dossier ») : les factures par phase viendront plus tard dans Ulyss ;
  *   - rouge si pas réglé 30 jours après la date de la facture ;
@@ -118,7 +118,7 @@
     const lv = c.querySelector('a[class*="icon-contract"]');
     if (!p) { p = document.createElement('span'); p.className = CLASSE; p.setAttribute('role', 'img'); lv.insertAdjacentElement('afterend', p); }
     p.className = CLASSE + ' ' + CLASSE + '-' + r.etat;
-    p.textContent = r.etat === 'afacturer' ? '€!' : '€';
+    p.textContent = '€';
     p.title = bulle(r); p.setAttribute('aria-label', LIB[r.etat] || '');
   }
   function decorer() {
@@ -140,16 +140,18 @@
   }
 
   const style = document.createElement('style');
+  // 29/11/2026, 13 h 36 (Guillaume) : la pastille ne prend plus de place à côté de l'icône de lettre de voiture ; c'est un
+  // petit badge de notification posé sur son coin haut droit. Marges négatives : le nom du client ne bouge pas.
   style.textContent = `
-  .${CLASSE}{flex:none;display:inline-flex;align-items:center;justify-content:center;width:2rem;height:2rem;border-radius:999px;margin-right:.5rem;font-weight:800;font-size:.95rem;line-height:1;cursor:help;box-sizing:border-box;font-family:inherit}
-  .${CLASSE}-payee{background:#e3f6ea;color:#166534}
-  .${CLASSE}-partielle{background:linear-gradient(90deg,#e3f6ea 50%,#fff1dc 50%);color:#166534;box-shadow:inset 0 0 0 1.5px #22a35a}
-  .${CLASSE}-facturee{background:#fff1dc;color:#b45309}
-  .${CLASSE}-retard{background:#fdebe4;color:#b42318;box-shadow:inset 0 0 0 1.5px #e25c5c}
-  .${CLASSE}-afacturer{background:#fff;color:#b45309;box-shadow:inset 0 0 0 1.5px #f08a3c;font-size:.8rem;letter-spacing:-.02em}
+  .${CLASSE}{flex:none;align-self:flex-start;position:relative;z-index:2;display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;margin:-5px 0 0 -18px;margin-right:2px;border-radius:999px;font:800 10px/1 system-ui,-apple-system,'Segoe UI',Arial,sans-serif;cursor:help;box-sizing:border-box;box-shadow:0 0 0 2px #fff;color:#fff}
+  .${CLASSE}-payee{background:#16a34a}
+  .${CLASSE}-partielle{background:linear-gradient(90deg,#16a34a 50%,#f59e0b 50%)}
+  .${CLASSE}-facturee{background:#f59e0b}
+  .${CLASSE}-retard{background:#dc2626}
+  .${CLASSE}-afacturer{background:#fff;color:#c2410c;border:1.5px solid #f08a3c}
   .${CLASSE}-brouillon{background:#fff;color:#6b7392;border:1.5px dashed #9aa3c0}
-  .${CLASSE}-attente{background:#f1f3f8;color:#b6bdd4}
-  .${CLASSE}-erreur{background:#f1f3f8;color:#6b7392;text-decoration:line-through}
+  .${CLASSE}-attente{background:#e3e8f6;color:#9aa3c0}
+  .${CLASSE}-erreur{background:#9aa3c0}
   `;
   (document.head || document.documentElement).appendChild(style);
 
