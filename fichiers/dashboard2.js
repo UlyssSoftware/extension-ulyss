@@ -172,6 +172,15 @@
     .lb{display:grid;grid-template-columns:minmax(120px,2.2fr) 1.6fr auto 54px;gap:10px;align-items:center;font-size:12.5px} .lb-n{display:flex;align-items:center;gap:8px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .lb-n i{width:10px;height:10px;border-radius:3px;flex:none}
     .lb-f{height:8px;background:#eef1fa;border-radius:999px;overflow:hidden} .lb-f i{display:block;height:100%;border-radius:999px} .lb b{color:#111a66;font-variant-numeric:tabular-nums;text-align:right} .lb-p{color:#8088a8;text-align:right;font-size:12px}
     .qui{display:inline-flex;align-items:center;gap:6px;margin-left:14px;vertical-align:middle;font-size:12.5px;font-weight:700;color:#4a5578;background:#fff;border-radius:999px;padding:5px 12px 5px 8px;box-shadow:0 1px 2px rgba(17,26,102,.06);letter-spacing:0} .qui::before{content:'';width:8px;height:8px;border-radius:50%;background:#22a05a}
+    .haut{position:relative} .hamb{position:relative;align-self:flex-start}
+    .hamb-btn{position:relative;width:44px;height:44px;border:0;border-radius:14px;background:#fff;box-shadow:0 1px 3px rgba(17,26,102,.1);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;transition:background .15s}
+    .hamb-btn i{display:block;width:18px;height:2px;border-radius:2px;background:#111a66;transition:transform .2s,opacity .2s} .hamb-btn:hover{background:#f4f6fd}
+    .hamb-btn.ouvert{background:#111a66} .hamb-btn.ouvert i{background:#fff} .hamb-btn.ouvert i:nth-child(1){transform:translateY(6px) rotate(45deg)} .hamb-btn.ouvert i:nth-child(2){opacity:0} .hamb-btn.ouvert i:nth-child(3){transform:translateY(-6px) rotate(-45deg)}
+    .hamb-pt{position:absolute;top:8px;right:8px;width:8px;height:8px;border-radius:50%;background:#f67904;box-shadow:0 0 0 2px #fff}
+    .hamb-p{position:absolute;right:0;top:52px;z-index:40;width:360px;background:#fff;border-radius:16px;box-shadow:0 18px 44px rgba(17,26,102,.22);padding:14px 16px;display:flex;flex-direction:column;gap:12px}
+    .hamb-l{display:flex;flex-direction:column;gap:6px} .hamb-l > span{font-size:10.5px;font-weight:800;color:#8088a8;text-transform:uppercase;letter-spacing:.06em}
+    .hamb-p .seg{box-shadow:none;background:#f1f3f8;align-self:flex-start} .hamb-p select,.hamb-p .cherche{width:100%;box-shadow:0 0 0 1px #dfe4f3;max-width:none}
+    .hamb-b{display:flex;gap:8px;padding-top:4px;border-top:1px solid #eef1fa} .hamb-b .btn{flex:1;box-shadow:0 0 0 1px #dfe4f3;margin-top:8px}
     .seg-l{font-size:10px;font-weight:800;color:#8088a8;text-transform:uppercase;letter-spacing:.06em;padding:0 6px 0 8px;align-self:center}
     .cherche{border:0;background:#fff;border-radius:12px;padding:9px 12px;font:600 12.5px Manrope,system-ui,sans-serif;color:#1f2a44;box-shadow:0 1px 2px rgba(17,26,102,.06);width:230px;outline:none} .cherche:focus{box-shadow:0 0 0 2px #c9d3f5}
     .fil-res{display:flex;align-items:center;gap:14px;padding:0 20px 8px;flex-wrap:wrap} .fil-repart{display:flex;flex:1;min-width:180px;gap:3px;height:26px}
@@ -230,6 +239,7 @@
   }
   const icone = (id, b) => { const d = document.createElement('div'); d.innerHTML = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${ICONES[id] || (b && b.graphiques && b.graphiques.length ? (b.graphiques[0].type === 'doughnut' ? '<circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3.5"/><path d="M12 3.5v5"/>' : '<path d="M4 20h16M7 20v-7M12 20V6M17 20v-10"/>') : b && b.chiffres && b.chiffres.length ? '<path d="M4 17l5-5 4 3 7-8"/><path d="M15 7h5v5"/>' : '<path d="M8 7h12M8 12h12M8 17h12M4 7h.01M4 12h.01M4 17h.01"/>')}</svg>`; return d.firstChild; };
 
+  let menuHamb = false;
   let ecran = null, blocs = null, message = '', quand = null, enCharge = false, profil = { scope: '', profils: [], structures: [], cadres: [] };
   const choix = lireJson(CLE_CHOIX);   // { scope, ste } : dernier profil et dernière société regardés sur ce poste
   const themeDe = (id) => THEMES.find((t) => t[2].indexOf(id) >= 0) || ['Autres', '#56608a', []];
@@ -788,13 +798,23 @@
     const zone = ecran.shadowRoot.querySelector('.page'); if (!zone) return;
     const haut = zone.scrollTop, defil = {}; zone.querySelectorAll('.carte').forEach((c) => { const l = c.querySelector('.liste'); if (l) defil[c.id] = l.scrollTop; });
     const champ = listes === 'fil' ? el('input', { class: 'cherche', type: 'search', placeholder: 'Rechercher dans les listes…', 'aria-label': 'Rechercher un client, une adresse, un numéro dans toutes les listes', value: rechercheTexte }) : null;
-    if (champ) champ.addEventListener('input', () => { rechercheTexte = champ.value; clearTimeout(champ.t); champ.t = setTimeout(() => { dessiner(); const c = ecran && ecran.shadowRoot.querySelector('.cherche'); if (c) { c.focus(); c.setSelectionRange(c.value.length, c.value.length); } }, 220); });
+    if (champ) champ.addEventListener('input', () => { rechercheTexte = champ.value; clearTimeout(champ.t); champ.t = setTimeout(() => { dessiner(); const c = ecran && ecran.shadowRoot.querySelector('.hamb-p .cherche'); if (c) { c.focus(); c.setSelectionRange(c.value.length, c.value.length); } }, 220); });
     const bPerso = el('button', { class: 'btn', title: 'Composer le tableau de bord d\'une personne (code d\'accès)', onclick: () => ouvrirComposeur() }, 'Personnaliser');
     const bMaj = el('button', { class: 'btn', onclick: () => charger(), title: 'Relire le tableau de bord d\'Ulyss' }, enCharge ? 'Lecture…' : 'Actualiser'); bMaj.disabled = enCharge;
     const sSte = el('select', { 'aria-label': 'Société', title: 'Filtre par société d\'Ulyss', onchange: () => { choix.ste = sSte.value; charger(); } }, el('option', { value: '' }, 'Toutes les sociétés'), profil.structures.map((x) => el('option', { value: x[0] }, x[1]))); sSte.value = choix.ste || '';
+    // 29/11/2026, 8 h 28 (Guillaume) : toute la barre du haut (recherche, listes, graphiques, société, personnaliser,
+    // actualiser) dans un menu hamburger en haut à droite. Le menu reste ouvert pendant les réglages ; clic dehors ou Échap le ferme.
+    const actif = !!(choix.ste || rechercheTexte);
+    const panneau = menuHamb ? el('div', { class: 'hamb-p', role: 'menu' },
+      champ ? el('div', { class: 'hamb-l' }, el('span', {}, 'Rechercher'), champ) : null,
+      el('div', { class: 'hamb-l' }, el('span', {}, 'Listes'), el('div', { class: 'seg', title: 'Présentation des listes' }, [['tableau', 'Tableaux'], ['fil', 'Fil (essai)']].map(([v, t]) => el('button', { 'aria-pressed': String(listes === v), onclick: () => { if (listes === v) return; listes = v; if (v !== 'fil') rechercheTexte = ''; try { localStorage.setItem(CLE_LISTES, v); } catch (e) {} dessiner(); } }, t)))),
+      el('div', { class: 'hamb-l' }, el('span', {}, 'Graphiques'), el('div', { class: 'seg', title: 'Style des graphiques' }, [['moderne', 'Moderne'], ['classique', 'Classique']].map(([v, t]) => el('button', { 'aria-pressed': String(style === v), onclick: () => { if (style === v) return; style = v; try { localStorage.setItem(CLE_STYLE, v); } catch (e) {} dessiner(); } }, t)))),
+      profil.structures.length ? el('div', { class: 'hamb-l' }, el('span', {}, 'Société'), sSte) : null,
+      el('div', { class: 'hamb-b' }, bPerso, bMaj)) : null;
+    const hamb = el('div', { class: 'hamb' }, el('button', { class: 'hamb-btn' + (menuHamb ? ' ouvert' : ''), 'aria-label': 'Réglages du tableau de bord', 'aria-expanded': String(menuHamb), title: 'Réglages : recherche, affichage, société, personnaliser, actualiser', onclick: (e) => { e.stopPropagation(); menuHamb = !menuHamb; dessiner(); if (menuHamb) { const c = ecran.shadowRoot.querySelector('.hamb-p .cherche'); if (c) c.focus(); } } }, el('i', {}), el('i', {}), el('i', {}), actif ? el('b', { class: 'hamb-pt', title: choix.ste ? 'Société filtrée' : 'Recherche en cours' }) : null), panneau);
     const tete = el('div', { class: 'haut' },
       el('div', {}, el('h1', {}, 'Tableau de bord', utilisateur ? el('span', { class: 'qui', title: 'Personne connectée à Ulyss' }, utilisateur) : null), el('div', { class: 'sous' }, quand ? 'Mêmes informations que le tableau de bord d\'Ulyss · lu à ' + ('0' + quand.getHours()).slice(-2) + ' h ' + ('0' + quand.getMinutes()).slice(-2) : 'Mêmes informations que le tableau de bord d\'Ulyss')),
-      el('div', { class: 'outils' }, champ, el('div', { class: 'seg', title: 'Présentation des listes' }, el('span', { class: 'seg-l' }, 'Listes'), [['tableau', 'Tableaux'], ['fil', 'Fil (essai)']].map(([v, t]) => el('button', { 'aria-pressed': String(listes === v), onclick: () => { if (listes === v) return; listes = v; if (v !== 'fil') rechercheTexte = ''; try { localStorage.setItem(CLE_LISTES, v); } catch (e) {} dessiner(); } }, t))), el('div', { class: 'seg', title: 'Style des graphiques' }, el('span', { class: 'seg-l' }, 'Graphiques'), [['moderne', 'Moderne'], ['classique', 'Classique']].map(([v, t]) => el('button', { 'aria-pressed': String(style === v), onclick: () => { if (style === v) return; style = v; try { localStorage.setItem(CLE_STYLE, v); } catch (e) {} dessiner(); } }, t))), profil.structures.length ? sSte : null, bPerso, bMaj));
+      hamb);
     const onglets = profil.profils.length > 1 ? el('div', { class: 'onglets', role: 'tablist', 'aria-label': 'Profil du tableau de bord' }, profil.profils.map((p) => el('button', { role: 'tab', 'aria-selected': String(p[0] === profil.scope), onclick: () => { if (p[0] === profil.scope || enCharge) return; choix.scope = p[0]; choix.vu = p[0] !== 'perso'; blocs = null; zone.scrollTop = 0; charger(); } }, p[1]))) : null;
     if (!blocs || !blocs.length) { zone.replaceChildren(tete, ...(onglets ? [onglets] : []), el('div', { class: 'msg' + (message ? ' err' : '') }, message || (blocs ? 'Ulyss ne propose aucun bloc à ce profil.' : 'Lecture du tableau de bord d\'Ulyss…'))); return; }
     const ordre = [], reste = profil.scope === 'perso' ? [] : blocs.filter((b) => !THEMES.some((t) => t[2].indexOf(b.id) >= 0));
@@ -840,6 +860,8 @@
     caler(); window.addEventListener('resize', caler);
     const sb = document.getElementById('global-sidebar'); if (sb && window.ResizeObserver) { veille = new ResizeObserver(caler); veille.observe(sb); }
     let attente = false; ecran.shadowRoot.querySelector('.page').addEventListener('scroll', () => { if (attente) return; attente = true; requestAnimationFrame(() => { attente = false; suivreDefilement(); }); }, { passive: true });
+    ecran.shadowRoot.addEventListener('click', (e) => { if (menuHamb && !(e.composedPath && e.composedPath().some((n) => n.classList && n.classList.contains('hamb')))) { menuHamb = false; dessiner(); } });
+    ecran.shadowRoot.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menuHamb) { menuHamb = false; dessiner(); } });
     dessiner(); charger();
   }
   function demonter() { if (veille) { veille.disconnect(); veille = null; } window.removeEventListener('resize', caler); if (ecran) { ecran.remove(); ecran = null; } const e = document.getElementById(ID_ENTREE); if (e) e.classList.remove('active'); }
