@@ -172,7 +172,9 @@
     .lb{display:grid;grid-template-columns:minmax(120px,2.2fr) 1.6fr auto 54px;gap:10px;align-items:center;font-size:12.5px} .lb-n{display:flex;align-items:center;gap:8px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .lb-n i{width:10px;height:10px;border-radius:3px;flex:none}
     .lb-f{height:8px;background:#eef1fa;border-radius:999px;overflow:hidden} .lb-f i{display:block;height:100%;border-radius:999px} .lb b{color:#111a66;font-variant-numeric:tabular-nums;text-align:right} .lb-p{color:#8088a8;text-align:right;font-size:12px}
     .qui{display:inline-flex;align-items:center;gap:6px;margin-left:14px;vertical-align:middle;font-size:12.5px;font-weight:700;color:#4a5578;background:#fff;border-radius:999px;padding:5px 12px 5px 8px;box-shadow:0 1px 2px rgba(17,26,102,.06);letter-spacing:0} .qui::before{content:'';width:8px;height:8px;border-radius:50%;background:#22a05a}
-    .haut{position:relative} .hamb{position:relative;align-self:flex-start}
+    .haut{position:relative} .droite{display:flex;gap:10px;align-items:flex-start} .hamb{position:relative;align-self:flex-start}
+    .profil-sel{position:relative} .profil-sel select{appearance:none;-webkit-appearance:none;height:44px;border:0;border-radius:14px;background:#fff;box-shadow:0 1px 3px rgba(17,26,102,.1);padding:0 40px 0 16px;font:800 13px Manrope,system-ui,sans-serif;color:#111a66;cursor:pointer;max-width:240px}
+    .profil-sel::after{content:'';position:absolute;right:16px;top:50%;width:7px;height:7px;border-right:2px solid #111a66;border-bottom:2px solid #111a66;transform:translateY(-70%) rotate(45deg);pointer-events:none} .profil-sel select:hover{background:#f4f6fd}
     .hamb-btn{position:relative;width:44px;height:44px;border:0;border-radius:14px;background:#fff;box-shadow:0 1px 3px rgba(17,26,102,.1);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;transition:background .15s}
     .hamb-btn i{display:block;width:18px;height:2px;border-radius:2px;background:#111a66;transition:transform .2s,opacity .2s} .hamb-btn:hover{background:#f4f6fd}
     .hamb-btn.ouvert{background:#111a66} .hamb-btn.ouvert i{background:#fff} .hamb-btn.ouvert i:nth-child(1){transform:translateY(6px) rotate(45deg)} .hamb-btn.ouvert i:nth-child(2){opacity:0} .hamb-btn.ouvert i:nth-child(3){transform:translateY(-6px) rotate(-45deg)}
@@ -802,6 +804,11 @@
     const bPerso = el('button', { class: 'btn', title: 'Composer le tableau de bord d\'une personne (code d\'accès)', onclick: () => ouvrirComposeur() }, 'Personnaliser');
     const bMaj = el('button', { class: 'btn', onclick: () => charger(), title: 'Relire le tableau de bord d\'Ulyss' }, enCharge ? 'Lecture…' : 'Actualiser'); bMaj.disabled = enCharge;
     const sSte = el('select', { 'aria-label': 'Société', title: 'Filtre par société d\'Ulyss', onchange: () => { choix.ste = sSte.value; charger(); } }, el('option', { value: '' }, 'Toutes les sociétés'), profil.structures.map((x) => el('option', { value: x[0] }, x[1]))); sSte.value = choix.ste || '';
+    // 29/11/2026, 8 h 39 (Guillaume) : plus de sous-titre « Mêmes informations… · lu à … » ; l'heure de lecture n'apparaît
+    // qu'au survol du nom de la personne. Les profils (Mon tableau, Direction, Commercial…) passent dans une liste
+    // déroulante à gauche du menu hamburger.
+    const infoLecture = quand ? 'Tableau de bord d\'Ulyss lu à ' + ('0' + quand.getHours()).slice(-2) + ' h ' + ('0' + quand.getMinutes()).slice(-2) + ' (mêmes informations qu\'Ulyss)' : 'Lecture du tableau de bord d\'Ulyss en cours';
+    const selProfil = profil.profils.length > 1 ? el('div', { class: 'profil-sel' }, el('select', { 'aria-label': 'Profil du tableau de bord', title: 'Changer de tableau de bord', onchange: (e) => { const v = e.target.value; if (v === profil.scope || enCharge) { e.target.value = profil.scope; return; } choix.scope = v; choix.vu = v !== 'perso'; blocs = null; zone.scrollTop = 0; charger(); } }, profil.profils.map((p) => { const o = el('option', { value: p[0] }, p[1]); if (p[0] === profil.scope) o.selected = true; return o; }))) : null;
     // 29/11/2026, 8 h 28 (Guillaume) : toute la barre du haut (recherche, listes, graphiques, société, personnaliser,
     // actualiser) dans un menu hamburger en haut à droite. Le menu reste ouvert pendant les réglages ; clic dehors ou Échap le ferme.
     const actif = !!(choix.ste || rechercheTexte);
@@ -813,9 +820,9 @@
       el('div', { class: 'hamb-b' }, bPerso, bMaj)) : null;
     const hamb = el('div', { class: 'hamb' }, el('button', { class: 'hamb-btn' + (menuHamb ? ' ouvert' : ''), 'aria-label': 'Réglages du tableau de bord', 'aria-expanded': String(menuHamb), title: 'Réglages : recherche, affichage, société, personnaliser, actualiser', onclick: (e) => { e.stopPropagation(); menuHamb = !menuHamb; dessiner(); if (menuHamb) { const c = ecran.shadowRoot.querySelector('.hamb-p .cherche'); if (c) c.focus(); } } }, el('i', {}), el('i', {}), el('i', {}), actif ? el('b', { class: 'hamb-pt', title: choix.ste ? 'Société filtrée' : 'Recherche en cours' }) : null), panneau);
     const tete = el('div', { class: 'haut' },
-      el('div', {}, el('h1', {}, 'Tableau de bord', utilisateur ? el('span', { class: 'qui', title: 'Personne connectée à Ulyss' }, utilisateur) : null), el('div', { class: 'sous' }, quand ? 'Mêmes informations que le tableau de bord d\'Ulyss · lu à ' + ('0' + quand.getHours()).slice(-2) + ' h ' + ('0' + quand.getMinutes()).slice(-2) : 'Mêmes informations que le tableau de bord d\'Ulyss')),
-      hamb);
-    const onglets = profil.profils.length > 1 ? el('div', { class: 'onglets', role: 'tablist', 'aria-label': 'Profil du tableau de bord' }, profil.profils.map((p) => el('button', { role: 'tab', 'aria-selected': String(p[0] === profil.scope), onclick: () => { if (p[0] === profil.scope || enCharge) return; choix.scope = p[0]; choix.vu = p[0] !== 'perso'; blocs = null; zone.scrollTop = 0; charger(); } }, p[1]))) : null;
+      el('div', {}, el('h1', { title: infoLecture }, 'Tableau de bord', utilisateur ? el('span', { class: 'qui', title: 'Connecté à Ulyss : ' + utilisateur + '\n' + infoLecture }, utilisateur) : null)),
+      el('div', { class: 'droite' }, selProfil, hamb));
+    const onglets = null;
     if (!blocs || !blocs.length) { zone.replaceChildren(tete, ...(onglets ? [onglets] : []), el('div', { class: 'msg' + (message ? ' err' : '') }, message || (blocs ? 'Ulyss ne propose aucun bloc à ce profil.' : 'Lecture du tableau de bord d\'Ulyss…'))); return; }
     const ordre = [], reste = profil.scope === 'perso' ? [] : blocs.filter((b) => !THEMES.some((t) => t[2].indexOf(b.id) >= 0));
     if (profil.scope === 'perso') ordre.push(['Tableau de ' + (tableau ? tableau.nom : utilisateur), '#111a66', blocs]);
