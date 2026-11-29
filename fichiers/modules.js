@@ -102,6 +102,8 @@
     .pied{display:flex;gap:10px;align-items:center;padding:14px 26px 18px;flex-wrap:wrap}
     .msg{flex:1;min-width:200px;font-size:12.5px;color:#6b7689} .err{color:#c0392b} .ok{color:#23774a}
     .version{font-size:12px;color:#6b7689}
+    .aide{display:block;color:#6b7689;font-size:12.5px;line-height:1.45;padding:0 26px 10px}
+    [hidden]{display:none!important}
   `;
   function el(tag, attrs = {}, ...enfants) {
     const n = document.createElement(tag);
@@ -120,9 +122,14 @@
     document.body.append(hote);
     const racine = hote.attachShadow({ mode: 'open' });
     racine.append(el('style', {}, CSS));
-    let change = false, preuve = '', attente = null;   // attente = action en suspens tant que le code n'est pas donné : [module, actif] pour tous, ou [module, 'exempt']
+    // 29/11/2026, 14 h 10 (Guillaume) : le code d'accès est demandé UNE fois, à l'ouverture des réglages. Sans le code, la liste
+    // des modules n'est pas montrée (les utilisateurs ne voient pas quels modules existent) ; avec le code, tous les interrupteurs
+    // se règlent sans redemander le code. Le code n'est gardé que le temps de la fenêtre.
+    let change = false, preuve = '';
     const fermer = () => { hote.remove(); if (change) location.reload(); };
     const msg = el('span', { class: 'msg' }), lignes = el('div', {}), zoneCode = el('div', {});
+    const liste = el('div', { hidden: '' }, el('small', { class: 'aide' }, '« Sur ce poste » ne concerne que ce poste. « Pour tout le monde » s\'impose à tous les postes. Un module coupé pour tous peut rester allumé sur ce poste seulement.'),
+      el('div', { class: 'grille entetes' }, el('span', {}, 'Module'), el('span', {}, 'Pour tout le monde'), el('span', {}, 'Sur ce poste')), lignes);
     const dire = (t, genre) => { msg.textContent = t || ''; msg.className = 'msg' + (genre ? ' ' + genre : ''); };
 
     async function reglerPourTous(nom, actif) {
@@ -144,15 +151,14 @@
         const r = await demander({ type: 'gc-code', code: champ.value });
         if (!r || !r.ok) { bouton.disabled = false; dire(r && r.motif === 'code' ? 'Code incorrect.' : 'Contrôle impossible : ' + ((r && r.motif) || 'pas de réponse') + '.', 'err'); return; }
         preuve = await preuveDuCode(champ.value);
-        zoneCode.replaceChildren();
-        const a = attente; attente = null;
-        if (a && a[1] === 'exempt') exempter(a[0]); else if (a) reglerPourTous(a[0], a[1]); else dire('');
+        zoneCode.replaceChildren(); dire('');
+        liste.hidden = false; dessiner();
+        serveur({ action: 'lire' }).then(() => { if (hote.isConnected) dessiner(); }).catch((e) => dire('Réglage commun illisible : ' + e.message + '.', 'err'));
       };
       const bouton = el('button', { class: 'btn', onclick: valider }, 'Valider');
       champ.addEventListener('keydown', (e) => { if (e.key === 'Enter') valider(); });
-      zoneCode.replaceChildren(el('div', { class: 'code' }, el('span', {}, 'Code d\'accès demandé :'), champ, bouton,
-        el('button', { class: 'btn sec', onclick: () => { attente = null; zoneCode.replaceChildren(); dessiner(); dire(''); } }, 'Annuler')));
-      champ.focus();
+      zoneCode.replaceChildren(el('div', { class: 'code' }, el('span', {}, 'Code d\'accès :'), champ, bouton));
+      setTimeout(() => champ.focus(), 0);
     }
     /** Garde actif sur ce poste un module coupé pour tout le monde (code d'accès déjà contrôlé). */
     function exempter(nom) {
@@ -167,24 +173,23 @@
       lignes.replaceChildren(...MODULES.map(([nom, titre, desc]) => {
         const coupe = m.coupes.indexOf(nom) >= 0, perso = m.poste.indexOf(nom) >= 0;
         const tous = el('input', { type: 'checkbox', class: 'inter tous', title: 'Activer ou désactiver pour tous les postes (code d\'accès demandé)', onchange: () => {
-          const voulu = tous.checked;
-          if (preuve) reglerPourTous(nom, voulu); else { attente = [nom, voulu]; demanderCode(); }
+          reglerPourTous(nom, tous.checked);
         } });
         tous.checked = !coupe;
-        if (RESERVES.indexOf(nom) >= 0) { tous.disabled = true; tous.title = 'Module réservé pour le moment : il s\'allume poste par poste, avec le code d\'accès (colonne « Sur ce poste »).'; }
+        if (RESERVES.indexOf(nom) >= 0) { tous.disabled = true; tous.title = 'Module réservé pour le moment : il s\'allume poste par poste (colonne « Sur ce poste »).'; }
         const exempte = coupe && m.exempt.indexOf(nom) >= 0;
         const poste = el('input', { type: 'checkbox', class: 'inter' + (exempte ? ' exempt' : ''), title: exempte ? 'Coupé pour tout le monde, gardé actif sur ce poste (code d\'accès)' : coupe ? 'Coupé pour tout le monde. Le rallumer sur ce poste seulement demande le code d\'accès.' : 'Activer ou désactiver sur ce poste seulement', onchange: () => {
           if (coupe) {
             // Module coupé pour tous : le garder actif ici demande le code ; l'éteindre retire simplement l'exception.
             if (!poste.checked) { const x = lire(); x.exempt = x.exempt.filter((n) => n !== nom); garder(x); change = true; dire('Exception retirée : coupé sur ce poste comme pour les autres.', 'ok'); dessiner(); return; }
-            if (preuve) exempter(nom); else { attente = [nom, 'exempt']; demanderCode(); }
+            exempter(nom);
             return;
           }
           const x = lire(); x.poste = x.poste.filter((n) => n !== nom); if (!poste.checked) x.poste.push(nom); garder(x);
           change = true; dire('Enregistré pour ce poste. La page se recharge à la fermeture.', 'ok');
         } });
         poste.checked = coupe ? exempte : !perso;
-        return el('div', { class: 'grille ligne' }, el('div', {}, el('div', { class: 'nom' }, titre), el('div', { class: 'desc' }, desc + (exempte ? ' — coupé pour les autres, actif ici' : RESERVES.indexOf(nom) >= 0 ? ' — réservé : s\'allume sur ce poste avec le code d\'accès' : coupe ? ' — coupé pour tout le monde' : ''))), el('div', { class: 'c' }, tous), el('div', { class: 'c' }, poste));
+        return el('div', { class: 'grille ligne' }, el('div', {}, el('div', { class: 'nom' }, titre), el('div', { class: 'desc' }, desc + (exempte ? ' — coupé pour les autres, actif ici' : RESERVES.indexOf(nom) >= 0 ? ' — réservé : s\'allume poste par poste' : coupe ? ' — coupé pour tout le monde' : ''))), el('div', { class: 'c' }, tous), el('div', { class: 'c' }, poste));
       }));
     }
     const version = el('span', { class: 'version' }, EXT ? 'Version ' + EXT.getManifest().version : '');
@@ -197,13 +202,11 @@
     } }, 'Vérifier les mises à jour');
     racine.append(el('div', { class: 'voile', onclick: (e) => { if (e.target === e.currentTarget) fermer(); } },
       el('div', { class: 'fen' },
-        el('div', { class: 'tete' }, el('div', {}, el('b', {}, 'Extension Ulyss'), el('small', {}, 'Activer ou désactiver chaque module. « Sur ce poste » ne concerne que vous. « Pour tout le monde » s\'impose à tous les postes et demande le code d\'accès : un module coupé pour tous ne peut être rallumé sur un poste qu\'avec ce code.')), el('button', { class: 'x', title: 'Fermer', onclick: fermer }, '✕')),
+        el('div', { class: 'tete' }, el('div', {}, el('b', {}, 'Extension Ulyss'), el('small', {}, 'Réglages des modules : réservés à qui a le code d\'accès de l\'extension.')), el('button', { class: 'x', title: 'Fermer', onclick: fermer }, '✕')),
         zoneCode,
-        el('div', { class: 'grille entetes' }, el('span', {}, 'Module'), el('span', {}, 'Pour tout le monde'), el('span', {}, 'Sur ce poste')),
-        lignes,
+        liste,
         el('div', { class: 'pied' }, msg, version, bMaj, el('button', { class: 'btn', onclick: fermer }, 'Fermer')))));
-    dessiner();
-    serveur({ action: 'lire' }).then(() => { if (hote.isConnected && !attente) dessiner(); }).catch((e) => dire('Réglage commun illisible : ' + e.message + '. Les réglages « Sur ce poste » restent utilisables.', 'err'));
+    demanderCode();
   }
 
   /** Entrée « Extension » en bas de la barre latérale, bâtie comme les modules d'Ulyss. */
@@ -215,7 +218,7 @@
     if (!liens.length) return;
     const r = document.createElement('a');
     r.id = ID_ENTREE; r.href = '#'; r.className = 'sidebar-link';
-    r.title = 'Extension Ulyss : activer ou désactiver les modules, vérifier les mises à jour';
+    r.title = 'Extension Ulyss : version, mises à jour, réglages des modules (code d\'accès)';
     r.innerHTML = '<div class="text-3xl mr-3.75"><svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" style="display:block;margin:3px 0"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></svg></div><div class="reductible">Extension</div>';
     r.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); ouvrir(); });
     liens.filter((l) => !/^ext-ulyss-/.test(l.id)).pop().insertAdjacentElement('afterend', r);
