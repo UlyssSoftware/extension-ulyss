@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Extension Ulyss",
-  "version": "1.8.48",
+  "version": "1.8.49",
   "description": "Outils Limo Dem dans Ulyss : chiffrage par la grille ou par forfait, niveau de prix dans la liste des dossiers, confirmation de rendez-vous, rappel du déménagement et demande d'avis par e-mail, taux de charge du Planning, module Avis clients, activité commerciale, gestion de projet des dossiers Pro.",
   "permissions": [
     "storage",
@@ -21,6 +21,7 @@
         "rdv.js",
         "rappel.js",
         "charge.js",
+        "factures.js",
         "logo.js",
         "avis.js",
         "demande-avis.js",

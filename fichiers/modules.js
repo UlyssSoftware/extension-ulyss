@@ -29,13 +29,14 @@
     ['releve', 'Relevé des dossiers', 'Une fois par jour, le premier poste connecté lit la liste des dossiers en arrière-plan : alimente l\'activité commerciale et le taux de transformation'],
     ['demande-avis', 'Demande d\'avis', 'Bouton « Demander un avis » de l\'écran Devis'],
     ['avis', 'Avis clients', 'Module de la barre latérale et relevé des avis Google le matin'],
+    ['factures', 'Facturation au Planning', 'Pastille « € » sur les cartes du Planning : facturé, réglé, à facturer, en retard'],
     ['charge', 'Taux de charge', 'Module de la barre latérale, bouton du Planning et lecture du Planning le matin'],
     ['deplacement', 'Déplacement', 'Coche de la phase et liseré rouge au Planning'],
     ['logos', 'Logos', 'Logo de la barre latérale et logo en haut des pages'],
   ];
   // Modules RÉSERVÉS (28/11/2026) : coupés pour tout le monde d'office, sur tous les postes et sans passer par le serveur.
   // Ils ne s'allument que poste par poste, avec le code d'accès (« Sur ce poste »). « Activité commerciale » : Guillaume seul pour le moment.
-  const RESERVES = ['commercial', 'dashboard2', 'projet'];   // « Gestion de projet » : Guillaume seul pour le moment (29/11/2026)
+  const RESERVES = ['commercial', 'dashboard2', 'projet', 'factures'];   // « Gestion de projet » : Guillaume seul pour le moment (29/11/2026)
   const avecReserves = (c) => c.concat(RESERVES.filter((n) => c.indexOf(n) < 0));
   const lire = () => { try { const m = JSON.parse(localStorage.getItem(CLE) || 'null'); return m && typeof m === 'object' ? { coupes: avecReserves(m.coupes || []), poste: m.poste || [], exempt: m.exempt || [], quand: m.quand || 0 } : { coupes: avecReserves([]), poste: [], exempt: [], quand: 0 }; } catch (e) { return { coupes: avecReserves([]), poste: [], exempt: [], quand: 0 }; } };
   const garder = (m) => { try { localStorage.setItem(CLE, JSON.stringify(m)); } catch (e) {} };
