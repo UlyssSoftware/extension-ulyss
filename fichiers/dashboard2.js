@@ -110,7 +110,35 @@
     const graphiques = [...f.querySelectorAll('[data-controller~="chart"]')].map((e) => { try { return { type: e.dataset.type || '', pas: e.dataset.timeStep || '', donnees: JSON.parse(e.dataset.data || '{}') }; } catch (x) { return null; } }).filter((x) => x && Array.isArray(x.donnees.datasets));
     const menus = [...f.querySelectorAll('.dropdown')].map((d) => { const b = d.querySelector(':scope > a, :scope > button'); return { courant: propre(b ? b.textContent : ''), choix: [...d.querySelectorAll('.dropdown-content a[href]')].map((a) => [propre(a.textContent), a.getAttribute('href')]) }; }).filter((x) => x.choix.length);
     const figure = !table && (chiffres.length || graphiques.length);
+    // 29/11/2026, 18 h 17 (Guillaume) : « remettre également du côté échange les gens qui sont dans la boucle », comme pour
+    // les SAV. Ulyss ne donne pas la colonne dans ce bloc : elle est ajoutée ici, vide, puis remplie par suivisEchanges().
+    if (id === 'communication-requests' && table && !colonnes.some((c) => c.genre === 'suivi')) {
+      const k = colonnes.findIndex((c) => c.genre === 'lien'), pos = k < 0 ? colonnes.length : k;
+      colonnes.splice(pos, 0, { nom: 'Collaborateurs en suivi', genre: 'suivi' });
+      lignes.forEach((l) => { while (l.cellules.length < pos) l.cellules.push({ t: '' }); l.cellules.splice(pos, 0, { puces: [], aLire: /\/communication_requests\/\d+/.test(l.href) ? l.href.replace(/[?#].*$/, '').replace(/\/$/, '') : '' }); });
+    }
     return { id, titre: m ? m[1] : (h ? brut : COURTS[id] || id), total: m ? +m[2] : (table ? lignes.length : null), colonnes, lignes, chiffres: table ? [] : chiffres, gros, note, graphiques, menus, figure: !!figure, table: !!table };
+  }
+  /** Collaborateurs en suivi des échanges client : lus dans la fiche de modification de chaque échange (~0,2 s), 3 à la fois,
+   *  gardés 10 minutes dans l'onglet. Puces au format des SAV d'Ulyss : initiales, nom complet au survol. */
+  const CLE_SUIVIS = 'ext-ulyss-dashboard2-suivis';
+  const pucesDe = (noms) => noms.map((n) => [(n.match(/[A-Za-zÀ-ÿ]+/g) || ['?']).slice(0, 2).map((w) => w[0].toUpperCase() + '.').join(''), n]);
+  async function suivisEchanges(liste) {
+    let memo = {}; try { memo = JSON.parse(sessionStorage.getItem(CLE_SUIVIS) || '{}') || {}; } catch (e) { memo = {}; }
+    const cellules = []; (liste || []).filter((b) => b.id === 'communication-requests' && !b.erreur).forEach((b) => b.lignes.forEach((l) => l.cellules.forEach((c) => { if (c && c.aLire) cellules.push(c); })));
+    if (!cellules.length) return;
+    const frais = (m) => m && Date.now() - m.t < 10 * 60 * 1000;
+    cellules.forEach((c) => { if (frais(memo[c.aLire])) { c.puces = pucesDe(memo[c.aLire].n); c.aLire = ''; } });
+    const reste = cellules.filter((c) => c.aLire); let i = 0;
+    const ouvrier = async () => { while (i < reste.length) { const c = reste[i++]; try {
+      const r = await fetch(c.aLire + '/edit', { credentials: 'same-origin' }); if (!r.ok) throw new Error(r.status);
+      const d = new DOMParser().parseFromString(await r.text(), 'text/html'), sel = d.querySelector('select[name="service_request[collaborator_ids][]"]');
+      const noms = sel ? [...sel.selectedOptions].map((o) => propre(o.textContent)).filter(Boolean) : [];
+      memo[c.aLire] = { t: Date.now(), n: noms }; c.puces = pucesDe(noms);
+    } catch (e) { c.puces = [['?', 'Suivi illisible']]; } c.aLire = ''; } };
+    await Promise.all([ouvrier(), ouvrier(), ouvrier()]);
+    try { sessionStorage.setItem(CLE_SUIVIS, JSON.stringify(memo)); } catch (e) {}
+    if (blocs === liste && ecran) dessiner();
   }
   /** Société des lignes qui n'en ont pas : une lecture par dossier, 2 à la fois, gardée sur le poste. */
   let recherche = null;
@@ -905,7 +933,7 @@
       blocs = lus; quand = new Date();
     } catch (e) { message = 'Tableau de bord d\'Ulyss illisible : ' + (e.message || e) + '.'; }
     enCharge = false; dessiner();
-    if (blocs) { chercherSocietes(blocs, poserBadges); const t = blocs.find((b) => b.id === 'conversion-rate' && !b.erreur); if (t) tauxReel(t); }
+    if (blocs) { chercherSocietes(blocs, poserBadges); suivisEchanges(blocs); const t = blocs.find((b) => b.id === 'conversion-rate' && !b.erreur); if (t) tauxReel(t); }
   }
   function caler() { if (!ecran) return; const sb = document.getElementById('global-sidebar'), zone = ecran.shadowRoot.querySelector('.page'); if (zone) zone.style.left = (sb ? Math.round(sb.getBoundingClientRect().right) : 0) + 'px'; }
   let veille = null;
