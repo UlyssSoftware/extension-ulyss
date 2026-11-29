@@ -163,6 +163,20 @@
     .mod-jauge{display:flex;align-items:center;gap:20px;padding:4px 20px 16px;flex-wrap:wrap} .mod-lignes{flex:1;min-width:240px;display:flex;flex-direction:column;gap:9px}
     .lb{display:grid;grid-template-columns:minmax(120px,2.2fr) 1.6fr auto 54px;gap:10px;align-items:center;font-size:12.5px} .lb-n{display:flex;align-items:center;gap:8px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .lb-n i{width:10px;height:10px;border-radius:3px;flex:none}
     .lb-f{height:8px;background:#eef1fa;border-radius:999px;overflow:hidden} .lb-f i{display:block;height:100%;border-radius:999px} .lb b{color:#111a66;font-variant-numeric:tabular-nums;text-align:right} .lb-p{color:#8088a8;text-align:right;font-size:12px}
+    .seg-l{font-size:10px;font-weight:800;color:#8088a8;text-transform:uppercase;letter-spacing:.06em;padding:0 6px 0 8px;align-self:center}
+    .cherche{border:0;background:#fff;border-radius:12px;padding:9px 12px;font:600 12.5px Manrope,system-ui,sans-serif;color:#1f2a44;box-shadow:0 1px 2px rgba(17,26,102,.06);width:230px;outline:none} .cherche:focus{box-shadow:0 0 0 2px #c9d3f5}
+    .fil-res{display:flex;align-items:center;gap:14px;padding:0 20px 8px;flex-wrap:wrap} .fil-repart{display:flex;flex:1;min-width:180px;gap:3px;height:26px}
+    .fil-seg{border:0;cursor:pointer;border-radius:8px;background:color-mix(in srgb,var(--s) 13%,#fff);color:var(--s);font:700 11.5px Manrope,system-ui,sans-serif;display:flex;align-items:center;justify-content:center;gap:5px;min-width:58px;white-space:nowrap;padding:0 8px;transition:background .12s} .fil-seg:hover{background:color-mix(in srgb,var(--s) 22%,#fff)} .fil-seg.on{background:var(--s);color:#fff}
+    .fil-somme{font-size:12px;color:#6b7392;white-space:nowrap} .fil-somme b{color:#111a66;font-size:14px;margin-left:4px}
+    .fil{padding:0 10px 6px}
+    .fil-g{display:flex;justify-content:space-between;align-items:center;font-size:10.5px;font-weight:800;color:#8088a8;text-transform:uppercase;letter-spacing:.06em;padding:12px 10px 5px} .fil-g span{background:#eef1fa;border-radius:999px;padding:1px 8px;color:#56608a}
+    .fil-l{display:flex;align-items:center;gap:12px;padding:9px 10px;border-radius:12px;cursor:pointer;transition:background .12s} .fil-l:hover,.fil-l:focus{background:#f4f6fd;outline:none}
+    .ste.av{width:38px;height:38px;min-width:38px;border-radius:12px;display:grid;place-items:center;padding:0;font-size:10px;flex:none;letter-spacing:.02em} .av.ini{background:color-mix(in srgb,var(--c) 13%,#fff);color:var(--c);font-size:12px}
+    .fil-c{flex:1;min-width:0} .fil-t{font-weight:800;color:#111a66;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .fil-s{font-size:12px;color:#6b7392;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px} .fil-c .puces{margin-top:5px}
+    .fil-d{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none} .fil-m{font-weight:800;color:#111a66;font-variant-numeric:tabular-nums;white-space:nowrap} .fil-m.neg{color:#b42318} .fil-tags{display:flex;gap:6px;align-items:center}
+    .fil-quand{font-size:11.5px;font-weight:700;color:#56608a;background:#f1f3f8;border-radius:999px;padding:3px 9px;white-space:nowrap} .fil-quand.rouge{background:#fdebe4;color:#b42318} .fil-quand.orange{background:#fff1dc;color:#b45309}
+    .fil-va{color:#c3c9dc;font-size:18px;flex:none} .fil-l:hover .fil-va{color:#111a66}
+    .fil-plus{display:block;margin:2px 20px 14px;border:0;background:#f1f3f8;color:#111a66;font:800 12.5px Manrope,system-ui,sans-serif;border-radius:10px;padding:9px;width:calc(100% - 40px);cursor:pointer} .fil-plus:hover{background:#e6eafa}
     .anneau{display:flex;align-items:center;gap:24px;padding:4px 20px 18px;flex-wrap:wrap} .anneau table{width:auto;flex:1;min-width:220px} .anneau td{padding:6px 10px 6px 0;border-top:1px solid #eef1fa} .anneau tr:first-child td{border-top:0} .anneau tbody tr{cursor:default} .anneau tbody tr:hover td{background:none}
     .tuile{background:#fff;border:0;border-radius:14px;padding:10px 12px;text-align:left;cursor:pointer;box-shadow:0 1px 3px rgba(17,26,102,.06);font-family:inherit;border-top:3px solid var(--c);display:flex;flex-direction:column;gap:2px;min-width:0}
     .tuile b{font-size:21px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:800;color:#111a66;letter-spacing:-.02em;line-height:1.1} .tuile span{font-size:12px;font-weight:600;color:#56608a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .tuile:hover{box-shadow:0 4px 14px rgba(17,26,102,.12)} .tuile.zero b{color:#b3bad2}
@@ -326,6 +340,66 @@
     }
     return [tete, zone, leg, bande, rep];
   }
+  // ---------------------------------------------------------------------------
+  // Listes en « Fil (essai) » (29/11/2026, 7 h 54, Guillaume : « une autre approche également moderne… beaucoup plus design,
+  // plus contemporain sur la forme ou sur l'ergonomie… c'est juste de la recherche » ; les tableaux restent l'affichage par
+  // défaut). Mêmes lignes qu'Ulyss, présentées comme un fil : pastille de société, client en titre, détail en dessous,
+  // échéance en clair (« dans 3 j », « il y a 45 j ») colorée selon l'urgence, regroupement par échéance, répartition par
+  // société cliquable (filtre du bloc), total des montants, 8 lignes puis « Voir les autres », recherche dans toutes les listes.
+  // ---------------------------------------------------------------------------
+  const CLE_LISTES = 'ext-ulyss-dashboard2-listes';
+  let listes = (() => { try { return localStorage.getItem(CLE_LISTES) === 'fil' ? 'fil' : 'tableau'; } catch (e) { return 'tableau'; } })();
+  let rechercheTexte = '';
+  const ouverts = new Set(), filtreCarte = {};
+  const MOIS_U = { jan: 0, janv: 0, fév: 1, févr: 1, fevr: 1, mars: 2, avr: 3, mai: 4, juin: 5, juil: 6, août: 7, aout: 7, sept: 8, oct: 9, nov: 10, déc: 11, dec: 11 };
+  const dateU = (t) => { const m = String(t || '').toLowerCase().match(/(\d{1,2})\s+([a-zéûô]+)\.?\s+(\d{4})/); return m && MOIS_U[m[2]] !== undefined ? new Date(+m[3], MOIS_U[m[2]], +m[1]) : null; };
+  const sansAccent = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+  const montantDe = (t) => { const m = String(t).replace(/[\s  ]/g, '').replace('−', '-').match(/^(-?\d+(?:,\d+)?)€$/); return m ? +m[1].replace(',', '.') : null; };
+  const initiales = (t) => (String(t).match(/[A-Za-zÀ-ÿ0-9]+/g) || ['?']).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
+  function filListe(b, aller) {
+    const cols = b.colonnes.map((col, i) => ({ ...col, i })), ci = (g) => cols.filter((x) => x.genre === g);
+    const avecSte = b.lignes.some((l) => l.ste || l.dossier), auj = new Date(); auj.setHours(0, 0, 0, 0);
+    const tous = b.lignes.map((l) => {
+      const v = (col) => (l.cellules[col.i] || {}).t || '', dCol = ci('date')[0], dt = dCol ? v(dCol) : '', parts = dt.split(/\s+-\s+/);
+      const client = ci('client')[0], textes = ci('texte'), num = ci('numero')[0], mt = ci('montant')[0], et = ci('etat')[0], ty = ci('type')[0], su = ci('suivi')[0];
+      const titre = client ? v(client) : textes.length ? v(textes[0]) : num ? v(num) : '';
+      const sous = [num && (client || textes.length) ? v(num) : '', ...textes.filter((x) => client || x !== textes[0]).map(v), ...ci('nombre').map(v)].filter(Boolean);
+      return { l, dt, d1: dateU(parts[0]), d2: dateU(parts[1] || parts[0]), titre, sous, montant: mt ? v(mt) : '', mtn: mt ? montantDe(v(mt)) : null, etat: et ? l.cellules[et.i] : null, type: ty ? v(ty) : '', suivi: su ? l.cellules[su.i] : null };
+    });
+    const fs = filtreCarte[b.id] || '';
+    let lignes = fs ? tous.filter((x) => x.l.ste === fs) : tous;
+    if (rechercheTexte) { const q = sansAccent(rechercheTexte); lignes = lignes.filter((x) => sansAccent([x.titre, ...x.sous, x.dt, x.montant, x.type, x.etat ? x.etat.t : ''].join(' ')).includes(q)); }
+    // en-tête : répartition par société (cliquable) et total des montants
+    const cpt = { FRA: 0, LDL: 0, BD: 0 }; tous.forEach((x) => { if (cpt[x.l.ste] !== undefined) cpt[x.l.ste]++; });
+    const somme = tous.some((x) => x.mtn !== null) ? lignes.reduce((t, x) => t + (x.mtn || 0), 0) : null;
+    const resume = (avecSte && (cpt.FRA + cpt.LDL + cpt.BD)) || somme !== null ? el('div', { class: 'fil-res' },
+      avecSte ? el('div', { class: 'fil-repart' }, ['FRA', 'LDL', 'BD'].filter((s) => cpt[s]).map((s) => el('button', { class: 'fil-seg' + (fs === s ? ' on' : ''), style: 'flex:' + cpt[s] + ';--s:' + STES[s], title: fs === s ? 'Revoir toutes les sociétés' : 'N\'afficher que ' + s + ' dans ce bloc', onclick: () => { filtreCarte[b.id] = fs === s ? '' : s; dessiner(); } }, el('b', {}, s), String(cpt[s])))) : el('div', { style: 'flex:1' }),
+      somme !== null ? el('div', { class: 'fil-somme' }, (fs || rechercheTexte ? 'Sélection ' : 'Total ') , el('b', {}, fr(somme) + ' €')) : null) : null;
+    // échéances : à venir (autorisations, besoins…) ou en attente depuis (règlements, échanges…)
+    const datees = lignes.filter((x) => x.d1), futur = datees.filter((x) => x.d2 >= auj).length >= datees.length / 2;
+    const jours = (x) => Math.round(((futur ? x.d1 : x.d2) - auj) / 86400000);
+    const avecGroupes = datees.length >= 4;
+    const groupeDe = (x) => { if (!avecGroupes || !x.d1) return ''; const j = jours(x); if (futur) return j < 0 ? 'Date passée' : j <= 7 ? 'Dans les 7 jours' : j <= 15 ? 'Sous quinze jours' : 'Plus tard'; return -j > 60 ? 'Depuis plus de 60 jours' : -j > 30 ? 'Depuis 30 à 60 jours' : 'Depuis moins de 30 jours'; };
+    const ordre = !avecGroupes ? [''] : futur ? ['Date passée', 'Dans les 7 jours', 'Sous quinze jours', 'Plus tard', ''] : ['Depuis plus de 60 jours', 'Depuis 30 à 60 jours', 'Depuis moins de 30 jours', ''];
+    const quand = (x) => { if (!x.d1) return x.dt ? el('span', { class: 'fil-quand' }, x.dt) : null; const j = jours(x), t = j === 0 ? 'aujourd\'hui' : j === 1 ? 'demain' : j === -1 ? 'hier' : j > 0 ? 'dans ' + j + ' j' : 'il y a ' + (-j) + ' j'; const ton = futur ? (j <= 7 ? 'rouge' : j <= 15 ? 'orange' : '') : (-j > 60 ? 'rouge' : -j > 30 ? 'orange' : ''); return el('span', { class: 'fil-quand ' + ton, title: x.dt }, t); };
+    const pastille = (x) => {
+      if (!avecSte) return el('span', { class: 'ste av ini' }, initiales(x.titre));
+      if (STES[x.l.ste]) return el('span', { class: 'ste av', style: 'background:' + STES[x.l.ste] }, x.l.ste);
+      if (x.l.ste) return el('span', { class: 'ste av', style: 'background:' + (x.l.couleur || '#56608a') }, x.l.ste);
+      return el('span', { class: 'ste av vide', 'data-dossier': x.l.dossier || null, title: 'Société en cours de lecture' }, '···');
+    };
+    const ligne = (x) => el('div', { class: 'fil-l', role: 'link', tabindex: '0', title: x.l.href ? 'Ouvrir dans Ulyss' : null, onclick: aller(x.l), onkeydown: (e) => { if (e.key === 'Enter') aller(x.l)(e); } },
+      pastille(x),
+      el('div', { class: 'fil-c' }, el('div', { class: 'fil-t' }, x.titre || '—'), x.sous.length ? el('div', { class: 'fil-s' }, x.sous.join(' · ')) : null, x.suivi && x.suivi.puces && x.suivi.puces.length ? el('div', { class: 'puces' }, x.suivi.puces.map((p) => el('span', { title: p[1] || null }, p[0]))) : null),
+      el('div', { class: 'fil-d' }, x.montant ? el('div', { class: 'fil-m' + (x.mtn < 0 ? ' neg' : '') }, x.montant) : null, el('div', { class: 'fil-tags' }, x.etat && x.etat.t ? el('span', { class: 'pil ' + x.etat.ton }, x.etat.t) : null, x.type ? el('span', { class: 'pil' }, x.type) : null, quand(x))),
+      el('span', { class: 'fil-va' }, '›'));
+    const tout = ouverts.has(b.id) || !!rechercheTexte, limite = tout ? Infinity : 8; let n = 0;
+    const contenu = ordre.flatMap((g) => { const xs = lignes.filter((x) => groupeDe(x) === g); if (!xs.length) return []; const vis = xs.filter(() => n++ < limite); if (!vis.length) return []; return [g ? el('div', { class: 'fil-g' }, g, el('span', {}, xs.length)) : null, ...vis.map(ligne)]; });
+    const reste = lignes.length - Math.min(lignes.length, limite);
+    return [resume,
+      lignes.length ? el('div', { class: 'fil' }, contenu) : el('div', { class: 'rien' }, el('b', {}, rechercheTexte ? 'Aucun résultat' : 'Rien pour ' + fs), rechercheTexte ? 'Rien ne correspond à « ' + rechercheTexte + ' » dans ce bloc.' : 'Les autres lignes concernent d\'autres sociétés.'),
+      reste > 0 ? el('button', { class: 'fil-plus', onclick: () => { ouverts.add(b.id); dessiner(); } }, reste === 1 ? 'Voir la dernière ligne' : 'Voir les ' + reste + ' autres') : ouverts.has(b.id) && lignes.length > 8 && !rechercheTexte ? el('button', { class: 'fil-plus', onclick: () => { ouverts.delete(b.id); dessiner(); } }, 'Réduire') : null];
+  }
   function graphique(g, cle, b) { return style === 'moderne' && b ? graphiqueModerne(g, cle, b) : graphiqueClassique(g, cle); }
   function graphiqueClassique(g, cle) {
     let D = g.donnees.datasets; const L = 640, H = 230, G = 44, B = 196;
@@ -477,6 +551,7 @@
     const menus = b.menus && b.menus.length ? el('div', { class: 'menus' }, b.menus.map((m, rang) => { const ici = (b.choisi || {})[rang] || m.courant || 'Choisir'; const s = el('select', { 'aria-label': 'Option du graphique', onchange: () => { s.disabled = true; relireBloc(b, s.value, rang, s.options[s.selectedIndex].textContent); } }, el('option', { value: '' }, ici), m.choix.filter((x) => x[0] !== ici).map((x) => el('option', { value: x[1] }, x[0]))); return s; })) : null;
     let corps;
     if (b.erreur) corps = el('div', { class: 'rien err' }, 'Bloc illisible : ' + b.erreur + '.');
+    else if (b.table && listes === 'fil' && b.lignes.length) corps = filListe(b, aller);
     else if (b.table) corps = !b.lignes.length ? el('div', { class: 'rien' }, el('b', {}, 'Rien à traiter'), 'Ce bloc est vide dans Ulyss.') :
       el('div', { class: 'liste' }, el('table', {},
         el('thead', {}, el('tr', {}, avecSte ? el('th', {}, 'Ste') : null, cols.map((col) => el('th', { class: droite(col.genre) ? 'd' : '' }, col.nom)), el('th', {}))),
@@ -509,7 +584,9 @@
   /** Badges de société renseignés sur place, sans redessiner l'écran (le défilement n'est pas interrompu). */
   function poserBadges() {
     if (!ecran) return;
-    ecran.shadowRoot.querySelectorAll('.ste.vide[data-dossier]').forEach((e) => { const s = societes[e.dataset.dossier]; if (!STES[s]) return; e.className = 'ste'; e.style.background = STES[s]; e.textContent = s; e.removeAttribute('title'); });
+    ecran.shadowRoot.querySelectorAll('.ste.vide[data-dossier]').forEach((e) => { const s = societes[e.dataset.dossier]; if (!STES[s]) return; e.classList.remove('vide'); e.style.background = STES[s]; e.textContent = s; e.removeAttribute('title'); });
+    // En « Fil », la répartition par société de chaque bloc dépend des badges : on redessine une fois les lectures calmées.
+    if (listes === 'fil') { clearTimeout(poserBadges.t); poserBadges.t = setTimeout(dessiner, 400); }
   }
   function suivreDefilement() {
     if (!ecran) return; const zone = ecran.shadowRoot.querySelector('.page'), bd = zone && zone.querySelector('.bandeau'); if (!bd) return;
@@ -522,11 +599,13 @@
     if (!ecran) return;
     const zone = ecran.shadowRoot.querySelector('.page'); if (!zone) return;
     const haut = zone.scrollTop, defil = {}; zone.querySelectorAll('.carte').forEach((c) => { const l = c.querySelector('.liste'); if (l) defil[c.id] = l.scrollTop; });
+    const champ = listes === 'fil' ? el('input', { class: 'cherche', type: 'search', placeholder: 'Rechercher dans les listes…', 'aria-label': 'Rechercher un client, une adresse, un numéro dans toutes les listes', value: rechercheTexte }) : null;
+    if (champ) champ.addEventListener('input', () => { rechercheTexte = champ.value; clearTimeout(champ.t); champ.t = setTimeout(() => { dessiner(); const c = ecran && ecran.shadowRoot.querySelector('.cherche'); if (c) { c.focus(); c.setSelectionRange(c.value.length, c.value.length); } }, 220); });
     const bMaj = el('button', { class: 'btn', onclick: () => charger(), title: 'Relire le tableau de bord d\'Ulyss' }, enCharge ? 'Lecture…' : 'Actualiser'); bMaj.disabled = enCharge;
     const sSte = el('select', { 'aria-label': 'Société', title: 'Filtre par société d\'Ulyss', onchange: () => { choix.ste = sSte.value; charger(); } }, el('option', { value: '' }, 'Toutes les sociétés'), profil.structures.map((x) => el('option', { value: x[0] }, x[1]))); sSte.value = choix.ste || '';
     const tete = el('div', { class: 'haut' },
       el('div', {}, el('h1', {}, 'Tableau de bord'), el('div', { class: 'sous' }, quand ? 'Mêmes informations que le tableau de bord d\'Ulyss · lu à ' + ('0' + quand.getHours()).slice(-2) + ' h ' + ('0' + quand.getMinutes()).slice(-2) : 'Mêmes informations que le tableau de bord d\'Ulyss')),
-      el('div', { class: 'outils' }, el('div', { class: 'seg', title: 'Style des graphiques' }, [['moderne', 'Moderne'], ['classique', 'Classique']].map(([v, t]) => el('button', { 'aria-pressed': String(style === v), onclick: () => { if (style === v) return; style = v; try { localStorage.setItem(CLE_STYLE, v); } catch (e) {} dessiner(); } }, t))), profil.structures.length ? sSte : null, bMaj));
+      el('div', { class: 'outils' }, champ, el('div', { class: 'seg', title: 'Présentation des listes' }, el('span', { class: 'seg-l' }, 'Listes'), [['tableau', 'Tableaux'], ['fil', 'Fil (essai)']].map(([v, t]) => el('button', { 'aria-pressed': String(listes === v), onclick: () => { if (listes === v) return; listes = v; if (v !== 'fil') rechercheTexte = ''; try { localStorage.setItem(CLE_LISTES, v); } catch (e) {} dessiner(); } }, t))), el('div', { class: 'seg', title: 'Style des graphiques' }, el('span', { class: 'seg-l' }, 'Graphiques'), [['moderne', 'Moderne'], ['classique', 'Classique']].map(([v, t]) => el('button', { 'aria-pressed': String(style === v), onclick: () => { if (style === v) return; style = v; try { localStorage.setItem(CLE_STYLE, v); } catch (e) {} dessiner(); } }, t))), profil.structures.length ? sSte : null, bMaj));
     const onglets = profil.profils.length > 1 ? el('div', { class: 'onglets', role: 'tablist', 'aria-label': 'Profil du tableau de bord' }, profil.profils.map((p) => el('button', { role: 'tab', 'aria-selected': String(p[0] === profil.scope), onclick: () => { if (p[0] === profil.scope || enCharge) return; choix.scope = p[0]; blocs = null; zone.scrollTop = 0; charger(); } }, p[1]))) : null;
     if (!blocs || !blocs.length) { zone.replaceChildren(tete, ...(onglets ? [onglets] : []), el('div', { class: 'msg' + (message ? ' err' : '') }, message || (blocs ? 'Ulyss ne propose aucun bloc à ce profil.' : 'Lecture du tableau de bord d\'Ulyss…'))); return; }
     const ordre = [], reste = blocs.filter((b) => !THEMES.some((t) => t[2].indexOf(b.id) >= 0));
