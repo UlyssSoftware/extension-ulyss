@@ -167,7 +167,7 @@
     .cherche{border:0;background:#fff;border-radius:12px;padding:9px 12px;font:600 12.5px Manrope,system-ui,sans-serif;color:#1f2a44;box-shadow:0 1px 2px rgba(17,26,102,.06);width:230px;outline:none} .cherche:focus{box-shadow:0 0 0 2px #c9d3f5}
     .fil-res{display:flex;align-items:center;gap:14px;padding:0 20px 8px;flex-wrap:wrap} .fil-repart{display:flex;flex:1;min-width:180px;gap:3px;height:26px}
     .fil-seg{border:0;cursor:pointer;border-radius:8px;background:color-mix(in srgb,var(--s) 13%,#fff);color:var(--s);font:700 11.5px Manrope,system-ui,sans-serif;display:flex;align-items:center;justify-content:center;gap:5px;min-width:58px;white-space:nowrap;padding:0 8px;transition:background .12s} .fil-seg:hover{background:color-mix(in srgb,var(--s) 22%,#fff)} .fil-seg.on{background:var(--s);color:#fff}
-    .fil-somme{font-size:12px;color:#6b7392;white-space:nowrap} .fil-somme b{color:#111a66;font-size:14px;margin-left:4px}
+    .fil-somme{font-size:12px;color:#6b7392;white-space:nowrap} .fil-somme b{color:#111a66;font-size:14px;margin-left:5px} .fil-nb{font-size:11px;color:#8088a8;margin-left:4px}
     .fil{padding:0 10px 6px}
     .fil-g{display:flex;justify-content:space-between;align-items:center;font-size:10.5px;font-weight:800;color:#8088a8;text-transform:uppercase;letter-spacing:.06em;padding:12px 10px 5px} .fil-g span{background:#eef1fa;border-radius:999px;padding:1px 8px;color:#56608a}
     .fil-l{display:flex;align-items:center;gap:12px;padding:9px 10px;border-radius:12px;cursor:pointer;transition:background .12s} .fil-l:hover,.fil-l:focus{background:#f4f6fd;outline:none}
@@ -374,7 +374,13 @@
     const somme = tous.some((x) => x.mtn !== null) ? lignes.reduce((t, x) => t + (x.mtn || 0), 0) : null;
     const resume = (avecSte && (cpt.FRA + cpt.LDL + cpt.BD)) || somme !== null ? el('div', { class: 'fil-res' },
       avecSte ? el('div', { class: 'fil-repart' }, ['FRA', 'LDL', 'BD'].filter((s) => cpt[s]).map((s) => el('button', { class: 'fil-seg' + (fs === s ? ' on' : ''), style: 'flex:' + cpt[s] + ';--s:' + STES[s], title: fs === s ? 'Revoir toutes les sociétés' : 'N\'afficher que ' + s + ' dans ce bloc', onclick: () => { filtreCarte[b.id] = fs === s ? '' : s; dessiner(); } }, el('b', {}, s), String(cpt[s])))) : el('div', { style: 'flex:1' }),
-      somme !== null ? el('div', { class: 'fil-somme' }, (fs || rechercheTexte ? 'Sélection ' : 'Total ') , el('b', {}, fr(somme) + ' €')) : null) : null;
+      somme !== null ? (() => {
+        // Montants des deux signes (ex. règlements en attente : 286 négatifs, 107 positifs le 29/11) : un total mélangé ne veut
+        // rien dire, on montre les deux sommes séparément, sans interpréter le sens du signe.
+        const neg = lignes.filter((x) => x.mtn < 0), pos = lignes.filter((x) => x.mtn > 0);
+        if (neg.length && pos.length) return el('div', { class: 'fil-somme' }, 'Négatifs', el('b', {}, court(neg.reduce((t, x) => t + x.mtn, 0)) + ' €'), el('span', { class: 'fil-nb' }, neg.length), ' · Positifs', el('b', {}, court(pos.reduce((t, x) => t + x.mtn, 0)) + ' €'), el('span', { class: 'fil-nb' }, pos.length));
+        return el('div', { class: 'fil-somme' }, fs || rechercheTexte ? 'Sélection' : 'Total', el('b', {}, fr(somme) + ' €'));
+      })() : null) : null;
     // échéances : à venir (autorisations, besoins…) ou en attente depuis (règlements, échanges…)
     const datees = lignes.filter((x) => x.d1), futur = datees.filter((x) => x.d2 >= auj).length >= datees.length / 2;
     const jours = (x) => Math.round(((futur ? x.d1 : x.d2) - auj) / 86400000);
