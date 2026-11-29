@@ -8,13 +8,17 @@
  * Reprend le fonctionnement du rappel du déménagement (rappel.js) : client lu dans sa fiche, dates lues dans l'en-tête de
  * la phase, équipe et photos lues au Planning (jour 1), aperçu obligatoire avant l'envoi, envoi par le serveur
  * ulyss-software.com/extension-ulyss/demande-avis/avis.php (message gc-rdv, cible « demande-avis »). Ulyss n'est que lu.
+ * 29/11/2026, 17 h 58 (Guillaume) : « le rajouter en bout d'affichage après Historique, sur cette ligne-là, au bout, demander
+ * un avis. Ce qui devient un peu la finalité du dossier. » → onglet « Demander un avis » au bout de la barre d'onglets du
+ * dossier, sur tous ses écrans. Choix de Claude : toujours visible, grisé avec la raison au survol tant que la demande n'est
+ * pas possible (pas Fraisseix, ou déménagement pas terminé) — le bouton caché sur l'écran Devis paraissait disparu.
  */
 (() => {
   'use strict';
   const ID_BOUTON = 'limodem-bouton-avis';
   const ROLES = ["Chef d'équipe", 'Déménageur', 'Conducteur'];
   const HOTES = /^(fraisseix\.staging\.unova\.fr|ulyss\.fr)$/;
-  const CHEMIN = /^\/contracts\/(\d+)\/proposals\/?$/;   // écran Devis du dossier
+  const CHEMIN = /^\/contracts\/(\d+)(?:\/|$)/;   // tout écran du dossier (l'onglet est dans la barre d'onglets)
   const SOCIETES = ['F'];   // ajouter B, L quand leur modèle de demande d'avis existera
   const CIVILITES = { male: 'Monsieur', female: 'Madame', both: 'Madame et Monsieur', other: '' };
   const EXT = (() => { try { return typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.id ? chrome.runtime : null; } catch (e) { return null; } })();
@@ -315,27 +319,47 @@
     })();
   }
 
-  /** Bouton de l'écran Devis, à la suite de « Télécharger » et « Envoyer » (rangée div.flex.flex-row.gap-4 de #tab-content). */
-  const verdicts = new Map();   // dossier → promesse « déménagement terminé » (une seule lecture des dates par dossier)
-  const voisinDevis = () => document.querySelector('#tab-content a[href*="address_send_by_mail"]') || document.querySelector('#tab-content a[href*="/download"]');
+  /** Onglet « Demander un avis » au bout de la barre d'onglets du dossier (.tab-tabs, formulaires GET d'Ulyss). */
+  const verdicts = new Map();   // dossier → promesse { ok, raison } (une seule lecture des dates par dossier)
+  const STYLE_ID = 'limodem-avis-style';
+  function poserStyle() {
+    if (document.getElementById(STYLE_ID)) return;
+    const st = document.createElement('style'); st.id = STYLE_ID;
+    st.textContent = '#' + ID_BOUTON + '{order:99;margin-left:auto}#' + ID_BOUTON + ' button{color:#1f7a3f;font-weight:700;white-space:nowrap}' +
+      '#' + ID_BOUTON + ' button .ext-etoile{margin-right:6px}#' + ID_BOUTON + '.attente button,#' + ID_BOUTON + '.non button{color:#a9afc4;font-weight:500;cursor:not-allowed}';
+    document.head.appendChild(st);
+  }
+  const fr = (iso) => iso ? iso.split('-').reverse().join('/') : '';
+  async function verdict(id) {
+    if (SOCIETES.indexOf((numeroDossier().match(/^DGT[CD]([A-Z])/) || [])[1]) < 0) return { ok: false, raison: 'Demande d\'avis disponible pour les dossiers Fraisseix seulement (modèle de mail LDL et Bardon à venir).' };
+    if (!document.querySelector('#contract_header_banner')) return { ok: !!window.__extUlyssRdvEssai, raison: '' };
+    const etat = etatDossier();
+    if (/^(réalisé|clôturé)$/.test(etat)) return { ok: true, raison: '' };
+    if (/^(lv ok|planning ok)$/.test(etat)) {
+      const p = await datesDuDossier(id);
+      if (p && p.fin < aujourdhui()) return { ok: true, raison: '' };
+      return { ok: false, raison: 'Disponible une fois le déménagement passé' + (p ? ' (dernier jour : ' + fr(p.fin) + ').' : '.') };
+    }
+    return { ok: false, raison: 'Disponible une fois le déménagement réalisé (dossier en « ' + (etat || 'état inconnu') + ' »).' };
+  }
   function insererBouton() {
-    if (window.__extUlyssActif && !window.__extUlyssActif('demande-avis')) return;
-    if (!HOTES.test(location.hostname) && !window.__extUlyssRdvEssai) return;
-    const m = location.pathname.match(CHEMIN);
+    const actif = !window.__extUlyssActif || window.__extUlyssActif('demande-avis');
     const deja = document.getElementById(ID_BOUTON);
-    if (!m) { if (deja) deja.remove(); return; }
-    if (deja || !voisinDevis()) return;   // déjà posé, ou pas encore de devis affiché
-    if (SOCIETES.indexOf((numeroDossier().match(/^DGT[CD]([A-Z])/) || [])[1]) < 0) return;
-    if (!verdicts.has(m[1])) verdicts.set(m[1], demenagementTermine(m[1]).catch(() => false));
-    verdicts.get(m[1]).then((oui) => {
-      const voisin = voisinDevis();
-      if (!oui || !voisin || document.getElementById(ID_BOUTON) || (location.pathname.match(CHEMIN) || [])[1] !== m[1]) return;
-      const bouton = document.createElement('button');
-      bouton.id = ID_BOUTON; bouton.type = 'button'; bouton.textContent = 'Demander un avis';
-      bouton.title = 'Envoyer au client la demande d\'avis Google, avec son équipe (Extension Ulyss)';
-      bouton.className = 'btn';
-      voisin.parentElement.append(bouton);
-      bouton.addEventListener('click', (e) => { e.preventDefault(); ouvrirFenetre(); });
+    const m = location.pathname.match(CHEMIN), barre = document.querySelector('.tab-tabs');
+    if (!actif || (!HOTES.test(location.hostname) && !window.__extUlyssRdvEssai) || !m || !barre) { if (deja && (!actif || !m)) deja.remove(); return; }
+    if (deja && deja.parentElement === barre && deja.dataset.dossier === m[1]) { if (barre.lastElementChild !== deja) barre.appendChild(deja); return; }
+    if (deja) deja.remove();
+    poserStyle();
+    const f = document.createElement('form'); f.id = ID_BOUTON; f.className = 'attente'; f.dataset.dossier = m[1]; f.setAttribute('onsubmit', 'return false');
+    f.innerHTML = '<button type="button"><span><span class="ext-etoile">★</span>Demander un avis</span></button>';
+    const b = f.querySelector('button'); b.title = 'Vérification…';
+    b.addEventListener('click', (e) => { e.preventDefault(); if (f.className === 'pret') ouvrirFenetre(); });
+    barre.appendChild(f);
+    if (!verdicts.has(m[1])) verdicts.set(m[1], verdict(m[1]).catch(() => ({ ok: false, raison: 'Dates du dossier illisibles.' })));
+    verdicts.get(m[1]).then((v) => {
+      if (!f.isConnected) return;
+      f.className = v.ok ? 'pret' : 'non';
+      b.title = v.ok ? 'Envoyer au client la demande d\'avis Google, avec son équipe (Extension Ulyss)' : v.raison;
     });
   }
   document.addEventListener('turbo:load', insererBouton);
