@@ -182,9 +182,10 @@
        Planning, sur toute la période affichée — « savoir combien de personnes il reste vraiment de nos équipes non vendues ».
        Chiffre affiché = libres la journée − intérimaires dans les effectifs du jour (pris ou pas). Les intérimaires étant déjà
        relevés chaque matin pour 8 semaines, ce mode ne coûte aucune lecture de plus ; jours sans nombre connu : lus en série.
-       Mode par défaut, choix gardé sur le poste. */
-    const CLE_MODE = 'ext-ulyss-charge-mode';
-    let sansInterim = (() => { try { return localStorage.getItem(CLE_MODE) !== 'brut'; } catch (e) { return true; } })();
+       20 h 24 (Guillaume) : « par défaut, affiche la vue avec intérimaires ». Choix gardé sur le poste (nouvelle clé, pour que
+       tous les postes repartent sur « Avec intérimaires »). */
+    const CLE_MODE = 'ext-ulyss-charge-mode-v2';
+    let sansInterim = (() => { try { return localStorage.getItem(CLE_MODE) === 'sans'; } catch (e) { return false; } })();
     const valeur = (c) => (sansInterim && typeof c.i === 'number' ? c.j - c.i : c.j);
     let connus = {}, heureServeur = Math.floor(Date.now() / 1000), partage = true;
     const vides = new Set();        // jours qu'Ulyss n'affiche pas (non retentés dans cette fenêtre)
