@@ -233,7 +233,11 @@
     .blocs > .carte > *{flex:none}
     .blocs > .carte > .liste,.blocs > .carte > .fil{flex:1 1 auto;min-height:0;max-height:none;overflow:auto}
     .blocs > .carte.chiffres{height:auto;overflow:visible}
-    @media (max-width:1100px){.blocs{grid-template-columns:minmax(0,1fr)}}
+    /* 29/11/2026, 15 h 21 (Guillaume) : largeur des blocs au choix — pleine, demi, tiers, quart (menu hamburger, gardé sur le poste). */
+    .blocs.l1{grid-template-columns:minmax(0,1fr)} .blocs.l3{grid-template-columns:repeat(3,minmax(0,1fr))} .blocs.l4{grid-template-columns:repeat(4,minmax(0,1fr))}
+    @media (max-width:1400px){.blocs.l4{grid-template-columns:repeat(3,minmax(0,1fr))}}
+    @media (max-width:1100px){.blocs,.blocs.l3,.blocs.l4{grid-template-columns:repeat(2,minmax(0,1fr))} .blocs.l2{grid-template-columns:minmax(0,1fr)}}
+    @media (max-width:800px){.blocs,.blocs.l3,.blocs.l4{grid-template-columns:minmax(0,1fr)}}
     .carte{background:#fff;border-radius:16px;box-shadow:0 1px 3px rgba(17,26,102,.06);min-width:0;overflow:hidden;scroll-margin-top:var(--haut,120px)}
     .tete{display:flex;align-items:center;gap:12px;padding:16px 20px 12px}
     .ico{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;flex:none;color:var(--c);background:color-mix(in srgb,var(--c) 12%,#fff)}
@@ -400,6 +404,8 @@
   // échéance en clair (« dans 3 j », « il y a 45 j ») colorée selon l'urgence, regroupement par échéance, répartition par
   // société cliquable (filtre du bloc), total des montants, 8 lignes puis « Voir les autres », recherche dans toutes les listes.
   // ---------------------------------------------------------------------------
+  const CLE_LARGEUR = 'ext-ulyss-dashboard2-largeur';
+  let largeur = (() => { try { const v = localStorage.getItem(CLE_LARGEUR); return ['1', '2', '3', '4'].indexOf(v) >= 0 ? v : '2'; } catch (e) { return '2'; } })();
   const CLE_LISTES = 'ext-ulyss-dashboard2-listes';
   let listes = (() => { try { return localStorage.getItem(CLE_LISTES) === 'fil' ? 'fil' : 'tableau'; } catch (e) { return 'tableau'; } })();
   let rechercheTexte = '';
@@ -858,6 +864,7 @@
       champ ? el('div', { class: 'hamb-l' }, el('span', {}, 'Rechercher'), champ) : null,
       el('div', { class: 'hamb-l' }, el('span', {}, 'Listes'), el('div', { class: 'seg', title: 'Présentation des listes' }, [['tableau', 'Tableaux'], ['fil', 'Fil (essai)']].map(([v, t]) => el('button', { 'aria-pressed': String(listes === v), onclick: () => { if (listes === v) return; listes = v; if (v !== 'fil') rechercheTexte = ''; try { localStorage.setItem(CLE_LISTES, v); } catch (e) {} dessiner(); } }, t)))),
       el('div', { class: 'hamb-l' }, el('span', {}, 'Graphiques'), el('div', { class: 'seg', title: 'Style des graphiques' }, [['moderne', 'Moderne'], ['classique', 'Classique']].map(([v, t]) => el('button', { 'aria-pressed': String(style === v), onclick: () => { if (style === v) return; style = v; try { localStorage.setItem(CLE_STYLE, v); } catch (e) {} dessiner(); } }, t)))),
+      el('div', { class: 'hamb-l' }, el('span', {}, 'Largeur des blocs'), el('div', { class: 'seg', title: 'Largeur de chaque bloc' }, [['1', 'Pleine', 'Un bloc par ligne'], ['2', '½', 'Deux blocs par ligne'], ['3', '⅓', 'Trois blocs par ligne'], ['4', '¼', 'Quatre blocs par ligne']].map(([v, t, info]) => el('button', { 'aria-pressed': String(largeur === v), title: info, onclick: () => { if (largeur === v) return; largeur = v; try { localStorage.setItem(CLE_LARGEUR, v); } catch (e) {} dessiner(); } }, t)))),
       profil.structures.length ? el('div', { class: 'hamb-l' }, el('span', {}, 'Société'), sSte) : null,
       el('div', { class: 'hamb-b' }, bPerso, bMaj)) : null;
     const hamb = el('div', { class: 'hamb' }, el('button', { class: 'hamb-btn' + (menuHamb ? ' ouvert' : ''), 'aria-label': 'Réglages du tableau de bord', 'aria-expanded': String(menuHamb), title: 'Réglages : recherche, affichage, société, personnaliser, actualiser', onclick: (e) => { e.stopPropagation(); menuHamb = !menuHamb; dessiner(); if (menuHamb) { const c = ecran.shadowRoot.querySelector('.hamb-p .cherche'); if (c) c.focus(); } } }, el('i', {}), el('i', {}), el('i', {}), actif ? el('b', { class: 'hamb-pt', title: choix.ste ? 'Société filtrée' : 'Recherche en cours' }) : null), panneau);
@@ -872,7 +879,7 @@
     if (reste.length) ordre.push(['Autres', '#56608a', reste]);
     const bandeau = el('div', { class: 'bandeau' }, el('div', { class: 'tuiles' }, ordre.flatMap((t) => t[2].map((b) => el('button', { class: 'tuile' + (resume(b) === '0' ? ' zero' : ''), 'data-bloc': 'bloc-' + b.id, style: '--c:' + t[1], title: b.titre, onclick: () => { const c = zone.querySelector('#' + CSS.escape('bloc-' + b.id)); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, el('b', {}, resume(b)), el('span', {}, COURTS[b.id] || b.titre))))));
     zone.replaceChildren(tete, ...(onglets ? [onglets] : []), bandeau,
-      ...ordre.flatMap((t) => [el('div', { class: 'theme', style: '--c:' + t[1] }, el('i', {}), t[0]), el('div', { class: 'blocs' }, t[2].map(carte))]));
+      ...ordre.flatMap((t) => [el('div', { class: 'theme', style: '--c:' + t[1] }, el('i', {}), t[0]), el('div', { class: 'blocs l' + largeur }, t[2].map(carte))]));
     zone.style.setProperty('--haut', (bandeau.offsetHeight + 12) + 'px');
     zone.scrollTop = haut; Object.keys(defil).forEach((id) => { const l = zone.querySelector('#' + CSS.escape(id) + ' .liste'); if (l) l.scrollTop = defil[id]; });
     suivreDefilement();
