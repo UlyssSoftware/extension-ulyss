@@ -144,6 +144,14 @@ main{flex:999 1 520px;min-width:0;display:flex;flex-direction:column;gap:14px}
     return n;
   }
   const cliquer = (a) => { if (a) a.click(); };
+  /* « Envoyer par e-mail » : Ulyss charge sa fenêtre dans le PREMIER turbo-frame#address_send_by_mail_document de la page,
+     qui est dans la première ligne du tableau — masqué avec lui. Ce cadre est sorti du tableau (déplacé, pas copié) pour que la
+     fenêtre reste visible ; Ulyss continue de s'en servir de la même façon, dans les deux vues. Vérifié en production le 29/11. */
+  function sortirCadreMail() {
+    const tc = document.querySelector('#tab-content'), premier = document.querySelector('turbo-frame#address_send_by_mail_document');
+    const table = tc && tc.querySelector(':scope > table.datatable');
+    if (tc && premier && table && premier.closest('table')) tc.insertBefore(premier, table);
+  }
 
   let etat = { sel: 'tous', q: '', vue: (() => { try { return localStorage.getItem(CLE_VUE) || 'grille'; } catch (e) { return 'grille'; } })() };
   let racine = null, observateur = null, dossierPose = '';
@@ -156,6 +164,7 @@ main{flex:999 1 520px;min-width:0;display:flex;flex-direction:column;gap:14px}
 
   function dessiner() {
     if (!racine) return;
+    sortirCadreMail();
     const docs = lire() || [];
     if (etat.vue === 'ulyss') {
       masquerUlyss(false);
