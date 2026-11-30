@@ -888,9 +888,13 @@
     async function charge(n) { personne = propre(n); if (!personne) return; dire('Lecture du tableau de ' + personne + '…'); try { const t = await serveurTableaux({ action: 'lire', personne }); sel = t.tableau ? t.tableau.blocs.map((x) => ({ ...x })) : []; dire(t.tableau ? 'Tableau de ' + t.tableau.nom + ' chargé.' : 'Aucun tableau pour ' + personne + ' : partez d\'un profil ou ajoutez des blocs.'); } catch (e) { dire('Lecture impossible : ' + e.message + '.', true); } rendre(); }
     async function enregistrer(code) {
       try {
-        if (!preuveAdmin) { const r = await demander({ type: 'gc-code', code }); if (!r || !r.ok) { dire(r && r.motif === 'code' ? 'Code incorrect.' : 'Contrôle du code impossible.', true); return; } preuveAdmin = await preuveDuCode(code); }
+        // 30/11/2026, 9 h 07 (Guillaume) : plus de code d'accès pour enregistrer un tableau. Le champ du code ne revient que si le
+        // serveur, pas encore remplacé, le demande encore.
+        if (!preuveAdmin && code) { const r = await demander({ type: 'gc-code', code }); if (!r || !r.ok) { dire(r && r.motif === 'code' ? 'Code incorrect.' : 'Contrôle du code impossible.', true); return; } preuveAdmin = await preuveDuCode(code); }
         dire('Enregistrement…');
-        const t = await serveurTableaux({ action: 'ecrire', personne, blocs: sel, preuve: preuveAdmin });
+        let t;
+        try { t = await serveurTableaux({ action: 'ecrire', personne, blocs: sel, ...(preuveAdmin ? { preuve: preuveAdmin } : {}) }); }
+        catch (e) { if (!preuveAdmin && /code d.accès attendu/i.test(e.message)) { attente = true; rendre(); dire('Le serveur demande encore le code d\'accès (fichier tableaux/index.php à remplacer) : saisissez-le pour cette fois.', true); return; } throw e; }
         dire('Tableau de ' + personne + ' enregistré (' + sel.length + ' blocs).'); attente = false;
         if (cleNom(personne) === cleNom(utilisateur)) { tableau = t.tableau && t.tableau.blocs.length ? t.tableau : null; choix.scope = tableau ? 'perso' : ''; fermer(); charger(); return; }
         rendre();
@@ -927,7 +931,7 @@
         })));
       const depuis = el('select', { onchange: () => { if (!depuis.value) return; sel = PROFILS_ULYSS[depuis.value].map((id) => ({ id, t: 'demi' })); rendre(); } }, el('option', { value: '' }, 'Partir d\'un profil d\'Ulyss…'), Object.keys(PROFILS_ULYSS).map((k) => el('option', { value: k }, NOMS_PROFILS[k])));
       const code = el('input', { type: 'password', class: 'cherche', placeholder: 'Code d\'accès', autocomplete: 'off', style: 'width:150px' });
-      const bOk = el('button', { class: 'btn fonce', onclick: () => { if (!personne) { dire('Indiquez la personne.', true); return; } if (!preuveAdmin && !attente) { attente = true; rendre(); return; } enregistrer(code.value); } }, preuveAdmin || attente ? 'Enregistrer' : 'Enregistrer…');
+      const bOk = el('button', { class: 'btn fonce', onclick: () => { if (!personne) { dire('Indiquez la personne.', true); return; } enregistrer(attente ? code.value : ''); } }, 'Enregistrer');
       code.addEventListener('keydown', (e) => { if (e.key === 'Enter') bOk.click(); });
       fen.replaceChildren(
         el('div', { class: 'compo-tete' }, el('div', {}, el('b', {}, 'Composer un tableau de bord'), el('small', {}, 'Le tableau s\'ouvre pour la personne dont le nom est affiché en haut à droite d\'Ulyss. Chaque bloc est lu avec ses propres droits.')), el('button', { class: 'x', onclick: fermer }, '✕')),
@@ -947,7 +951,7 @@
     const haut = zone.scrollTop, defil = {}; zone.querySelectorAll('.carte').forEach((c) => { const l = c.querySelector('.liste'); if (l) defil[c.id] = l.scrollTop; });
     const champ = listes === 'fil' ? el('input', { class: 'cherche', type: 'search', placeholder: 'Rechercher dans les listes…', 'aria-label': 'Rechercher un client, une adresse, un numéro dans toutes les listes', value: rechercheTexte }) : null;
     if (champ) champ.addEventListener('input', () => { rechercheTexte = champ.value; clearTimeout(champ.t); champ.t = setTimeout(() => { dessiner(); const c = ecran && ecran.shadowRoot.querySelector('.hamb-p .cherche'); if (c) { c.focus(); c.setSelectionRange(c.value.length, c.value.length); } }, 220); });
-    const bPerso = el('button', { class: 'btn', title: 'Composer le tableau de bord d\'une personne (code d\'accès)', onclick: () => ouvrirComposeur() }, 'Personnaliser');
+    const bPerso = el('button', { class: 'btn', title: 'Composer le tableau de bord d\'une personne', onclick: () => ouvrirComposeur() }, 'Personnaliser');
     const bMaj = el('button', { class: 'btn', onclick: () => charger(), title: 'Relire le tableau de bord d\'Ulyss' }, enCharge ? 'Lecture…' : 'Actualiser'); bMaj.disabled = enCharge;
     const sSte = el('select', { 'aria-label': 'Société', title: 'Filtre par société d\'Ulyss', onchange: () => { choix.ste = sSte.value; charger(); } }, el('option', { value: '' }, 'Toutes les sociétés'), profil.structures.map((x) => el('option', { value: x[0] }, x[1]))); sSte.value = choix.ste || '';
     // 29/11/2026, 8 h 39 (Guillaume) : plus de sous-titre « Mêmes informations… · lu à … » ; l'heure de lecture n'apparaît
