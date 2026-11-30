@@ -96,7 +96,7 @@
 .attente .lib{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:#8a5a00}
 .att{display:flex;align-items:center;gap:12px;background:#fff8e8;border:1px dashed #e6b84d;border-radius:14px;padding:9px 10px 9px 14px;flex:1 1 260px;max-width:420px}
 .att div{flex:1;min-width:0}.att b{display:block;font-size:13.5px}.att span{display:block;font-size:12px;color:#7d6431}
-.annonce{position:fixed;right:24px;bottom:24px;z-index:2147483000;background:#111a66;color:#fff;border-radius:12px;padding:12px 16px;font:600 13px Inter,'Segoe UI',system-ui,sans-serif;box-shadow:0 10px 30px rgba(17,26,102,.25);max-width:420px} .annonce.err{background:#b42318} .att button.generer{background:#3949c6;border-color:#3949c6;color:#fff} .att button + button{margin-left:-6px} .att button{height:34px;padding:0 12px;border-radius:10px;border:1px solid #e0b54a;background:#fff;color:#7a5300;font:inherit;font-weight:700;font-size:12.5px;cursor:pointer}
+.regen{align-self:flex-start;height:30px;padding:0 11px;border-radius:9px;border:1px solid #c9d1f2;background:#f3f5fd;color:#3949c6;font:inherit;font-size:12px;font-weight:700;cursor:pointer} .regen:hover{background:#e7ebfb} .regen.arme{background:#fff4e5;border-color:#e6a23c;color:#8a5a00} .regen[disabled]{opacity:.6;cursor:progress} .annonce{position:fixed;right:24px;bottom:24px;z-index:2147483000;background:#111a66;color:#fff;border-radius:12px;padding:12px 16px;font:600 13px Inter,'Segoe UI',system-ui,sans-serif;box-shadow:0 10px 30px rgba(17,26,102,.25);max-width:420px} .annonce.err{background:#b42318} .att button.generer{background:#3949c6;border-color:#3949c6;color:#fff} .att button + button{margin-left:-6px} .att button{height:34px;padding:0 12px;border-radius:10px;border:1px solid #e0b54a;background:#fff;color:#7a5300;font:inherit;font-weight:700;font-size:12.5px;cursor:pointer}
 .corps{display:flex;flex-wrap:wrap;gap:22px;align-items:flex-start}
 nav{flex:1 1 240px;max-width:270px;display:flex;flex-direction:column;gap:3px;background:#fff;border:1px solid #e3e7f2;border-radius:18px;padding:10px}
 nav .t{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#8a92b4;padding:6px 10px 6px}
@@ -157,6 +157,23 @@ main{flex:999 1 520px;min-width:0;display:flex;flex-direction:column;gap:14px}
      « Envoyer par e-mail » d'Ulyss est ouverte pour ce document : c'est l'aperçu, rien ne part sans « Valider ». Si Ulyss
      l'a déjà ouverte lui-même, on ne la rouvre pas. Repère gardé 2 minutes dans l'onglet (sessionStorage). */
   const CLE_GEN = 'ext-ulyss-apres-generer';
+  /* 30/11/2026, 17 h 13 (Guillaume) : « prévoir la possibilité de régénérer la lettre de confirmation… les gens changent la
+     date du déménagement, il faut qu'on leur envoie une nouvelle lettre de confirmation. » Bouton visible sur la carte ;
+     premier clic = demande de confirmation (le fichier actuel est remplacé par Ulyss), second clic = génération puis aperçu
+     du mail, comme « Générer ». */
+  function boutonRegenerer(d) {
+    let arme = null;
+    const b = el('button', { type: 'button', class: 'regen', title: 'Après un changement de date ou de prestation : Ulyss refait le document à partir du dossier, puis la fenêtre d\'envoi par e-mail s\'ouvre pour vérification' }, '↻ Regénérer et renvoyer');
+    b.addEventListener('click', () => {
+      if (!arme) {
+        b.classList.add('arme'); b.textContent = 'Confirmer le remplacement'; b.title = 'Le fichier actuel sera remplacé par une nouvelle version générée par Ulyss. Cliquer à nouveau pour confirmer.';
+        arme = setTimeout(() => { arme = null; b.classList.remove('arme'); b.textContent = '↻ Regénérer et renvoyer'; }, 5000);
+        return;
+      }
+      clearTimeout(arme); b.disabled = true; b.textContent = 'Génération…'; generer(d);
+    });
+    return b;
+  }
   function generer(d) {
     const f = d.gen && (d.gen.form || d.gen.closest('form'));
     const m = f && (f.getAttribute('action') || '').match(/\/contracts\/(\d+)\/documents\/(\d+)\//);
@@ -222,9 +239,10 @@ main{flex:999 1 520px;min-width:0;display:flex;flex-direction:column;gap:14px}
 
     const champ = el('input', { type: 'search', placeholder: 'Rechercher un document', 'aria-label': 'Rechercher un document', value: etat.q, oninput: (e) => { etat.q = e.target.value; dessiner(); const i = racine.querySelector('.cherche input'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } } });
     const vue = (v) => { etat.vue = v; try { localStorage.setItem(CLE_VUE, v); } catch (e) {} dessiner(); };
+    const vueCartes = etat.vue !== 'liste';
     const actions = (d) => [
       d.blob ? el('button', { class: 'act', type: 'button', title: 'Ouvrir / télécharger', 'aria-label': 'Ouvrir ou télécharger', html: SVG.dl, onclick: () => window.open(d.blob.href, '_blank', 'noopener') }) : null,
-      d.gen ? el('button', { class: 'act gen', type: 'button', title: d.blob ? 'Regénérer le document à partir du dossier (bouton d\'Ulyss), avant de l\'envoyer' : 'Générer le document à partir du dossier (bouton d\'Ulyss)', 'aria-label': 'Générer le document', html: SVG.gen, onclick: () => generer(d) }) : null,
+      d.gen && !(d.blob && vueCartes) ? el('button', { class: 'act gen', type: 'button', title: d.blob ? 'Regénérer le document à partir du dossier (bouton d\'Ulyss), avant de l\'envoyer' : 'Générer le document à partir du dossier (bouton d\'Ulyss)', 'aria-label': 'Générer le document', html: SVG.gen, onclick: () => generer(d) }) : null,
       d.mail ? el('button', { class: 'act', type: 'button', title: 'Envoyer par e-mail', 'aria-label': 'Envoyer par e-mail', html: SVG.mail, onclick: () => cliquer(d.mail) }) : null,
       d.edit ? el('button', { class: 'act', type: 'button', title: 'Modifier ou remplacer le fichier', 'aria-label': 'Modifier', html: SVG.edit, onclick: () => cliquer(d.edit) }) : null
     ];
@@ -242,6 +260,7 @@ main{flex:999 1 520px;min-width:0;display:flex;flex-direction:column;gap:14px}
     else contenu = el('div', { class: 'grille' }, garde.map((d) => { const k = coul(d.classeur); return el('div', { class: 'carte' },
       el('div', { class: 'l1' }, fic(d, k), el('div', { style: 'flex:1;min-width:0' }, el('div', { class: 'nom' }, d.nom), el('div', { class: 'det' }, [d.detail, d.fichier].filter(Boolean).join(' · ')))),
       el('div', { class: 'pills' }, el('span', { class: 'pill', style: `background:${k.f};color:${k.c}` }, k.nom), d.signe ? el('span', { class: 'pill', style: 'background:#e5f4ea;color:#1f6b3a' }, 'Signé') : null),
+      d.gen && d.blob ? boutonRegenerer(d) : null,
       el('div', { class: 'pied' }, el('span', { class: 'qui', title: 'Ajouté par ' + d.qui }, initiales(d.qui)), el('span', { class: 'date' }, d.date), el('span', { class: 'boutons' }, actions(d)))); }));
 
     racine.replaceChildren(el('style', {}, CSS), el('div', { class: 'b' },
