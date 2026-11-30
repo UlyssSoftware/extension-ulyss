@@ -55,6 +55,10 @@
       const nom = lignes[0] || 'Document';
       return {
         tr, edit, blob, mail: tr.querySelector('a[href*="address_send_by_mail"]'),
+        // 30/11/2026 (Guillaume) : bouton d'Ulyss « générer » (icône export, à gauche de l'enveloppe) — form.button_to POST
+        // …/documents/<id>/generate_contract_file, data-turbo=false. Ulyss ne le met que sur certaines lignes (lettre de
+        // confirmation, déclaration de valeur, inventaire) et seulement à partir de l'état « Planning Ok ».
+        gen: tr.querySelector('form[action*="generate_contract_file"] button, form[action*="generate_contract_file"] [type=submit]'),
         nom, detail: lignes.slice(1).join(' · '), fichier,
         ext: (fichier.match(/\.([a-z0-9]{2,4})$/i) || ['', blob ? 'FICH' : ''])[1].toUpperCase(),
         date: propre(c[0].textContent), qui: propre(c[1].textContent),
@@ -91,7 +95,7 @@
 .attente .lib{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:#8a5a00}
 .att{display:flex;align-items:center;gap:12px;background:#fff8e8;border:1px dashed #e6b84d;border-radius:14px;padding:9px 10px 9px 14px;flex:1 1 260px;max-width:420px}
 .att div{flex:1;min-width:0}.att b{display:block;font-size:13.5px}.att span{display:block;font-size:12px;color:#7d6431}
-.att button{height:34px;padding:0 12px;border-radius:10px;border:1px solid #e0b54a;background:#fff;color:#7a5300;font:inherit;font-weight:700;font-size:12.5px;cursor:pointer}
+.att button.generer{background:#3949c6;border-color:#3949c6;color:#fff} .att button + button{margin-left:-6px} .att button{height:34px;padding:0 12px;border-radius:10px;border:1px solid #e0b54a;background:#fff;color:#7a5300;font:inherit;font-weight:700;font-size:12.5px;cursor:pointer}
 .corps{display:flex;flex-wrap:wrap;gap:22px;align-items:flex-start}
 nav{flex:1 1 240px;max-width:270px;display:flex;flex-direction:column;gap:3px;background:#fff;border:1px solid #e3e7f2;border-radius:18px;padding:10px}
 nav .t{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#8a92b4;padding:6px 10px 6px}
@@ -110,13 +114,13 @@ main{flex:999 1 520px;min-width:0;display:flex;flex-direction:column;gap:14px}
 .fic{width:42px;height:52px;border-radius:7px 13px 7px 7px;display:flex;align-items:flex-end;justify-content:center;padding-bottom:6px;box-sizing:border-box;flex:none;font-size:10px;font-weight:800;letter-spacing:.04em}
 .nom{font-size:14px;font-weight:700;line-height:1.3;word-break:break-word}.det{font-size:12px;color:#7a82a6;margin-top:3px;word-break:break-word}
 .pills{display:flex;flex-wrap:wrap;gap:6px}.pill{font-size:11px;font-weight:700;border-radius:999px;padding:3px 9px}
-.pied{margin-top:auto;display:flex;align-items:center;gap:7px;border-top:1px solid #eef1f8;padding-top:9px}
+.pied:has(.act.gen){gap:4px} .pied:has(.act.gen) .act{width:29px;height:29px} .pied:has(.act.gen) .date{font-size:11.5px} .pied{margin-top:auto;display:flex;align-items:center;gap:7px;border-top:1px solid #eef1f8;padding-top:9px}
 .qui{width:26px;height:26px;border-radius:50%;background:#e3e8fb;color:#2d3a9c;font-size:10.5px;font-weight:800;display:flex;align-items:center;justify-content:center;flex:none}
 .date{font-size:12px;color:#7a82a6;flex:1}
 .act{width:32px;height:32px;border:0;border-radius:9px;background:#f2f4fa;color:#3949c6;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
 .act:hover{background:#e6eaf8}
 .liste{background:#fff;border:1px solid #e3e7f2;border-radius:16px;overflow-x:auto}
-.lg{display:grid;grid-template-columns:minmax(240px,2.4fr) minmax(130px,1fr) 100px minmax(110px,.8fr) 110px;gap:12px;align-items:center;padding:9px 16px;border-bottom:1px solid #f1f3f9;min-width:740px}
+.lg{display:grid;grid-template-columns:minmax(240px,2.4fr) minmax(130px,1fr) 100px minmax(110px,.8fr) 150px;gap:12px;align-items:center;padding:9px 16px;border-bottom:1px solid #f1f3f9;min-width:740px}
 .lg.th{font-size:11px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#8a92b4}
 .lg .acts{display:flex;gap:6px;justify-content:flex-end}
 .vide{background:#fff;border:1px dashed #cfd5e8;border-radius:16px;padding:40px 20px;text-align:center;color:#7a82a6;font-size:13.5px}
@@ -125,6 +129,7 @@ main{flex:999 1 520px;min-width:0;display:flex;flex-direction:column;gap:14px}
   const SVG = {
     dossier: (c) => `<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4.3l2 2.2h8.7A1.5 1.5 0 0 1 21 9.7v8.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></svg>`,
     dl: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
+    gen: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></svg>',
     mail: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5l8.5 6 8.5-6"/></svg>',
     edit: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
     loupe: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#7a82a6" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
@@ -182,6 +187,7 @@ main{flex:999 1 520px;min-width:0;display:flex;flex-direction:column;gap:14px}
     const vue = (v) => { etat.vue = v; try { localStorage.setItem(CLE_VUE, v); } catch (e) {} dessiner(); };
     const actions = (d) => [
       d.blob ? el('button', { class: 'act', type: 'button', title: 'Ouvrir / télécharger', 'aria-label': 'Ouvrir ou télécharger', html: SVG.dl, onclick: () => window.open(d.blob.href, '_blank', 'noopener') }) : null,
+      d.gen ? el('button', { class: 'act gen', type: 'button', title: d.blob ? 'Regénérer le document à partir du dossier (bouton d\'Ulyss), avant de l\'envoyer' : 'Générer le document à partir du dossier (bouton d\'Ulyss)', 'aria-label': 'Générer le document', html: SVG.gen, onclick: () => cliquer(d.gen) }) : null,
       d.mail ? el('button', { class: 'act', type: 'button', title: 'Envoyer par e-mail', 'aria-label': 'Envoyer par e-mail', html: SVG.mail, onclick: () => cliquer(d.mail) }) : null,
       d.edit ? el('button', { class: 'act', type: 'button', title: 'Modifier ou remplacer le fichier', 'aria-label': 'Modifier', html: SVG.edit, onclick: () => cliquer(d.edit) }) : null
     ];
@@ -209,7 +215,7 @@ main{flex:999 1 520px;min-width:0;display:flex;flex-direction:column;gap:14px}
         el('button', { class: 'ulyss', type: 'button', title: 'Revenir au tableau d\'origine d\'Ulyss (suppression comprise)', onclick: () => vue('ulyss') }, 'Vue Ulyss'),
         ajout ? el('button', { class: 'ajout', type: 'button', html: SVG.plus, onclick: () => cliquer(ajout) }, 'Ajouter un document') : null),
       attendus.length ? el('div', { class: 'attente' }, el('div', { class: 'lib', html: SVG.horloge }, 'À recevoir · ' + attendus.length),
-        attendus.map((d) => el('div', { class: 'att' }, el('div', {}, el('b', {}, d.nom), el('span', {}, coul(d.classeur).nom + (d.detail ? ' · ' + d.detail : ''))), d.edit ? el('button', { type: 'button', onclick: () => cliquer(d.edit) }, 'Déposer') : null))) : null,
+        attendus.map((d) => el('div', { class: 'att' }, el('div', {}, el('b', {}, d.nom), el('span', {}, coul(d.classeur).nom + (d.detail ? ' · ' + d.detail : ''))), d.gen ? el('button', { type: 'button', class: 'generer', title: 'Générer le document à partir du dossier (bouton d\'Ulyss)', onclick: () => cliquer(d.gen) }, 'Générer') : null, d.edit ? el('button', { type: 'button', onclick: () => cliquer(d.edit) }, 'Déposer') : null))) : null,
       el('div', { class: 'corps' },
         el('nav', { 'aria-label': 'Classeurs du dossier' }, el('div', { class: 't' }, 'Classeurs'),
           CLASSEURS.map((k) => { const nb = k.id === 'tous' ? pleins.length : pleins.filter((d) => d.classeur === k.id).length;
