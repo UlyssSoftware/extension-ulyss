@@ -235,7 +235,7 @@
     .stat .n{font-size:11px;font-weight:800;color:#8088a8;text-transform:uppercase;letter-spacing:.05em} .stat .v{font-size:26px;font-weight:800;color:#111a66;letter-spacing:-.02em;margin:4px 0 2px} .stat .v.rouge{color:#b42318} .stat .p{font-size:12px;color:#6b7392}
     .gros{padding:0 20px 4px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap} .gros b{font-size:26px;font-weight:800;color:#111a66;letter-spacing:-.02em} .gros span{font-size:12.5px;color:#6b7392}
     .menus{display:flex;gap:6px;flex-wrap:wrap} .menus select{background:#f1f3f8;box-shadow:none;padding:6px 8px;font-size:12px;border-radius:9px}
-    .photos-pop{position:fixed;z-index:30;background:#fff;border:1px solid #dfe4f3;border-radius:14px;box-shadow:0 14px 36px rgba(17,26,102,.18);padding:10px;max-width:440px}
+    .photos-pop{position:fixed;z-index:2147483000;background:#fff;border:1px solid #dfe4f3;border-radius:14px;box-shadow:0 14px 36px rgba(17,26,102,.18);padding:10px;max-width:440px}
     .photos-t{font-size:11.5px;font-weight:800;color:#56608a;margin:0 2px 8px} .photos-g{display:grid;grid-template-columns:repeat(4,96px);gap:6px}
     .photos-g a{position:relative;display:block;width:96px;height:96px;border-radius:10px;overflow:hidden;background:#eef1fa} .photos-g img{width:100%;height:100%;object-fit:cover;display:block}
     .photos-plus{position:absolute;inset:0;background:rgba(17,26,102,.55);color:#fff;font-weight:800;font-size:18px;display:flex;align-items:center;justify-content:center}
