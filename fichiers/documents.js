@@ -54,6 +54,7 @@
       const fichier = blob ? propre(blob.textContent) : '';
       const nom = lignes[0] || 'Document';
       return {
+        id: ((edit && edit.getAttribute('href')) || '').match(/\/documents\/(\d+)\//)?.[1] || '',
         tr, edit, blob, mail: tr.querySelector('a[href*="address_send_by_mail"]'),
         // 30/11/2026 (Guillaume) : bouton d'Ulyss « générer » (icône export, à gauche de l'enveloppe) — form.button_to POST
         // …/documents/<id>/generate_contract_file, data-turbo=false. Ulyss ne le met que sur certaines lignes (lettre de
@@ -95,7 +96,7 @@
 .attente .lib{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:#8a5a00}
 .att{display:flex;align-items:center;gap:12px;background:#fff8e8;border:1px dashed #e6b84d;border-radius:14px;padding:9px 10px 9px 14px;flex:1 1 260px;max-width:420px}
 .att div{flex:1;min-width:0}.att b{display:block;font-size:13.5px}.att span{display:block;font-size:12px;color:#7d6431}
-.att button.generer{background:#3949c6;border-color:#3949c6;color:#fff} .att button + button{margin-left:-6px} .att button{height:34px;padding:0 12px;border-radius:10px;border:1px solid #e0b54a;background:#fff;color:#7a5300;font:inherit;font-weight:700;font-size:12.5px;cursor:pointer}
+.annonce{position:fixed;right:24px;bottom:24px;z-index:2147483000;background:#111a66;color:#fff;border-radius:12px;padding:12px 16px;font:600 13px Inter,'Segoe UI',system-ui,sans-serif;box-shadow:0 10px 30px rgba(17,26,102,.25);max-width:420px} .annonce.err{background:#b42318} .att button.generer{background:#3949c6;border-color:#3949c6;color:#fff} .att button + button{margin-left:-6px} .att button{height:34px;padding:0 12px;border-radius:10px;border:1px solid #e0b54a;background:#fff;color:#7a5300;font:inherit;font-weight:700;font-size:12.5px;cursor:pointer}
 .corps{display:flex;flex-wrap:wrap;gap:22px;align-items:flex-start}
 nav{flex:1 1 240px;max-width:270px;display:flex;flex-direction:column;gap:3px;background:#fff;border:1px solid #e3e7f2;border-radius:18px;padding:10px}
 nav .t{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#8a92b4;padding:6px 10px 6px}
@@ -149,6 +150,41 @@ main{flex:999 1 520px;min-width:0;display:flex;flex-direction:column;gap:14px}
     return n;
   }
   const cliquer = (a) => { if (a) a.click(); };
+  /* 30/11/2026, 17 h 05 (Guillaume) : « au lieu d'avoir le bouton Déposer pour lettre de confirmation et déclaration de valeur,
+     ce soit Générer. Et quand on appuie dessus, ça génère le document et ça l'envoie au client » — « fais en sorte qu'il y ait
+     un aperçu du mail avant envoi » — « comme sur Ulyss actuellement ».
+     Générer = le bouton d'Ulyss (POST generate_contract_file, page rechargée). Au retour sur l'onglet Documents, la fenêtre
+     « Envoyer par e-mail » d'Ulyss est ouverte pour ce document : c'est l'aperçu, rien ne part sans « Valider ». Si Ulyss
+     l'a déjà ouverte lui-même, on ne la rouvre pas. Repère gardé 2 minutes dans l'onglet (sessionStorage). */
+  const CLE_GEN = 'ext-ulyss-apres-generer';
+  function generer(d) {
+    const f = d.gen && (d.gen.form || d.gen.closest('form'));
+    const m = f && (f.getAttribute('action') || '').match(/\/contracts\/(\d+)\/documents\/(\d+)\//);
+    try { if (m) sessionStorage.setItem(CLE_GEN, JSON.stringify({ c: m[1], doc: m[2], nom: d.nom, t: Date.now() })); } catch (e) {}
+    cliquer(d.gen);
+  }
+  const lireGen = () => { try { const g = JSON.parse(sessionStorage.getItem(CLE_GEN) || 'null'); if (g && Date.now() - g.t < 120000) return g; sessionStorage.removeItem(CLE_GEN); } catch (e) {} return null; };
+  // Ulyss a renvoyé ailleurs que l'onglet Documents après la génération : on y revient.
+  (() => { const g = lireGen(), m = location.pathname.match(/^\/contracts\/(\d+)(\/|$)/); if (g && m && m[1] === g.c && !PAGE.test(location.pathname)) location.assign('/contracts/' + g.c + '/documents'); })();
+  const fenetreMailOuverte = () => [...document.querySelectorAll('turbo-frame#address_send_by_mail_document, [id^="address_send_by_mail_document_modal"]')].some((x) => x.querySelector('form') && (x.offsetWidth || x.getClientRects().length));
+  let genTraite = false;
+  function suiteGeneration(docs) {
+    const g = lireGen();
+    if (!g || genTraite || dossierPose !== g.c) return;
+    const d = docs.find((x) => x.id === g.doc);
+    if (!d) return;                                  // ligne pas encore chargée (pagination)
+    genTraite = true;
+    try { sessionStorage.removeItem(CLE_GEN); } catch (e) {}
+    if (!d.blob) { annonce('« ' + g.nom + ' » : Ulyss n\'a pas produit de fichier. Vérifier l\'état du dossier (au moins « Planning Ok »).', true); return; }
+    annonce('« ' + g.nom + ' » généré. Vérifiez le mail avant de cliquer « Valider ».');
+    setTimeout(() => { if (!fenetreMailOuverte() && d.mail) cliquer(d.mail); }, 1200);
+  }
+  function annonce(texte, erreur) {
+    // hors de la bibliothèque (elle se redessine) : petit message fixe en bas à droite, 9 s
+    const a = el('div', { style: `position:fixed;right:24px;bottom:24px;z-index:2147483000;background:${erreur ? '#b42318' : '#111a66'};color:#fff;border-radius:12px;padding:12px 16px;font:600 13px Inter,'Segoe UI',system-ui,sans-serif;box-shadow:0 10px 30px rgba(17,26,102,.25);max-width:420px` }, texte);
+    a.className = 'ext-ulyss-annonce';
+    document.body.append(a); setTimeout(() => a.remove(), 9000);
+  }
   /* « Envoyer par e-mail » : Ulyss charge sa fenêtre dans le PREMIER turbo-frame#address_send_by_mail_document de la page,
      qui est dans la première ligne du tableau — masqué avec lui. Ce cadre est sorti du tableau (déplacé, pas copié) pour que la
      fenêtre reste visible ; Ulyss continue de s'en servir de la même façon, dans les deux vues. Vérifié en production le 29/11. */
@@ -171,6 +207,7 @@ main{flex:999 1 520px;min-width:0;display:flex;flex-direction:column;gap:14px}
     if (!racine) return;
     sortirCadreMail();
     const docs = lire() || [];
+    suiteGeneration(docs);
     if (etat.vue === 'ulyss') {
       masquerUlyss(false);
       return;
@@ -187,7 +224,7 @@ main{flex:999 1 520px;min-width:0;display:flex;flex-direction:column;gap:14px}
     const vue = (v) => { etat.vue = v; try { localStorage.setItem(CLE_VUE, v); } catch (e) {} dessiner(); };
     const actions = (d) => [
       d.blob ? el('button', { class: 'act', type: 'button', title: 'Ouvrir / télécharger', 'aria-label': 'Ouvrir ou télécharger', html: SVG.dl, onclick: () => window.open(d.blob.href, '_blank', 'noopener') }) : null,
-      d.gen ? el('button', { class: 'act gen', type: 'button', title: d.blob ? 'Regénérer le document à partir du dossier (bouton d\'Ulyss), avant de l\'envoyer' : 'Générer le document à partir du dossier (bouton d\'Ulyss)', 'aria-label': 'Générer le document', html: SVG.gen, onclick: () => cliquer(d.gen) }) : null,
+      d.gen ? el('button', { class: 'act gen', type: 'button', title: d.blob ? 'Regénérer le document à partir du dossier (bouton d\'Ulyss), avant de l\'envoyer' : 'Générer le document à partir du dossier (bouton d\'Ulyss)', 'aria-label': 'Générer le document', html: SVG.gen, onclick: () => generer(d) }) : null,
       d.mail ? el('button', { class: 'act', type: 'button', title: 'Envoyer par e-mail', 'aria-label': 'Envoyer par e-mail', html: SVG.mail, onclick: () => cliquer(d.mail) }) : null,
       d.edit ? el('button', { class: 'act', type: 'button', title: 'Modifier ou remplacer le fichier', 'aria-label': 'Modifier', html: SVG.edit, onclick: () => cliquer(d.edit) }) : null
     ];
@@ -215,7 +252,7 @@ main{flex:999 1 520px;min-width:0;display:flex;flex-direction:column;gap:14px}
         el('button', { class: 'ulyss', type: 'button', title: 'Revenir au tableau d\'origine d\'Ulyss (suppression comprise)', onclick: () => vue('ulyss') }, 'Vue Ulyss'),
         ajout ? el('button', { class: 'ajout', type: 'button', html: SVG.plus, onclick: () => cliquer(ajout) }, 'Ajouter un document') : null),
       attendus.length ? el('div', { class: 'attente' }, el('div', { class: 'lib', html: SVG.horloge }, 'À recevoir · ' + attendus.length),
-        attendus.map((d) => el('div', { class: 'att' }, el('div', {}, el('b', {}, d.nom), el('span', {}, coul(d.classeur).nom + (d.detail ? ' · ' + d.detail : ''))), d.gen ? el('button', { type: 'button', class: 'generer', title: 'Générer le document à partir du dossier (bouton d\'Ulyss)', onclick: () => cliquer(d.gen) }, 'Générer') : null, d.edit ? el('button', { type: 'button', onclick: () => cliquer(d.edit) }, 'Déposer') : null))) : null,
+        attendus.map((d) => el('div', { class: 'att' }, el('div', {}, el('b', {}, d.nom), el('span', {}, coul(d.classeur).nom + (d.detail ? ' · ' + d.detail : ''))), d.gen ? el('button', { type: 'button', class: 'generer', title: 'Générer le document à partir du dossier (bouton d\'Ulyss), puis ouvrir l\'envoi par e-mail pour vérifier avant d\'envoyer', onclick: (e) => { e.currentTarget.textContent = 'Génération…'; e.currentTarget.disabled = true; generer(d); } }, 'Générer') : d.edit ? el('button', { type: 'button', onclick: () => cliquer(d.edit) }, 'Déposer') : null))) : null,
       el('div', { class: 'corps' },
         el('nav', { 'aria-label': 'Classeurs du dossier' }, el('div', { class: 't' }, 'Classeurs'),
           CLASSEURS.map((k) => { const nb = k.id === 'tous' ? pleins.length : pleins.filter((d) => d.classeur === k.id).length;
