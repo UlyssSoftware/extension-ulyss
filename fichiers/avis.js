@@ -201,10 +201,40 @@
       }
       // Tout n'est « fait » pour la journée que si les trois fiches ont été lues.
       if (FICHES.every((f) => fiches[f.s] && fiches[f.s].ok)) etat = await serveur({ action: 'terminer', poste }, true);
+      ecranDepot(true).catch(() => {});   // photos des équipes pour l'écran du dépôt
       return etat;
     })().finally(() => { releveEnCours = null; });
     return releveEnCours;
   }
+  // Écran du dépôt servi par ulyss-software.com (30/11/2026) : la TV ne peut pas lire Ulyss, donc les photos des fiches
+  // collaborateur des équipes affichées sont déposées sur le serveur (photos/equipe/<n° de fiche>.jpg, comme pour les mails).
+  async function photoBase64(id) {
+    try {
+      const doc = await page(`/collaborators/${id}`);
+      const img = [...doc.querySelectorAll('img')].find((i) => /active_storage/.test(i.getAttribute('src') || '') && !/logotype|logo/i.test(decodeURIComponent(i.getAttribute('src'))));
+      if (!img) return '';
+      const blob = await fetch(img.getAttribute('src'), { credentials: 'same-origin' }).then((x) => (x.ok ? x.blob() : null));
+      if (!blob) return '';
+      const bmp = await createImageBitmap(blob);
+      const cote = Math.min(bmp.width, bmp.height), sx = (bmp.width - cote) / 2, sy = bmp.height > bmp.width ? (bmp.height - cote) * 0.12 : 0;
+      const c = document.createElement('canvas');
+      c.width = c.height = 300;
+      c.getContext('2d').drawImage(bmp, sx, sy, cote, cote, 0, 0, 300, 300);
+      return c.toDataURL('image/jpeg', 0.88);
+    } catch (e) { return ''; }
+  }
+  /** Demande l'adresse de l'écran et dépose les photos d'équipe qui manquent au serveur ; rend l'adresse. */
+  async function ecranDepot(silencieux) {
+    const r = await serveur({ action: 'ecran' }, silencieux);
+    const photosAEnvoyer = [];
+    for (const id of (r.photos_manquantes || []).slice(0, 15)) {
+      const b = await photoBase64(String(id));
+      if (b) photosAEnvoyer.push({ id: String(id), photo_base64: b });
+    }
+    if (photosAEnvoyer.length) await serveur({ action: 'photos', photos: photosAEnvoyer }, silencieux);
+    return r.url;
+  }
+
   async function releveDuMatin() {
     if (window.__extUlyssActif && !window.__extUlyssActif('avis')) return;
     if (window.top !== window || (!HOTES.test(location.hostname) && !window.__extUlyssRdvEssai)) return;
@@ -235,7 +265,7 @@
     .pt{width:8px;height:8px;border-radius:50%;background:#c3cad6} .pt.ok{background:#39a56b} .pt.ko{background:#d9534f}
     .btn{border:0;border-radius:10px;padding:8px 14px;font-weight:600;cursor:pointer;font-size:12.5px;background:#1f2a44;color:#fff} .btn:disabled{opacity:.5;cursor:default}
     .lien{background:none;border:0;color:#2d6f8a;cursor:pointer;font-size:12px;padding:0;text-decoration:underline}
-    .msg{flex:1;min-width:200px} .err{color:#c0392b}
+    .msg{flex:1;min-width:200px} .err{color:#c0392b} .msg .lien{width:min(420px,60%);font:12px monospace;padding:4px 6px;border:1px solid #cfd6e4;border-radius:4px;margin:0 6px} .msg a{margin-left:8px}
     .liste{padding:0 26px 24px;max-height:70vh;overflow:auto}
     .vide{padding:40px 0;text-align:center;color:#8a94a6}
     .avis{border:1px solid #e6e9ef;border-radius:14px;padding:14px 16px;margin-bottom:12px;display:grid;grid-template-columns:1fr 330px;gap:18px}
@@ -318,6 +348,17 @@
         el('div', { class: 'info' }, 'Un avis compte comme reçu quand il a été relevé sur Google et rattaché au dossier (automatiquement ou à la main, depuis la liste des avis). Un client qui signe son avis d\'un autre nom reste « Pas encore d\'avis » tant qu\'on ne rattache pas son avis au dossier.'));
     }
     const bDepot = el('button', { class: 'mini', title: 'La bande verticale prévue pour l\'écran du dépôt, avec les avis et les équipes du moment', onclick: () => { if (etat) apercuDepot(etat); } }, 'Aperçu écran dépôt');
+    const bLien = el('button', { class: 'mini', title: 'Adresse de la page à donner au logiciel de l\'écran du dépôt (TV) ; dépose aussi les photos des équipes affichées', onclick: async () => {
+      bLien.disabled = true; dire('Préparation du lien de l\'écran…');
+      try {
+        const url = await ecranDepot(false);
+        const champ = el('input', { class: 'lien', readonly: 'readonly', value: url, onclick: (e) => e.target.select() });
+        const bCopier = el('button', { class: 'mini', onclick: async () => { try { await navigator.clipboard.writeText(url); bCopier.textContent = 'Copié ✓'; } catch (e) { champ.select(); document.execCommand('copy'); bCopier.textContent = 'Copié ✓'; } } }, 'Copier');
+        msg.className = 'msg'; msg.replaceChildren('Lien de l\'écran : ', champ, bCopier, el('a', { href: url, target: '_blank', rel: 'noopener' }, 'Ouvrir'));
+        champ.select();
+      } catch (e) { dire('Lien indisponible : ' + e.message, true); }
+      bLien.disabled = false;
+    } }, 'Lien écran dépôt');
     function dire(t, erreur) { msg.textContent = t || ''; msg.className = 'msg' + (erreur ? ' err' : ''); }
 
     function dessiner() {
@@ -383,7 +424,7 @@
     racine.append(el('div', { class: 'voile', onclick: (e) => { if (e.target === e.currentTarget) fermer(); } },
       el('div', { class: 'fen' },
         el('div', { class: 'tete' }, el('div', {}, el('b', {}, 'Avis clients'), el('small', {}, 'Avis Google de la semaine, rapprochés des dossiers et des équipes. Un avis reste affiché 7 jours.')), el('button', { class: 'x', title: 'Fermer', onclick: fermer }, '✕')),
-        el('div', { class: 'barre' }, zoneFiches, msg, bTout, bDemandes, bDepot, bRelever),
+        el('div', { class: 'barre' }, zoneFiches, msg, bTout, bDemandes, bDepot, bLien, bRelever),
         liste)));
     liste.append(el('div', { class: 'vide' }, 'Chargement…'));
     serveur({ action: 'lire', poste: idPoste() }).then((r) => { etat = r; dessiner(); if (r.releve && r.releve.en_cours && !r.releve.a_moi) dire('Un poste relève les avis en ce moment.'); })
