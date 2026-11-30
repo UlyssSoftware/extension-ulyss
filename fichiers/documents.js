@@ -107,14 +107,14 @@ nav .n{flex:1;min-width:0}nav .n b{display:block;font-size:13.5px}nav .n span{di
 .nb{font-size:11.5px;font-weight:800;color:#4d5583;background:#eef1f9;border-radius:999px;padding:2px 8px}
 main{flex:999 1 520px;min-width:0;display:flex;flex-direction:column;gap:14px}
 .st{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}.st b{font-size:17px}.st span{font-size:12.5px;color:#7a82a6}
-.grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px}
+.grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
 .carte{background:#fff;border:1px solid #e3e7f2;border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:10px;min-height:160px;box-sizing:border-box}
 .carte:hover{border-color:#cdd5f7;box-shadow:0 6px 18px rgba(17,26,102,.07)}
 .l1{display:flex;gap:11px;align-items:flex-start}
 .fic{width:42px;height:52px;border-radius:7px 13px 7px 7px;display:flex;align-items:flex-end;justify-content:center;padding-bottom:6px;box-sizing:border-box;flex:none;font-size:10px;font-weight:800;letter-spacing:.04em}
 .nom{font-size:14px;font-weight:700;line-height:1.3;word-break:break-word}.det{font-size:12px;color:#7a82a6;margin-top:3px;word-break:break-word}
 .pills{display:flex;flex-wrap:wrap;gap:6px}.pill{font-size:11px;font-weight:700;border-radius:999px;padding:3px 9px}
-.pied:has(.act.gen){gap:4px} .pied:has(.act.gen) .act{width:29px;height:29px} .pied:has(.act.gen) .date{font-size:11.5px} .pied{margin-top:auto;display:flex;align-items:center;gap:7px;border-top:1px solid #eef1f8;padding-top:9px}
+.pied .boutons{margin-left:auto;display:flex;gap:6px;flex:none} .pied{flex-wrap:wrap;row-gap:8px;margin-top:auto;display:flex;align-items:center;gap:7px;border-top:1px solid #eef1f8;padding-top:9px}
 .qui{width:26px;height:26px;border-radius:50%;background:#e3e8fb;color:#2d3a9c;font-size:10.5px;font-weight:800;display:flex;align-items:center;justify-content:center;flex:none}
 .date{font-size:12px;color:#7a82a6;flex:1}
 .act{width:32px;height:32px;border:0;border-radius:9px;background:#f2f4fa;color:#3949c6;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
@@ -205,7 +205,7 @@ main{flex:999 1 520px;min-width:0;display:flex;flex-direction:column;gap:14px}
     else contenu = el('div', { class: 'grille' }, garde.map((d) => { const k = coul(d.classeur); return el('div', { class: 'carte' },
       el('div', { class: 'l1' }, fic(d, k), el('div', { style: 'flex:1;min-width:0' }, el('div', { class: 'nom' }, d.nom), el('div', { class: 'det' }, [d.detail, d.fichier].filter(Boolean).join(' · ')))),
       el('div', { class: 'pills' }, el('span', { class: 'pill', style: `background:${k.f};color:${k.c}` }, k.nom), d.signe ? el('span', { class: 'pill', style: 'background:#e5f4ea;color:#1f6b3a' }, 'Signé') : null),
-      el('div', { class: 'pied' }, el('span', { class: 'qui', title: 'Ajouté par ' + d.qui }, initiales(d.qui)), el('span', { class: 'date' }, d.date), actions(d))); }));
+      el('div', { class: 'pied' }, el('span', { class: 'qui', title: 'Ajouté par ' + d.qui }, initiales(d.qui)), el('span', { class: 'date' }, d.date), el('span', { class: 'boutons' }, actions(d)))); }));
 
     racine.replaceChildren(el('style', {}, CSS), el('div', { class: 'b' },
       el('div', { class: 'haut' },
