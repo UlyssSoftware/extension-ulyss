@@ -180,7 +180,7 @@
     .stat .n{font-size:11px;font-weight:800;color:#8088a8;text-transform:uppercase;letter-spacing:.05em} .stat .v{font-size:26px;font-weight:800;color:#111a66;letter-spacing:-.02em;margin:4px 0 2px} .stat .v.rouge{color:#b42318} .stat .p{font-size:12px;color:#6b7392}
     .gros{padding:0 20px 4px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap} .gros b{font-size:26px;font-weight:800;color:#111a66;letter-spacing:-.02em} .gros span{font-size:12.5px;color:#6b7392}
     .menus{display:flex;gap:6px;flex-wrap:wrap} .menus select{background:#f1f3f8;box-shadow:none;padding:6px 8px;font-size:12px;border-radius:9px}
-    .graph{padding:6px 16px 4px} .leg{display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap;font-size:12px;color:#4a5578;padding:4px 20px 16px} .leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px} .leg b{color:#111a66}
+    .graph{padding:6px 16px 4px} .graph > svg{max-height:300px} .anneau > svg{width:180px;flex:none} .leg{display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap;font-size:12px;color:#4a5578;padding:4px 20px 16px} .leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px} .leg b{color:#111a66}
     .ans{margin-left:auto;position:relative;font-size:12px} .ans summary{cursor:pointer;list-style:none;font-weight:700;color:#4a5578;background:#f1f3f8;border-radius:9px;padding:4px 10px;user-select:none} .ans summary::-webkit-details-marker{display:none} .ans summary::after{content:' ▾'} .ans[open] summary{background:#111a66;color:#fff}
     .ans > div{position:absolute;right:0;bottom:calc(100% + 6px);background:#fff;border-radius:12px;box-shadow:0 10px 28px rgba(17,26,102,.2);padding:8px 12px;display:flex;flex-direction:column;gap:6px;z-index:5;min-width:110px} .ans label{display:flex;align-items:center;gap:8px;font-weight:700;color:#111a66;cursor:pointer;white-space:nowrap}
     .mini th{position:static;padding-left:0} .mini td{padding-left:0} .mini tbody tr{cursor:default} .mini tbody tr:hover td{background:none}
@@ -306,6 +306,12 @@
   const beau = (t) => { const m = nombreDe(t); return m ? fr(m[0]) + (m[1] ? ' ' + m[1] : '') : t; };
   const nomSte = (n) => NOMS_STE[String(n).toLowerCase()] || n;
   const opaque = (c) => (/^#[0-9a-f]{8}$/i.test(c) ? c.slice(0, 7) : c || '#111a66');
+  /* 30/11/2026 (Guillaume, écran très large) : un graphique dessiné sur 640 de large et étiré à la largeur du bloc devenait
+     énorme (texte géant, bloc de 560 px débordé). Les courbes sont désormais dessinées à la largeur réelle du bloc (mesurée après
+     affichage, redessin si elle change, y compris au redimensionnement) : hauteur et taille du texte constantes. Garde-fou :
+     hauteur plafonnée (.graph svg). */
+  let largeurCarte = 0;
+  const largeurGraph = () => Math.max(640, Math.round(largeurCarte - 32));
   const dessin = (code, l, h) => { const d = document.createElement('div'); d.innerHTML = `<svg viewBox="0 0 ${l} ${h}" width="100%" style="display:block" xmlns="http://www.w3.org/2000/svg" font-family="Manrope,system-ui,sans-serif">${code}</svg>`; return d.firstChild; };
   const ech = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const abscisse = (n, i) => (n === 12 ? MOIS[i] : 'S' + (i + 1));
@@ -384,7 +390,7 @@
       evo !== null ? el('div', { class: 'mod-evo ' + ton(evo) }, (evo >= 0 ? '▲ +' : '▼ −') + fr(Math.abs(evo * 100), 1) + ' %', el('small', {}, 'vs ' + prev.an + ' à la même date (' + court(ytdP) + u + ')')) : null,
       prev ? el('div', { class: 'mod-ref' }, el('div', { class: 'mod-lib' }, prev.an + ' entier'), el('div', { class: 'mod-val petit' }, court(totalAn(prev)) + u)) : null);
     // courbes
-    const L = 640, H = 206, G = 40, D2 = 8, B = 174, HT = 150, pas = (L - G - D2) / n;
+    const L = largeurGraph(), H = 206, G = 40, D2 = 8, B = 174, HT = 150, pas = (L - G - D2) / n;
     const max = Math.max(1, ...[cur, prev, ...autres].filter(Boolean).flatMap((s) => s.v)) * 1.08, m = max / 1.08;
     const X = (i) => G + pas * (i + 0.5), Y = (v) => B - v / max * HT, pts = (s, fin) => s.v.slice(0, fin + 1).map((v, i) => [X(i), Y(v)]);
     const gid = 'dg' + Math.random().toString(36).slice(2, 9);
@@ -497,7 +503,7 @@
   }
   function graphique(g, cle, b) { return style === 'moderne' && b ? graphiqueModerne(g, cle, b) : graphiqueClassique(g, cle); }
   function graphiqueClassique(g, cle) {
-    let D = g.donnees.datasets; const L = 640, H = 230, G = 44, B = 196;
+    let D = g.donnees.datasets; const L = largeurGraph(), H = 230, G = 44, B = 196;
     let choixAns = null;
     if (g.type !== 'doughnut' && D.length && D.every((d) => anDe(d) !== null)) {
       const toutes = [...new Set(D.map(anDe))].sort((a, b) => a - b), vues = (anneesVues[cle] || toutes.slice(-2)).filter((a) => toutes.indexOf(a) >= 0);
@@ -913,6 +919,7 @@
     zone.replaceChildren(tete, ...(onglets ? [onglets] : []), bandeau,
       ...ordre.flatMap((t) => [el('div', { class: 'theme', style: '--c:' + t[1] }, el('i', {}), t[0]), el('div', { class: 'blocs l' + largeur }, t[2].map(carte))]));
     zone.style.setProperty('--haut', (bandeau.offsetHeight + 12) + 'px');
+    { const c = zone.querySelector('.blocs > .carte:not(.large):not(.chiffres)'), w = c ? c.clientWidth : 0; if (w && Math.abs(w - largeurCarte) > 24) { largeurCarte = w; requestAnimationFrame(() => dessiner()); } }
     zone.scrollTop = haut; Object.keys(defil).forEach((id) => { const l = zone.querySelector('#' + CSS.escape(id) + ' .liste'); if (l) l.scrollTop = defil[id]; });
     suivreDefilement();
   }
@@ -945,14 +952,16 @@
     if (ecran && ecran.isConnected) return;
     ecran = el('div', { id: ID_ECRAN }); document.body.append(ecran);
     ecran.attachShadow({ mode: 'open' }).append(el('style', {}, CSS_ECRAN), el('div', { class: 'page', role: 'main', 'aria-label': 'Dashboard V2' }));
-    caler(); window.addEventListener('resize', caler);
+    caler(); window.addEventListener('resize', caler); window.addEventListener('resize', reDessin);
     const sb = document.getElementById('global-sidebar'); if (sb && window.ResizeObserver) { veille = new ResizeObserver(caler); veille.observe(sb); }
     let attente = false; ecran.shadowRoot.querySelector('.page').addEventListener('scroll', () => { if (attente) return; attente = true; requestAnimationFrame(() => { attente = false; suivreDefilement(); }); }, { passive: true });
     ecran.shadowRoot.addEventListener('click', (e) => { if (menuHamb && !(e.composedPath && e.composedPath().some((n) => n.classList && n.classList.contains('hamb')))) { menuHamb = false; dessiner(); } });
     ecran.shadowRoot.addEventListener('keydown', (e) => { if (e.key === 'Escape' && menuHamb) { menuHamb = false; dessiner(); } });
     dessiner(); charger();
   }
-  function demonter() { if (veille) { veille.disconnect(); veille = null; } window.removeEventListener('resize', caler); if (ecran) { ecran.remove(); ecran = null; } const e = document.getElementById(ID_ENTREE); if (e) e.classList.remove('active'); }
+  let attenteResize = null;
+  function reDessin() { clearTimeout(attenteResize); attenteResize = setTimeout(() => { if (ecran) dessiner(); }, 250); }
+  function demonter() { if (veille) { veille.disconnect(); veille = null; } window.removeEventListener('resize', caler); window.removeEventListener('resize', reDessin); if (ecran) { ecran.remove(); ecran = null; } const e = document.getElementById(ID_ENTREE); if (e) e.classList.remove('active'); }
   function suivreAdresse() { if (location.hash === ANCRE) { monter(); const e = document.getElementById(ID_ENTREE); if (e) e.classList.add('active'); } else if (ecran) demonter(); }
   /** Entrée de la barre latérale, juste sous « Dashboard ». */
   function insererEntree() {
