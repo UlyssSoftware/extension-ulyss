@@ -1,12 +1,14 @@
 {
   "manifest_version": 3,
   "name": "Extension Ulyss",
-  "version": "1.8.73",
-  "description": "Outils Limo Dem dans Ulyss : chiffrage par la grille ou par forfait, niveau de prix dans la liste des dossiers, confirmation de rendez-vous, rappel du déménagement et demande d'avis par e-mail, taux de charge du Planning, module Avis clients, activité commerciale, gestion de projet des dossiers Pro, collaborateurs des bureaux en suivi des échanges.",
+  "version": "1.8.74",
+  "description": "Outils Limo Dem dans Ulyss : chiffrage par la grille ou par forfait, niveau de prix dans la liste des dossiers, confirmation de rendez-vous, rappel du déménagement et demande d'avis par e-mail, taux de charge du Planning, module Avis clients, activité commerciale, gestion de projet des dossiers Pro, collaborateurs des bureaux en suivi des échanges, fichiers récents (presse-papiers et téléchargements) au-dessus de « Charger un document ».",
   "permissions": [
     "storage",
     "downloads",
-    "downloads.ui"
+    "downloads.ui",
+    "offscreen",
+    "clipboardRead"
   ],
   "content_scripts": [
     {
@@ -31,7 +33,8 @@
         "dashboard2.js",
         "projet.js",
         "suivi.js",
-        "documents.js"
+        "documents.js",
+        "fichiers.js"
       ],
       "run_at": "document_idle"
     },
@@ -51,6 +54,7 @@
   "host_permissions": [
     "https://raw.githubusercontent.com/UlyssSoftware/extension-ulyss/*",
     "https://cdn.jsdelivr.net/gh/UlyssSoftware/*",
-    "https://www.ulyss-software.com/extension-ulyss/*"
+    "https://www.ulyss-software.com/extension-ulyss/*",
+    "file:///*"
   ]
 }

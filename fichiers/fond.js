@@ -221,8 +221,74 @@ function releverAvis(fiches) {
   return releveAvisEnCours;
 }
 
+// --- Fichiers récents (30/11/2026, Guillaume : la barre d'Opera « presse-papiers + derniers téléchargements » au-dessus de
+// « Charger un document »). La page d'Ulyss ne donne qu'un NUMÉRO de téléchargement ; le chemin est retrouvé ici, jamais
+// fourni par la page. Les fichiers de mise à jour de l'extension (dossier DOSSIER) sont écartés.
+var RE_DOSSIER_EXT = new RegExp('[\\\\/]' + DOSSIER + '[\\\\/]', 'i');
+function fichiersRecents() {
+  return new Promise(function (ok) {
+    chrome.downloads.search({ orderBy: ['-startTime'], limit: 80, state: 'complete', exists: true }, function (l) {
+      void chrome.runtime.lastError;
+      var depuis = Date.now() - 30 * 86400000;
+      l = (l || []).filter(function (d) { return d.filename && !RE_DOSSIER_EXT.test(d.filename) && Date.parse(d.endTime || d.startTime) >= depuis; }).slice(0, 40);
+      chrome.extension.isAllowedFileSchemeAccess(function (acces) {
+        Promise.all(l.map(function (d) {
+          return new Promise(function (ok2) {
+            chrome.downloads.getFileIcon(d.id, { size: 32 }, function (icone) {
+              void chrome.runtime.lastError;
+              ok2({ id: d.id, nom: d.filename.split(/[\\/]/).pop(), mime: d.mime || '', taille: d.fileSize || d.totalBytes || 0, quand: d.endTime || d.startTime, icone: icone || '' });
+            });
+          });
+        })).then(function (f) { ok({ ok: true, acces: !!acces, fichiers: f }); });
+      });
+    });
+  });
+}
+var offscreenPret = null;
+function pageCachee() {
+  if (!offscreenPret) {
+    offscreenPret = chrome.offscreen.hasDocument().then(function (deja) {
+      if (!deja) return chrome.offscreen.createDocument({ url: 'fichiers-off.html', reasons: ['BLOBS'], justification: 'Lire un fichier téléchargé pour le joindre dans Ulyss' });
+    }).catch(function (e) { offscreenPret = null; if (!/single offscreen/i.test(String(e && e.message))) throw e; });
+  }
+  return offscreenPret;
+}
+function adresseFichier(chemin) {
+  var c = String(chemin).replace(/\\/g, '/');
+  var lecteur = /^[A-Za-z]:\//.test(c) ? c.slice(0, 3) : '';
+  var reste = (lecteur ? c.slice(3) : c.replace(/^\/+/, '')).split('/').map(encodeURIComponent).join('/');
+  return 'file:///' + lecteur + reste;
+}
+function lireTelechargement(id, enVignette) {
+  return new Promise(function (ok) {
+    chrome.downloads.search({ id: Number(id) }, function (l) {
+      void chrome.runtime.lastError;
+      var d = l && l[0];
+      if (!d || !d.filename || d.exists === false || d.state !== 'complete' || RE_DOSSIER_EXT.test(d.filename)) { ok({ ok: false, motif: 'fichier introuvable (supprimé ou déplacé ?)' }); return; }
+      chrome.extension.isAllowedFileSchemeAccess(function (acces) {
+        if (!acces) { ok({ ok: false, motif: 'acces' }); return; }
+        pageCachee().then(function () {
+          chrome.runtime.sendMessage({ type: 'gc-off-lire', url: adresseFichier(d.filename), mime: d.mime || '', vignette: !!enVignette }, function (r) {
+            void chrome.runtime.lastError;
+            if (r && r.ok) { r.nom = d.filename.split(/[\\/]/).pop(); r.mime = d.mime || ''; }
+            ok(r || { ok: false, motif: 'la page de lecture ne répond pas' });
+          });
+        }).catch(function (e) { ok({ ok: false, motif: 'lecture impossible : ' + (e && e.message || e) }); });
+      });
+    });
+  });
+}
+var DEPUIS_ULYSS = /^https:\/\/(ulyss\.fr|fraisseix\.staging\.unova\.fr)\//;
+
 chrome.runtime.onMessage.addListener(function (msg, expediteur, repondre) {
   if (!msg || !msg.type) return;
+  if (msg.type === 'gc-fichiers' || msg.type === 'gc-fichier-lire' || msg.type === 'gc-fichiers-reglage') {
+    if (!expediteur || !expediteur.tab || !DEPUIS_ULYSS.test(String(expediteur.url || expediteur.tab.url || ''))) { repondre({ ok: false, motif: 'refusé' }); return; }
+    if (msg.type === 'gc-fichiers') { fichiersRecents().then(repondre); return true; }
+    if (msg.type === 'gc-fichier-lire') { lireTelechargement(msg.id, msg.vignette).then(repondre); return true; }
+    chrome.tabs.create({ url: 'chrome://extensions/?id=' + chrome.runtime.id }, function () { void chrome.runtime.lastError; repondre({ ok: true }); });
+    return true;
+  }
   if (msg.type === 'gc-avis-onglet') { repondre({ oui: !!(expediteur && expediteur.tab && ongletsAvis[expediteur.tab.id]) }); return; }
   if (msg.type === 'gc-avis-lu') { var f = expediteur && expediteur.tab && ongletsAvis[expediteur.tab.id]; if (f) f(msg.resultat && typeof msg.resultat === 'object' ? msg.resultat : { ok: false, motif: 'réponse illisible' }); return; }
   if (msg.type === 'gc-avis-releve') {
