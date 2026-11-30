@@ -117,7 +117,62 @@
       colonnes.splice(pos, 0, { nom: 'Collaborateurs en suivi', genre: 'suivi' });
       lignes.forEach((l) => { while (l.cellules.length < pos) l.cellules.push({ t: '' }); l.cellules.splice(pos, 0, { puces: [], aLire: /\/communication_requests\/\d+/.test(l.href) ? l.href.replace(/[?#].*$/, '').replace(/\/$/, '') : '' }); });
     }
+    if (id === 'after_sales-requests') lignes.forEach((l) => { const m2 = (l.href || '').match(/^(?:https?:\/\/[^/]+)?(\/contracts\/\d+\/after_sales_requests\/\d+)/); if (m2) l.sav = m2[1]; });
     return { id, titre: m ? m[1] : (h ? brut : COURTS[id] || id), total: m ? +m[2] : (table ? lignes.length : null), colonnes, lignes, chiffres: table ? [] : chiffres, gros, note, graphiques, menus, figure: !!figure, table: !!table };
+  }
+  /* 30/11/2026, 8 h 58 (Guillaume) : « pour le module SAV du dashboard V2, faire remonter les photos présentes dans le fil du
+     SAV au passage de la souris sur la ligne ». Relevé production (lecture seule) : page du SAV → messages
+     [id^="service_request_item_"] avec un formulaire GET form.select-form (…/after_sales_request_items/<n>, cadre
+     service_request_item_detail) ; dans le détail d'un message, chaque pièce jointe = a[href*="/rails/active_storage/blobs/"]
+     contenant une vignette <img>. Lecture : 1 page + 1 par message (~0,5 à 1 s par SAV), 2 SAV à la fois après l'affichage,
+     gardée 10 min dans l'onglet. Rien n'est écrit. */
+  const CLE_PHOTOS = 'ext-ulyss-dashboard2-photos';
+  const absolu = (u) => { try { return new URL(u, location.origin).href; } catch (e) { return u; } };
+  async function lirePhotosSav(chemin) {
+    const q = new DOMParser().parseFromString(await (await fetch(chemin, { credentials: 'same-origin' })).text(), 'text/html');
+    const vues = new Set(), photos = [];
+    for (const f of [...q.querySelectorAll('[id^="service_request_item_"] form.select-form')]) {
+      const act = f.getAttribute('action'); if (!act) continue;
+      const d = new DOMParser().parseFromString(await (await fetch(act, { credentials: 'same-origin', headers: { 'Turbo-Frame': 'service_request_item_detail' } })).text(), 'text/html');
+      const zone = d.querySelector('turbo-frame#service_request_item_detail') || d.body;
+      zone.querySelectorAll('a[href*="/rails/active_storage/blobs/"]').forEach((a) => {
+        const im = a.querySelector('img'), h = absolu(a.getAttribute('href')); if (!im || vues.has(h)) return; vues.add(h);
+        let nom = ''; try { nom = decodeURIComponent((h.split('?')[0].split('/').pop()) || ''); } catch (e) {}
+        photos.push({ h, t: absolu(im.getAttribute('src')), n: nom });
+      });
+    }
+    return photos;
+  }
+  async function photosSav(liste) {
+    let memo = {}; try { memo = JSON.parse(sessionStorage.getItem(CLE_PHOTOS) || '{}') || {}; } catch (e) { memo = {}; }
+    const lignes = []; (liste || []).filter((b) => b.id === 'after_sales-requests' && !b.erreur).forEach((b) => b.lignes.forEach((l) => { if (l.sav && !l.photos) lignes.push(l); }));
+    lignes.forEach((l) => { const m = memo[l.sav]; if (m && Date.now() - m.t < 10 * 60 * 1000) l.photos = m.p; });
+    const reste = lignes.filter((l) => !l.photos); let i = 0;
+    const ouvrier = async () => { while (i < reste.length) { const l = reste[i++]; try { l.photos = await lirePhotosSav(l.sav); memo[l.sav] = { t: Date.now(), p: l.photos }; } catch (e) { l.photos = []; } } };
+    await Promise.all([ouvrier(), ouvrier()]);
+    try { sessionStorage.setItem(CLE_PHOTOS, JSON.stringify(memo)); } catch (e) {}
+    if (blocs === liste && ecran && lignes.length) dessiner();
+  }
+  const APPAREIL = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13.5" r="3.5"/></svg>';
+  const nbPhotos = (l) => (l.photos && l.photos.length ? (() => { const s2 = el('span', { class: 'photo-nb', title: l.photos.length + ' photo' + (l.photos.length > 1 ? 's' : '') + ' dans le fil du SAV' }); s2.innerHTML = APPAREIL; s2.append(String(l.photos.length)); return s2; })() : null);
+  let popPhotos = null, attentePop = null;
+  function cacherPhotos() { clearTimeout(attentePop); attentePop = setTimeout(() => { if (popPhotos) { popPhotos.remove(); popPhotos = null; } }, 180); }
+  function montrerPhotos(l, ev) {
+    if (!l.sav || !ecran) return;
+    clearTimeout(attentePop);
+    if (popPhotos) popPhotos.remove();
+    const liste = l.photos;
+    if (liste && !liste.length) { popPhotos = null; return; }
+    const MAX = 8;
+    popPhotos = el('div', { class: 'photos-pop', onmouseenter: () => clearTimeout(attentePop), onmouseleave: cacherPhotos },
+      el('div', { class: 'photos-t' }, liste ? liste.length + ' photo' + (liste.length > 1 ? 's' : '') + ' dans le fil du SAV' : 'Lecture des photos du SAV…'),
+      liste ? el('div', { class: 'photos-g' }, liste.slice(0, MAX).map((p, k) => el('a', { href: p.h, target: '_blank', rel: 'noopener', title: p.n || 'Photo', onclick: (e) => e.stopPropagation() },
+        el('img', { src: p.t, alt: p.n || 'Photo du SAV', loading: 'lazy' }), k === MAX - 1 && liste.length > MAX ? el('span', { class: 'photos-plus' }, '+' + (liste.length - MAX + 1)) : null))) : null);
+    ecran.shadowRoot.append(popPhotos);
+    const r = ev.currentTarget.getBoundingClientRect(), w = popPhotos.offsetWidth, h = popPhotos.offsetHeight;
+    let x = Math.min(window.innerWidth - w - 12, Math.max(12, r.right - w - 40)), y = r.bottom + 6;
+    if (y + h > window.innerHeight - 12) y = Math.max(12, r.top - h - 6);
+    popPhotos.style.left = x + 'px'; popPhotos.style.top = y + 'px';
   }
   /** Collaborateurs en suivi des échanges client : lus dans la fiche de modification de chaque échange (~0,2 s), 3 à la fois,
    *  gardés 10 minutes dans l'onglet. Puces au format des SAV d'Ulyss : initiales, nom complet au survol. */
@@ -180,6 +235,11 @@
     .stat .n{font-size:11px;font-weight:800;color:#8088a8;text-transform:uppercase;letter-spacing:.05em} .stat .v{font-size:26px;font-weight:800;color:#111a66;letter-spacing:-.02em;margin:4px 0 2px} .stat .v.rouge{color:#b42318} .stat .p{font-size:12px;color:#6b7392}
     .gros{padding:0 20px 4px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap} .gros b{font-size:26px;font-weight:800;color:#111a66;letter-spacing:-.02em} .gros span{font-size:12.5px;color:#6b7392}
     .menus{display:flex;gap:6px;flex-wrap:wrap} .menus select{background:#f1f3f8;box-shadow:none;padding:6px 8px;font-size:12px;border-radius:9px}
+    .photos-pop{position:fixed;z-index:30;background:#fff;border:1px solid #dfe4f3;border-radius:14px;box-shadow:0 14px 36px rgba(17,26,102,.18);padding:10px;max-width:440px}
+    .photos-t{font-size:11.5px;font-weight:800;color:#56608a;margin:0 2px 8px} .photos-g{display:grid;grid-template-columns:repeat(4,96px);gap:6px}
+    .photos-g a{position:relative;display:block;width:96px;height:96px;border-radius:10px;overflow:hidden;background:#eef1fa} .photos-g img{width:100%;height:100%;object-fit:cover;display:block}
+    .photos-plus{position:absolute;inset:0;background:rgba(17,26,102,.55);color:#fff;font-weight:800;font-size:18px;display:flex;align-items:center;justify-content:center}
+    .photo-nb{display:inline-flex;align-items:center;gap:3px;font-size:11px;font-weight:800;color:#3949c6;background:#eef1fd;border-radius:999px;padding:2px 7px;margin-left:6px;vertical-align:middle}
     .graph{padding:6px 16px 4px} .graph > svg{max-height:300px} .anneau > svg{width:180px;flex:none} .leg{display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap;font-size:12px;color:#4a5578;padding:4px 20px 16px} .leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px} .leg b{color:#111a66}
     .ans{margin-left:auto;position:relative;font-size:12px} .ans summary{cursor:pointer;list-style:none;font-weight:700;color:#4a5578;background:#f1f3f8;border-radius:9px;padding:4px 10px;user-select:none} .ans summary::-webkit-details-marker{display:none} .ans summary::after{content:' ▾'} .ans[open] summary{background:#111a66;color:#fff}
     .ans > div{position:absolute;right:0;bottom:calc(100% + 6px);background:#fff;border-radius:12px;box-shadow:0 10px 28px rgba(17,26,102,.2);padding:8px 12px;display:flex;flex-direction:column;gap:6px;z-index:5;min-width:110px} .ans label{display:flex;align-items:center;gap:8px;font-weight:700;color:#111a66;cursor:pointer;white-space:nowrap}
@@ -489,9 +549,9 @@
       if (x.l.ste) return el('span', { class: 'ste av', style: 'background:' + (x.l.couleur || '#56608a') }, x.l.ste);
       return el('span', { class: 'ste av vide', 'data-dossier': x.l.dossier || null, title: 'Société en cours de lecture' }, '···');
     };
-    const ligne = (x) => el('div', { class: 'fil-l', role: 'link', tabindex: '0', title: x.l.href ? 'Ouvrir dans Ulyss' : null, onclick: aller(x.l), onkeydown: (e) => { if (e.key === 'Enter') aller(x.l)(e); } },
+    const ligne = (x) => el('div', { class: 'fil-l', role: 'link', tabindex: '0', title: x.l.href ? 'Ouvrir dans Ulyss' : null, onclick: aller(x.l), onkeydown: (e) => { if (e.key === 'Enter') aller(x.l)(e); }, onmouseenter: x.l.sav ? (e) => montrerPhotos(x.l, e) : null, onmouseleave: x.l.sav ? cacherPhotos : null },
       pastille(x),
-      el('div', { class: 'fil-c' }, el('div', { class: 'fil-t' }, x.titre || '—'), x.sous.length ? el('div', { class: 'fil-s' }, x.sous.join(' · ')) : null, x.suivi && x.suivi.puces && x.suivi.puces.length ? el('div', { class: 'puces' }, x.suivi.puces.map((p) => el('span', { title: p[1] || null }, p[0]))) : null),
+      el('div', { class: 'fil-c' }, el('div', { class: 'fil-t' }, x.titre || '—', nbPhotos(x.l)), x.sous.length ? el('div', { class: 'fil-s' }, x.sous.join(' · ')) : null, x.suivi && x.suivi.puces && x.suivi.puces.length ? el('div', { class: 'puces' }, x.suivi.puces.map((p) => el('span', { title: p[1] || null }, p[0]))) : null),
       el('div', { class: 'fil-d' }, x.montant ? el('div', { class: 'fil-m' + (x.mtn < 0 ? ' neg' : '') }, x.montant) : null, el('div', { class: 'fil-tags' }, x.etat && x.etat.t ? el('span', { class: 'pil ' + x.etat.ton }, x.etat.t) : null, x.type ? el('span', { class: 'pil' }, x.type) : null, quand(x))),
       el('span', { class: 'fil-va' }, '›'));
     const tout = ouverts.has(b.id) || !!rechercheTexte, limite = tout ? Infinity : 8; let n = 0;
@@ -660,10 +720,10 @@
     else if (b.table) corps = !b.lignes.length ? el('div', { class: 'rien' }, el('b', {}, 'Rien à traiter'), 'Ce bloc est vide dans Ulyss.') :
       el('div', { class: 'liste' }, el('table', {},
         el('thead', {}, el('tr', {}, avecSte ? el('th', {}, 'Ste') : null, cols.map((col) => el('th', { class: droite(col.genre) ? 'd' : '' }, col.nom)), el('th', {}))),
-        el('tbody', {}, b.lignes.map((l) => el('tr', { onclick: aller(l), title: l.href ? 'Ouvrir dans Ulyss' : null },
+        el('tbody', {}, b.lignes.map((l) => el('tr', { onclick: aller(l), title: l.href ? 'Ouvrir dans Ulyss' : null, onmouseenter: l.sav ? (e) => montrerPhotos(l, e) : null, onmouseleave: l.sav ? cacherPhotos : null },
           avecSte ? el('td', {}, STES[l.ste] ? el('span', { class: 'ste', style: 'background:' + STES[l.ste] }, l.ste) : l.ste ? el('span', { class: 'ste', style: 'background:' + (l.couleur || '#56608a') }, l.ste) : el('span', { class: 'ste vide', 'data-dossier': l.dossier || null, title: 'Société en cours de lecture' }, '···')) : null,
           cols.map((col) => cellule(col, l.cellules[col.i])),
-          el('td', { class: 'va' }, l.href ? el('a', { href: l.href, 'aria-label': 'Ouvrir dans Ulyss' }, '›') : ''))))));
+          el('td', { class: 'va' }, nbPhotos(l), l.href ? el('a', { href: l.href, 'aria-label': 'Ouvrir dans Ulyss' }, '›') : ''))))));
     else corps = [
       b.gros ? el('div', { class: 'gros' }, el('b', {}, beau(b.gros)), el('span', {}, b.note)) : null,
       b.chiffres.length ? el('div', { class: 'stats' }, b.chiffres.map((k) => el('div', { class: 'stat' }, el('div', { class: 'n' }, k.nom), el('div', { class: 'v' + (k.rouge ? ' rouge' : '') }, k.valeur), k.plus ? el('div', { class: 'p' }, k.plus) : null))) : null,
@@ -944,7 +1004,7 @@
       blocs = lus; quand = new Date();
     } catch (e) { message = 'Tableau de bord d\'Ulyss illisible : ' + (e.message || e) + '.'; }
     enCharge = false; dessiner();
-    if (blocs) { chercherSocietes(blocs, poserBadges); suivisEchanges(blocs); const t = blocs.find((b) => b.id === 'conversion-rate' && !b.erreur); if (t) tauxReel(t); }
+    if (blocs) { chercherSocietes(blocs, poserBadges); suivisEchanges(blocs); photosSav(blocs); const t = blocs.find((b) => b.id === 'conversion-rate' && !b.erreur); if (t) tauxReel(t); }
   }
   function caler() { if (!ecran) return; const sb = document.getElementById('global-sidebar'), zone = ecran.shadowRoot.querySelector('.page'); if (zone) zone.style.left = (sb ? Math.round(sb.getBoundingClientRect().right) : 0) + 'px'; }
   let veille = null;
