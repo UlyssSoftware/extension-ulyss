@@ -154,23 +154,34 @@
     if (blocs === liste && ecran && lignes.length) dessiner();
   }
   const APPAREIL = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13.5" r="3.5"/></svg>';
-  const nbPhotos = (l) => (l.photos && l.photos.length ? (() => { const s2 = el('span', { class: 'photo-nb', title: l.photos.length + ' photo' + (l.photos.length > 1 ? 's' : '') + ' dans le fil du SAV' }); s2.innerHTML = APPAREIL; s2.append(String(l.photos.length)); return s2; })() : null);
-  let popPhotos = null, attentePop = null;
-  function cacherPhotos() { clearTimeout(attentePop); attentePop = setTimeout(() => { if (popPhotos) { popPhotos.remove(); popPhotos = null; } }, 180); }
+  /* 30/11/2026, 9 h 57 (Guillaume) : « place l'icône photos à droite de la ligne de manière alignée et affiche les photos au
+     clic sur l'icône plutôt qu'au passage ». Emplacement de largeur fixe à droite de chaque ligne SAV (vide s'il n'y a pas de
+     photo), clic = ouvre / referme la fenêtre ; clic ailleurs ou Échap la ferment ; le clic n'ouvre pas le SAV. */
+  const nbPhotos = (l) => {
+    if (!l.sav) return null;
+    const n = l.photos ? l.photos.length : 0;
+    if (!n) return el('span', { class: 'photo-place' });
+    const b = el('button', { type: 'button', class: 'photo-nb', title: 'Voir les ' + n + ' photo' + (n > 1 ? 's' : '') + ' du fil du SAV', 'aria-label': 'Voir les photos du SAV',
+      onclick: (e) => { e.stopPropagation(); e.preventDefault(); if (popPhotos && popPhotos.dataset.sav === l.sav) { fermerPhotos(); return; } montrerPhotos(l, e); } });
+    b.innerHTML = APPAREIL; b.append(String(n)); return b;
+  };
+  let popPhotos = null;
+  function fermerPhotos() { if (popPhotos) { popPhotos.remove(); popPhotos = null; } }
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && popPhotos) { e.stopPropagation(); fermerPhotos(); } }, true);
+  document.addEventListener('click', () => fermerPhotos());
   function montrerPhotos(l, ev) {
     if (!l.sav || !ecran) return;
-    clearTimeout(attentePop);
-    if (popPhotos) popPhotos.remove();
+    fermerPhotos();
     const liste = l.photos;
-    if (liste && !liste.length) { popPhotos = null; return; }
+    if (!liste || !liste.length) return;
     const MAX = 8;
-    popPhotos = el('div', { class: 'photos-pop', onmouseenter: () => clearTimeout(attentePop), onmouseleave: cacherPhotos },
-      el('div', { class: 'photos-t' }, liste ? liste.length + ' photo' + (liste.length > 1 ? 's' : '') + ' dans le fil du SAV' : 'Lecture des photos du SAV…'),
+    popPhotos = el('div', { class: 'photos-pop', 'data-sav': l.sav, onclick: (e) => e.stopPropagation() },
+      el('div', { class: 'photos-t' }, liste.length + ' photo' + (liste.length > 1 ? 's' : '') + ' dans le fil du SAV', el('button', { type: 'button', class: 'photos-x', 'aria-label': 'Fermer', onclick: fermerPhotos }, '✕')),
       liste ? el('div', { class: 'photos-g' }, liste.slice(0, MAX).map((p, k) => el('a', { href: p.h, target: '_blank', rel: 'noopener', title: p.n || 'Photo', onclick: (e) => e.stopPropagation() },
         el('img', { src: p.t, alt: p.n || 'Photo du SAV', loading: 'lazy' }), k === MAX - 1 && liste.length > MAX ? el('span', { class: 'photos-plus' }, '+' + (liste.length - MAX + 1)) : null))) : null);
     ecran.shadowRoot.append(popPhotos);
     const r = ev.currentTarget.getBoundingClientRect(), w = popPhotos.offsetWidth, h = popPhotos.offsetHeight;
-    let x = Math.min(window.innerWidth - w - 12, Math.max(12, r.right - w - 40)), y = r.bottom + 6;
+    let x = Math.min(window.innerWidth - w - 12, Math.max(12, r.right - w)), y = r.bottom + 6;
     if (y + h > window.innerHeight - 12) y = Math.max(12, r.top - h - 6);
     popPhotos.style.left = x + 'px'; popPhotos.style.top = y + 'px';
   }
@@ -235,11 +246,11 @@
     .stat .n{font-size:11px;font-weight:800;color:#8088a8;text-transform:uppercase;letter-spacing:.05em} .stat .v{font-size:26px;font-weight:800;color:#111a66;letter-spacing:-.02em;margin:4px 0 2px} .stat .v.rouge{color:#b42318} .stat .p{font-size:12px;color:#6b7392}
     .gros{padding:0 20px 4px;display:flex;align-items:baseline;gap:8px;flex-wrap:wrap} .gros b{font-size:26px;font-weight:800;color:#111a66;letter-spacing:-.02em} .gros span{font-size:12.5px;color:#6b7392}
     .menus{display:flex;gap:6px;flex-wrap:wrap} .menus select{background:#f1f3f8;box-shadow:none;padding:6px 8px;font-size:12px;border-radius:9px}
-    .photos-pop{position:fixed;z-index:2147483000;background:#fff;border:1px solid #dfe4f3;border-radius:14px;box-shadow:0 14px 36px rgba(17,26,102,.18);padding:10px;max-width:440px}
+    .photos-pop{position:fixed;z-index:2147483000;font-family:Manrope,system-ui,-apple-system,'Segoe UI',Arial,sans-serif;font-size:12px;color:#111a66;background:#fff;border:1px solid #dfe4f3;border-radius:14px;box-shadow:0 14px 36px rgba(17,26,102,.18);padding:10px;max-width:440px}
     .photos-t{font-size:11.5px;font-weight:800;color:#56608a;margin:0 2px 8px} .photos-g{display:grid;grid-template-columns:repeat(4,96px);gap:6px}
     .photos-g a{position:relative;display:block;width:96px;height:96px;border-radius:10px;overflow:hidden;background:#eef1fa} .photos-g img{width:100%;height:100%;object-fit:cover;display:block}
     .photos-plus{position:absolute;inset:0;background:rgba(17,26,102,.55);color:#fff;font-weight:800;font-size:18px;display:flex;align-items:center;justify-content:center}
-    .photo-nb{display:inline-flex;align-items:center;gap:3px;font-size:11px;font-weight:800;color:#3949c6;background:#eef1fd;border-radius:999px;padding:2px 7px;margin-left:6px;vertical-align:middle}
+    .photo-nb,.photo-place{flex:none;width:46px;box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;gap:3px;vertical-align:middle;margin-right:4px} .photo-nb{height:26px;border:0;font:inherit;font-size:11px;font-weight:800;color:#3949c6;background:#eef1fd;border-radius:999px;cursor:pointer} .photo-nb:hover{background:#dde3fb} .photos-t{display:flex;justify-content:space-between;align-items:center;gap:10px} .photos-x{border:0;background:#f1f3f9;border-radius:8px;width:24px;height:24px;cursor:pointer;color:#56608a}
     .graph{padding:6px 16px 4px} .graph > svg{max-height:300px} .anneau > svg{width:180px;flex:none} .leg{display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap;font-size:12px;color:#4a5578;padding:4px 20px 16px} .leg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px} .leg b{color:#111a66}
     .ans{margin-left:auto;position:relative;font-size:12px} .ans summary{cursor:pointer;list-style:none;font-weight:700;color:#4a5578;background:#f1f3f8;border-radius:9px;padding:4px 10px;user-select:none} .ans summary::-webkit-details-marker{display:none} .ans summary::after{content:' ▾'} .ans[open] summary{background:#111a66;color:#fff}
     .ans > div{position:absolute;right:0;bottom:calc(100% + 6px);background:#fff;border-radius:12px;box-shadow:0 10px 28px rgba(17,26,102,.2);padding:8px 12px;display:flex;flex-direction:column;gap:6px;z-index:5;min-width:110px} .ans label{display:flex;align-items:center;gap:8px;font-weight:700;color:#111a66;cursor:pointer;white-space:nowrap}
@@ -341,7 +352,7 @@
     .ste{display:inline-block;min-width:38px;text-align:center;font-size:10.5px;font-weight:800;color:#fff;border-radius:999px;padding:3px 8px;letter-spacing:.03em} .ste.vide{background:#eef1fa;color:#b3bad2}
     .pil{display:inline-block;font-size:11.5px;font-weight:700;border-radius:999px;padding:3px 10px;background:#f1f3f8;color:#4a5578;white-space:nowrap} .pil.neuf{background:#e6eeff;color:#1d4fd7} .pil.attente{background:#fff1dc;color:#b45309} .pil.fini{background:#eaf5ec;color:#22693a}
     .puces{display:flex;gap:4px;flex-wrap:wrap} .puces span{font-size:10.5px;font-weight:800;color:#111a66;background:#e9edfb;border-radius:999px;padding:3px 7px;white-space:nowrap}
-    .va{width:28px;text-align:right;color:#b3bad2;font-size:16px} tbody tr:hover .va{color:#111a66} .va a{color:inherit;text-decoration:none}
+    .va{width:28px;text-align:right;color:#b3bad2;font-size:16px;white-space:nowrap} .va .photo-nb,.va .photo-place{margin-right:8px;vertical-align:middle} tbody tr:hover .va{color:#111a66} .va a{color:inherit;text-decoration:none}
     .rien{padding:26px 20px 30px;text-align:center;color:#8088a8} .rien b{display:block;color:#22693a;font-size:14px;margin-bottom:2px}
     .pied{padding:8px 20px 12px;font-size:11.5px;color:#8088a8;border-top:1px solid #eef1fa;line-height:1.5}
     .msg{background:#fff;border-radius:16px;padding:40px 20px;text-align:center;color:#6b7392;line-height:1.7} .err{color:#b42318}
@@ -549,11 +560,11 @@
       if (x.l.ste) return el('span', { class: 'ste av', style: 'background:' + (x.l.couleur || '#56608a') }, x.l.ste);
       return el('span', { class: 'ste av vide', 'data-dossier': x.l.dossier || null, title: 'Société en cours de lecture' }, '···');
     };
-    const ligne = (x) => el('div', { class: 'fil-l', role: 'link', tabindex: '0', title: x.l.href ? 'Ouvrir dans Ulyss' : null, onclick: aller(x.l), onkeydown: (e) => { if (e.key === 'Enter') aller(x.l)(e); }, onmouseenter: x.l.sav ? (e) => montrerPhotos(x.l, e) : null, onmouseleave: x.l.sav ? cacherPhotos : null },
+    const ligne = (x) => el('div', { class: 'fil-l', role: 'link', tabindex: '0', title: x.l.href ? 'Ouvrir dans Ulyss' : null, onclick: aller(x.l), onkeydown: (e) => { if (e.key === 'Enter') aller(x.l)(e); } },
       pastille(x),
-      el('div', { class: 'fil-c' }, el('div', { class: 'fil-t' }, x.titre || '—', nbPhotos(x.l)), x.sous.length ? el('div', { class: 'fil-s' }, x.sous.join(' · ')) : null, x.suivi && x.suivi.puces && x.suivi.puces.length ? el('div', { class: 'puces' }, x.suivi.puces.map((p) => el('span', { title: p[1] || null }, p[0]))) : null),
+      el('div', { class: 'fil-c' }, el('div', { class: 'fil-t' }, x.titre || '—'), x.sous.length ? el('div', { class: 'fil-s' }, x.sous.join(' · ')) : null, x.suivi && x.suivi.puces && x.suivi.puces.length ? el('div', { class: 'puces' }, x.suivi.puces.map((p) => el('span', { title: p[1] || null }, p[0]))) : null),
       el('div', { class: 'fil-d' }, x.montant ? el('div', { class: 'fil-m' + (x.mtn < 0 ? ' neg' : '') }, x.montant) : null, el('div', { class: 'fil-tags' }, x.etat && x.etat.t ? el('span', { class: 'pil ' + x.etat.ton }, x.etat.t) : null, x.type ? el('span', { class: 'pil' }, x.type) : null, quand(x))),
-      el('span', { class: 'fil-va' }, '›'));
+      nbPhotos(x.l), el('span', { class: 'fil-va' }, '›'));
     const tout = ouverts.has(b.id) || !!rechercheTexte, limite = tout ? Infinity : 8; let n = 0;
     const contenu = ordre.flatMap((g) => { const xs = lignes.filter((x) => groupeDe(x) === g); if (!xs.length) return []; const vis = xs.filter(() => n++ < limite); if (!vis.length) return []; return [g ? el('div', { class: 'fil-g' }, g, el('span', {}, xs.length)) : null, ...vis.map(ligne)]; });
     const reste = lignes.length - Math.min(lignes.length, limite);
@@ -720,7 +731,7 @@
     else if (b.table) corps = !b.lignes.length ? el('div', { class: 'rien' }, el('b', {}, 'Rien à traiter'), 'Ce bloc est vide dans Ulyss.') :
       el('div', { class: 'liste' }, el('table', {},
         el('thead', {}, el('tr', {}, avecSte ? el('th', {}, 'Ste') : null, cols.map((col) => el('th', { class: droite(col.genre) ? 'd' : '' }, col.nom)), el('th', {}))),
-        el('tbody', {}, b.lignes.map((l) => el('tr', { onclick: aller(l), title: l.href ? 'Ouvrir dans Ulyss' : null, onmouseenter: l.sav ? (e) => montrerPhotos(l, e) : null, onmouseleave: l.sav ? cacherPhotos : null },
+        el('tbody', {}, b.lignes.map((l) => el('tr', { onclick: aller(l), title: l.href ? 'Ouvrir dans Ulyss' : null },
           avecSte ? el('td', {}, STES[l.ste] ? el('span', { class: 'ste', style: 'background:' + STES[l.ste] }, l.ste) : l.ste ? el('span', { class: 'ste', style: 'background:' + (l.couleur || '#56608a') }, l.ste) : el('span', { class: 'ste vide', 'data-dossier': l.dossier || null, title: 'Société en cours de lecture' }, '···')) : null,
           cols.map((col) => cellule(col, l.cellules[col.i])),
           el('td', { class: 'va' }, nbPhotos(l), l.href ? el('a', { href: l.href, 'aria-label': 'Ouvrir dans Ulyss' }, '›') : ''))))));
