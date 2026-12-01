@@ -102,7 +102,19 @@
     const vieille = vraies.some((f) => !payee(f) && f.d && f.d < limite);
     return { etat: toutes ? 'payee' : vieille ? 'retard' : partielle ? 'partielle' : 'facturee', l: l.slice(0, 8) };
   }
-  const dossierDe = (c) => [...c.querySelectorAll('a[href^="/contracts/"]')].map((a) => (a.getAttribute('href').match(/^\/contracts\/(\d+)$/) || [])[1]).find(Boolean) || '';
+  /* Dossier de la carte (corrigé le 01/12/2026, Guillaume : dossier Boutarel — déménagement facturé, garde-meuble lié sans
+     facture, pastille « à facturer » à tort ; « on veut juste vérifier la partie déménagement »).
+     Relevé production : la carte porte la lettre de voiture `a.icon-contract` → /contracts/<déménagement>/documents, puis
+     l'icône `icon-garde-meubles` → /contracts/<dossier GM lié>. L'ancien repérage prenait le premier lien /contracts/<id>
+     nu, donc le garde-meuble. On prend désormais le dossier de la lettre de voiture ; à défaut, un lien qui n'est pas
+     l'icône garde-meuble. */
+  const dossierDe = (c) => {
+    const lv = c.querySelector('a[class*="icon-contract"], a:has(> [class*="icon-contract"])');
+    const m = lv && (lv.getAttribute('href') || '').match(/^\/contracts\/(\d+)(?:\/|$)/);
+    if (m) return m[1];
+    return [...c.querySelectorAll('a[href^="/contracts/"]')].filter((a) => !a.matches('[class*="icon-garde-meubles"]') && !a.querySelector('[class*="icon-garde-meubles"]'))
+      .map((a) => (a.getAttribute('href').match(/^\/contracts\/(\d+)$/) || [])[1]).find(Boolean) || '';
+  };
   function jourDeCarte(c, tetesConnues) {
     let col = c; while (col && col.parentElement && !String(col.parentElement.className || '').includes('grid-cols-6')) col = col.parentElement;
     if (col && col.parentElement) {
