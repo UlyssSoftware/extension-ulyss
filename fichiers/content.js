@@ -30,7 +30,7 @@
   function fr(x, d) { return x.toLocaleString('fr-FR', { minimumFractionDigits: d == null ? 0 : d, maximumFractionDigits: d == null ? 4 : d }); }
   function euros(x) { return fr(x, 2) + ' €'; }
   function nombre(t) { var x = parseFloat(String(t == null ? '' : t).replace(/\s/g, '').replace(',', '.')); return isFinite(x) && x >= 0 ? x : 0; }
-  function arrondi(x) { return Math.round(x * 10000) / 10000; }
+  function arrondi(x) { return Math.round(x * 1000000) / 1000000; }   // 6 décimales : journées de 9 h (01/12/2026)
   function $(id) { return racine.getElementById(id); }
   function echappe(t) { return String(t).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); }
   // Mémoire locale au poste : stockage de l'extension, ou celui du navigateur sur la page d'aperçu.
@@ -1072,11 +1072,11 @@
      hommes. En revanche, tu ne te baseras pas là-dessus pour calculer le tarif, mais bien sur la durée heure-minute…
      L'affichage journée ne sert qu'au commercial pour voir s'il a bien à peu près le bon nombre de personnes prévues… Ce qui
      comptera vraiment, c'est heure-minute. »
-     Le prix reste heures × taux horaire (taux = tarif de la grille ÷ HEURES_PAR_JOUR, la grille étant donnée pour 8 h) ; les
-     quantités internes ne changent pas. Seul l'AFFICHAGE en journées passe à des journées de 9 h (JOUR_AFFICHE). */
-  var JOUR_AFFICHE = 9;
+     Le prix = heures × taux horaire ; taux = tarif de la grille ÷ HEURES_PAR_JOUR (9 depuis le 01/12, 10 h 35 : « passe sur
+     un calcul à 9 h »). L'affichage en journées est aussi en journées de 9 h (JOUR_AFFICHE, gardé à part si on les sépare). */
+  var JOUR_AFFICHE = HEURES_PAR_JOUR;
   function jAff(q) { return q * HEURES_PAR_JOUR / JOUR_AFFICHE; }   // quantité interne → journées de 9 h affichées
-  function qteTexte(t, q) { return enHeures(t) ? hm(q) : (t.unite === 'j' ? fr(arrondi(jAff(q))) : fr(q)); }
+  function qteTexte(t, q) { return enHeures(t) ? hm(q) : (t.unite === 'j' ? fr(Math.round(jAff(q) * 100) / 100) : fr(q)); }
   // En heures : « 8:30 » ou « 8,5 » ; en journées (de 9 h) : « 1,25 ».
   function lireQte(t, texte) {
     if (!enHeures(t)) return t.unite === 'j' ? arrondi(nombre(texte) * JOUR_AFFICHE / HEURES_PAR_JOUR) : nombre(texte);
@@ -1086,7 +1086,7 @@
   function heuresTexte(j) {
     if (!(j > 0)) return 'j';
     var h = j * HEURES_PAR_JOUR, jours = Math.floor(h / JOUR_AFFICHE + 1e-9), reste = Math.round((h - jours * JOUR_AFFICHE) * 100) / 100;
-    return 'j de 9 h = ' + (jours ? jours + ' j' + (reste ? ' et ' + fr(reste) + ' h' : '') : fr(h) + ' h');
+    return 'j de 9 h = ' + (jours ? jours + ' j' + (reste ? ' et ' + fr(reste) + ' h' : '') : fr(Math.round(h * 100) / 100) + ' h');
   }
 
   function ouvrir() {
@@ -1364,7 +1364,7 @@
     etat.lignes.forEach(function (l) {
       var t = typeDe(l.type), libre = t.id === 'libre', pu = prixUnitaire(g, s, l), r = l.ref;
       var eh = enHeures(t), puv = eh ? pu / HEURES_PAR_JOUR : (t.unite === 'j' ? pu * JOUR_AFFICHE / HEURES_PAR_JOUR : pu);
-      $('u' + l.id).textContent = eh ? 'h = ' + fr(arrondi(jAff(l.quantite))) + ' j de 9 h' : (t.unite === 'j' ? heuresTexte(l.quantite) : t.unite);
+      $('u' + l.id).textContent = eh ? 'h = ' + fr(Math.round(jAff(l.quantite) * 100) / 100) + ' j de 9 h' : (t.unite === 'j' ? heuresTexte(l.quantite) : t.unite);
       $('pu' + l.id).hidden = libre; $('pl' + l.id).hidden = !libre;
       $('pu' + l.id).textContent = (t.id === 'gar' ? fr(pu * 100) + ' %' : fr(puv, puv < 1 ? 4 : 2) + ' €' + (eh ? '/h' : (t.unite === 'j' ? '/j de 9 h' : ''))) + (t.coef && g.coef[s] !== 1 ? ' (× ' + fr(g.coef[s]) + ')' : '');
       $('m' + l.id).textContent = euros(montantLigne(g, s, l));

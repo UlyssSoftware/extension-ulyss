@@ -1,5 +1,7 @@
 // Moteur de calcul v2 : des lignes de moyens, une grille de référence, une saison.
-var HEURES_PAR_JOUR = 8;
+// 01/12/2026, 10 h 35 (Guillaume) : « passe sur un calcul à 9 h et on voit si besoin d'affiner ensuite » — le tarif journalier
+// de la grille vaut pour une journée de 9 h : taux horaire = tarif ÷ 9 (avant : ÷ 8). Le prix se calcule sur les heures.
+var HEURES_PAR_JOUR = 9;
 var CAPACITES = [20, 40, 50, 60, 100];
 var CASES = [
   ['loc', 'Location de matériel'], ['mm', 'Monte-meuble'], ['mo', 'Main d\'oeuvre'], ['dep', 'Frais de déplacement'],
