@@ -565,10 +565,14 @@
     maj();
   }
   // Le prix du forfait dans l'estimation d'Ulyss, chaque montant dans sa case : monte-meuble, main-d'œuvre, véhicules, panneaux ; le reste à zéro.
+  // Voile de chargement (voile.js) : cache les écrans d'Ulyss qui s'enchaînent pendant le report (01/12/2026).
+  function voileMontrer(t) { if (window.__gcVoile && !window.__chiffrageApercu) window.__gcVoile.montrer(t, true); }
+  function voileCacher() { if (window.__gcVoile) window.__gcVoile.cacher(); }
   function reporterForfait(m) {
     var lien = document.querySelector('a#new_proposal-link'), averti = false;
     if (!lien) { bandeauPage(document.body, 'Bouton « Estimation » introuvable : le prix du forfait n\'a pas été reporté.', true); return; }
     [].slice.call(document.querySelectorAll('#new_proposal_modal form')).forEach(function (f) { f.setAttribute('data-gc-ancien', '1'); });
+    voileMontrer('Report du forfait dans Ulyss…');
     lien.click();
     attendre(function () {
       var mo = document.querySelector('#new_proposal_modal'), f = mo && mo.querySelector('form[action*="/proposals"]:not([data-gc-ancien])');
@@ -577,7 +581,7 @@
       if (c) { averti = true; c.click(); }
       return null;
     }, 15000).then(function (form) {
-      if (!form) { bandeauPage(document.body, 'L\'estimation d\'Ulyss ne s\'est pas ouverte. Le prix du forfait n\'a pas été reporté.', true); return; }
+      if (!form) { voileCacher(); bandeauPage(document.body, 'L\'estimation d\'Ulyss ne s\'est pas ouverte. Le prix du forfait n\'a pas été reporté.', true); return; }
       var total = 0, parCas = { mm: m.mm || 0, mo: m.mo || 0, veh: m.veh || 0, pan: m.pan || 0 };
       [].slice.call(form.querySelectorAll('input[name*="[title]"]')).forEach(function (t) {
         var cas = TITRES_ULYSS[t.value.trim()], nom = t.name.replace('[title]', '[unit_ht_in_float]');
@@ -596,11 +600,11 @@
       // 01/12/2026 (Guillaume) : pas d'écran intermédiaire — validation directe, sauf prix nul ou total d'Ulyss différent.
       setTimeout(function () {
         var tot = form.querySelector('[name="proposal[total_ht]"]');
-        if (!(total > 0)) return;
-        if (tot && Math.abs(nombre(tot.value) - total) > 0.01) { bandeauPage(form, 'Forfait reporté : ' + euros(total) + ' HT, mais Ulyss affiche un total de ' + euros(nombre(tot.value)) + ' HT. Rien n\'a été validé : vérifiez, puis cliquez sur Valider.', true); return; }
+        if (!(total > 0)) { voileCacher(); return; }
+        if (tot && Math.abs(nombre(tot.value) - total) > 0.01) { voileCacher(); bandeauPage(form, 'Forfait reporté : ' + euros(total) + ' HT, mais Ulyss affiche un total de ' + euros(nombre(tot.value)) + ' HT. Rien n\'a été validé : vérifiez, puis cliquez sur Valider.', true); return; }
         var bouton = form.querySelector('[type="submit"]');
         bandeauPage(form, 'Forfait reporté (' + euros(total) + ' HT) : validation de l\'estimation et passage à l\'onglet Devis…', false);
-        try { if (form.requestSubmit) form.requestSubmit(bouton || undefined); else if (bouton) bouton.click(); else form.submit(); } catch (e) {}
+        try { if (form.requestSubmit) form.requestSubmit(bouton || undefined); else if (bouton) bouton.click(); else form.submit(); } catch (e) { voileCacher(); }
       }, 600);
     });
   }
@@ -1537,6 +1541,7 @@
     // Un formulaire d'estimation resté ouvert n'est pas celui que l'on attend.
     [].slice.call(document.querySelectorAll('#new_proposal_modal form')).forEach(function (f) { f.setAttribute('data-gc-ancien', '1'); });
     var averti = false;
+    voileMontrer('Report du chiffrage dans Ulyss…');
     lien.click();
     attendre(function () {
       var m = document.querySelector('#new_proposal_modal'), f = m && m.querySelector('form[action*="/proposals"]:not([data-gc-ancien])');
@@ -1547,7 +1552,7 @@
       if (c) { averti = true; c.click(); }
       return null;
     }, 15000).then(function (form) {
-      if (!form) { bandeauPage(document.body, 'L\'estimation d\'Ulyss ne s\'est pas ouverte. Aucun montant n\'a été reporté.', true); return; }
+      if (!form) { voileCacher(); bandeauPage(document.body, 'L\'estimation d\'Ulyss ne s\'est pas ouverte. Aucun montant n\'a été reporté.', true); return; }
       var avant = 0, apres = 0, manquants = [];
       [].slice.call(form.querySelectorAll('input[name*="[title]"]')).forEach(function (t) {
         var cas = TITRES_ULYSS[t.value.trim()];
@@ -1588,12 +1593,12 @@
       // sont ajoutés comme avant.
       setTimeout(function () {
         var total = form.querySelector('[name="proposal[total_ht]"]');
-        if (total && Math.abs(nombre(total.value) - apres) > 0.01) { bandeauPage(form, texte + ' Attention : Ulyss affiche un total de ' + euros(nombre(total.value)) + ' HT, différent du calcul. Rien n\'a été validé : vérifiez, puis cliquez sur Valider.', true); return; }
-        if (manquants.length) { bandeauPage(form, texte + ' Rien n\'a été validé à cause des cases non reconnues : vérifiez, puis cliquez sur Valider.', true); return; }
+        if (total && Math.abs(nombre(total.value) - apres) > 0.01) { voileCacher(); bandeauPage(form, texte + ' Attention : Ulyss affiche un total de ' + euros(nombre(total.value)) + ' HT, différent du calcul. Rien n\'a été validé : vérifiez, puis cliquez sur Valider.', true); return; }
+        if (manquants.length) { voileCacher(); bandeauPage(form, texte + ' Rien n\'a été validé à cause des cases non reconnues : vérifiez, puis cliquez sur Valider.', true); return; }
         var bouton = form.querySelector('[type="submit"]');
         bandeauPage(form, 'Montants de la grille reportés (' + euros(apres) + ' HT) : validation de l\'estimation et passage à l\'onglet Devis…', false);
         try { if (form.requestSubmit) form.requestSubmit(bouton || undefined); else if (bouton) bouton.click(); else form.submit(); }
-        catch (e) { bandeauPage(form, texte, false); }
+        catch (e) { voileCacher(); bandeauPage(form, texte, false); }
       }, 600);
     });
   }
@@ -1660,13 +1665,14 @@
     a.page = CETTE_PAGE; ecrireAttente(a);
     completerDevis(a).then(function (info) {
       ecrireAttente(null);
-      if (info && info.abandon) return;
+      if (info && info.abandon) { voileCacher(); return; }
       var msg = { texte: 'Phase « ' + a.titre + ' » validée dans Ulyss. ' + (a.suite ? (a.reste > 1 ? 'Il reste ' + a.reste + ' phases à chiffrer.' : 'Il reste une phase à chiffrer.') : (a.nb > 1 ? 'Toutes les phases du dossier sont chiffrées.' : '')) + (info ? ' ' + info.texte : ''), erreur: !!(info && info.erreur), suite: a.suite, dossier: a.dossier };
       // Ulyss a déjà affiché le devis, sans les lignes que l'on vient d'ajouter : on le réaffiche à jour.
       if (info && !info.erreur && /^\/contracts\/\d+\/proposals\/?$/.test(location.pathname) && !window.__chiffrageApercu) {
         try { sessionStorage.setItem(CLE_MESSAGE, JSON.stringify(msg)); } catch (e) {}
         location.reload(); return;
       }
+      voileCacher();
       afficherMessage(msg);
     });
   }
@@ -1685,6 +1691,9 @@
     x.style.cssText = 'display:block;margin:8px auto 0;border:0;background:none;color:inherit;text-decoration:underline;cursor:pointer;font:inherit';
     x.addEventListener('click', function () { b.remove(); });
     b.appendChild(x);
+    // 01/12/2026, 11 h 18 (Guillaume) : le message de réussite se ferme de lui-même au bout de 2 secondes (sauf s'il propose
+    // de chiffrer la phase suivante : il garde alors son bouton). Les messages d'erreur restent.
+    if (!msg.auto && !msg.erreur && !(msg.suite && msg.suite.id)) msg.auto = 2000;
     // Message de mise à jour (29/11/2026, Guillaume) : se ferme de lui-même au bout de 3 secondes.
     if (msg.auto) setTimeout(function () { b.style.transition = 'opacity .4s'; b.style.opacity = '0'; setTimeout(function () { b.remove(); }, 400); }, +msg.auto);
   }
@@ -1692,7 +1701,8 @@
   (function () {
     var m = null;
     try { m = JSON.parse(sessionStorage.getItem(CLE_MESSAGE) || 'null'); sessionStorage.removeItem(CLE_MESSAGE); } catch (e) {}
-    var lancer = function () { if (m) afficherMessage(m); traiterAttente(); };
+    // Page affichée après le report : sans travail en attente, le voile n'a plus lieu d'être (forfait, ou fin après rechargement).
+    var lancer = function () { if (!lireAttente()) voileCacher(); if (m) afficherMessage(m); traiterAttente(); };
     if (document.body) lancer(); else document.addEventListener('DOMContentLoaded', lancer);
   })();
   // Arrivée par « Chiffrer la phase … » : le panneau s'ouvre de lui-même sur la phase de la page.
