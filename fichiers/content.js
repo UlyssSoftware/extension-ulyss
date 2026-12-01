@@ -968,6 +968,22 @@
   }
   // Une étape = un jour et un nom (« Jour 1 · Chargement »), même si Ulyss la découpe en matin et après-midi.
   // Dans une étape, les moyens identiques (même type, même nombre) cumulent leurs durées.
+  var RETOUR_MAISON = /^(L|GM|87|19|23)$/i;   // destinations d'où l'équipe rentre le soir (Guillaume, 01/12/2026)
+  function fraisDeplacement(evs) {
+    var jours = {}, lieu = '', nuits = 0, morceaux = [];
+    evs.forEach(function (e) { (jours[e.jour] = jours[e.jour] || []).push(e); });
+    Object.keys(jours).map(Number).sort(function (a, b) { return a - b; }).forEach(function (j) {
+      var es = jours[j].slice().sort(function (a, b) { return a.debut < b.debut ? -1 : a.debut > b.debut ? 1 : 0; }), carte = null;
+      es.forEach(function (e) { var m = String(e.nom || '').split('>'); if (m.length > 1 && m[m.length - 1].trim()) { lieu = m[m.length - 1].trim(); carte = e; } });
+      if (!lieu || RETOUR_MAISON.test(lieu)) return;
+      if (!carte) carte = es.filter(function (e) { return e.hommes; }).pop();
+      var n = (carte && carte.hommes) || 0;
+      if (!n) return;
+      nuits += n;
+      morceaux.push('J' + j + ' : ' + n + ' pers., dernière destination ' + lieu);
+    });
+    return { nuits: nuits, detail: morceaux.join(' · ') + ' — hors L, GM, 87, 19, 23 : une nuit et un repas du soir par personne' };
+  }
   function construireLignes(evs, vehs, bandeau, avecDossier) {
     var groupes = [], lignes = [], id = 1, maxi = {}, parCle = {};
     var ajoute = function (g, type, nb, q, note) {
@@ -989,6 +1005,20 @@
     });
     // Les horaires affichés restent ceux du client ; la durée comptée inclut la préparation et l'approche, et on le dit.
     groupes.forEach(function (g) { g.detail = g.plages.join(' et ') + ' · ' + fr(arrondi(g.heures)) + ' h' + (g.prepa ? ' dont ' + fr(arrondi(g.prepa)) + ' h de préparation et d\'approche' : ''); });
+    // Frais de déplacement (Guillaume, 01/12/2026, 9 h 50 et 10 h 14) : « quand l'équipe ne rentre pas le soir » — « si la
+    // dernière étape de la pré-planification d'une journée est autre que L, GM, 87, 19, 23… à la fin de la carte, il faut
+    // vraiment que ce soit la dernière destination… un repas du soir et un découché par personne présente sur cette carte ».
+    // Lecture : la destination d'un trajet est ce qui suit le dernier « > » du nom de la carte (« 87>92 » → 92). Pour chaque
+    // jour, la dernière destination du jour ; un jour sans trajet garde la destination de la veille (l'équipe est restée sur
+    // place) ; au début de la phase, l'équipe est au dépôt. Destination hors L, GM, 87, 19, 23 → une nuit et un repas du soir
+    // par personne de la carte du trajet (à défaut, de la dernière carte du jour).
+    var frais = fraisDeplacement(evs);
+    if (frais.nuits) {
+      var gf = { id: groupes.length + 1, origine: 'prep', titre: 'Frais de déplacement', detail: frais.detail };
+      groupes.push(gf);
+      ajoute(gf, 'nuit', 1, frais.nuits, 'équipe qui ne rentre pas le soir');
+      ajoute(gf, 'repas', 1, frais.nuits, 'équipe qui ne rentre pas le soir');
+    }
     if (!avecDossier) return { groupes: groupes, lignes: lignes };   // volume, distance et valeur déclarée ne se comptent qu'une fois
     var d = { id: groupes.length + 1, origine: 'prep', titre: 'Postes du dossier', detail: 'volume, distance, valeur déclarée et panneaux lus sur le dossier' };
     // Règle de Guillaume du 27/11/2026 : des kilomètres seulement pour les véhicules présents dans une étape « Déplacement »
