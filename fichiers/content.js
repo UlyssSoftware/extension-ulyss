@@ -593,6 +593,15 @@
         if (ph) { refs[ph] = { m: 'f', v: Math.round(total * 100) / 100 }; noterPrix(numeroDeLaPage(), refs); }
         if (!window.__chiffrageApercu) setTimeout(function () { location.reload(); }, 2500);
       });
+      // 01/12/2026 (Guillaume) : pas d'écran intermédiaire — validation directe, sauf prix nul ou total d'Ulyss différent.
+      setTimeout(function () {
+        var tot = form.querySelector('[name="proposal[total_ht]"]');
+        if (!(total > 0)) return;
+        if (tot && Math.abs(nombre(tot.value) - total) > 0.01) { bandeauPage(form, 'Forfait reporté : ' + euros(total) + ' HT, mais Ulyss affiche un total de ' + euros(nombre(tot.value)) + ' HT. Rien n\'a été validé : vérifiez, puis cliquez sur Valider.', true); return; }
+        var bouton = form.querySelector('[type="submit"]');
+        bandeauPage(form, 'Forfait reporté (' + euros(total) + ' HT) : validation de l\'estimation et passage à l\'onglet Devis…', false);
+        try { if (form.requestSubmit) form.requestSubmit(bouton || undefined); else if (bouton) bouton.click(); else form.submit(); } catch (e) {}
+      }, 600);
     });
   }
   // ---------- Moyens par étape, au-dessus de la pré-planification (demande du 23/11/2026) ----------
@@ -1572,9 +1581,19 @@
         setTimeout(traiterAttente, 300);
       });
       // Ulyss recalcule ses totaux quand un montant change : on vérifie qu'il arrive au même total.
+      // 01/12/2026, 10 h 55 (Guillaume) : « je n'ai pas besoin de cet écran intermédiaire… une fois qu'on a reporté dans Ulyss,
+      // je voudrais directement que ça nous passe dans l'onglet Devis… on peut toujours interagir dessus et modifier ». On valide
+      // donc l'estimation à sa place, sauf si quelque chose cloche : total d'Ulyss différent du calcul, ou case non reconnue
+      // (l'écran reste alors ouvert, avec l'explication). Ulyss recharge ensuite sur l'onglet Devis, où la remise et les items
+      // sont ajoutés comme avant.
       setTimeout(function () {
         var total = form.querySelector('[name="proposal[total_ht]"]');
-        if (total && Math.abs(nombre(total.value) - apres) > 0.01) bandeauPage(form, texte + ' Attention : Ulyss affiche un total de ' + euros(nombre(total.value)) + ' HT, différent du calcul.', true);
+        if (total && Math.abs(nombre(total.value) - apres) > 0.01) { bandeauPage(form, texte + ' Attention : Ulyss affiche un total de ' + euros(nombre(total.value)) + ' HT, différent du calcul. Rien n\'a été validé : vérifiez, puis cliquez sur Valider.', true); return; }
+        if (manquants.length) { bandeauPage(form, texte + ' Rien n\'a été validé à cause des cases non reconnues : vérifiez, puis cliquez sur Valider.', true); return; }
+        var bouton = form.querySelector('[type="submit"]');
+        bandeauPage(form, 'Montants de la grille reportés (' + euros(apres) + ' HT) : validation de l\'estimation et passage à l\'onglet Devis…', false);
+        try { if (form.requestSubmit) form.requestSubmit(bouton || undefined); else if (bouton) bouton.click(); else form.submit(); }
+        catch (e) { bandeauPage(form, texte, false); }
       }, 600);
     });
   }
