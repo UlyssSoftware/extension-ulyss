@@ -255,7 +255,7 @@
   function heureTexte(h) { var m = Math.round((h % 1) * 60); return Math.floor(h) + ' h' + (m ? ' ' + (m < 10 ? '0' : '') + m : ''); }
   function echappe(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function lireFormulaireEtape(ev) {
-    return fetch(ev.url.split('?')[0] + '/edit', { credentials: 'same-origin', headers: { Accept: 'text/vnd.turbo-stream.html, text/html' } }).then(function (r) { return r.ok ? r.text() : Promise.reject(); }).then(function (t) {
+    return fetch(ev.url.split('?')[0] + '/edit', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'text/vnd.turbo-stream.html, text/html' } }).then(function (r) { return r.ok ? r.text() : Promise.reject(); }).then(function (t) {
       var d = new DOMParser().parseFromString(t.replace(/<\/?template>/g, ''), 'text/html');
       var f = [].slice.call(d.querySelectorAll('form')).filter(function (x) { return new RegExp('/' + ev.item + '(\\?|$)').test(x.getAttribute('action') || '') && x.querySelector('[name="schedule_requirement_item[start_hour]"]'); })[0];
       return f || Promise.reject();
@@ -312,7 +312,7 @@
   }
   // Retire une étape : formulaire de suppression qu'Ulyss joint au formulaire d'édition de cette étape, et de celle-là seule.
   function retirerEtape(e) {
-    return fetch(e.url.split('?')[0] + '/edit', { credentials: 'same-origin', headers: { Accept: 'text/vnd.turbo-stream.html, text/html' } }).then(function (r) { return r.ok ? r.text() : Promise.reject(); }).then(function (t) {
+    return fetch(e.url.split('?')[0] + '/edit', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'text/vnd.turbo-stream.html, text/html' } }).then(function (r) { return r.ok ? r.text() : Promise.reject(); }).then(function (t) {
       var d = new DOMParser().parseFromString(t.replace(/<\/?template>/g, ''), 'text/html');
       var f = [].slice.call(d.querySelectorAll('form')).filter(function (x) { var m = x.querySelector('[name="_method"]'); return m && m.value === 'delete' && new RegExp('/schedule_requirements/' + e.item + '(\\?|$)').test(x.getAttribute('action') || ''); })[0];
       if (!f) return Promise.reject('Commande de retrait introuvable pour une étape.');
@@ -681,7 +681,7 @@
     // Place : sur la ligne du nom de la phase (nom, trois points … pagination), centré. À défaut de cette ligne, au-dessus du calendrier.
     var titre = document.getElementById('phase-title'), ligne = titre && titre.parentElement ? titre.parentElement.parentElement : null;
     var enPlace = function () { return ligne ? bloc.parentElement === ligne : bloc.nextElementSibling === cal; };
-    var brut = cal.getAttribute('data-events') || '[]';
+    var brut = brutEvenements(cal);
     var sig = brut + (moyensDetail.sig === brut && moyensDetail.pret ? '|détail' : '');
     if (bloc && bloc.getAttribute('data-sig') === sig && enPlace()) return;
     var evs = [];
@@ -826,6 +826,34 @@
   }
   // Un clic ailleurs dans la page replie le détail des moyens.
   document.addEventListener('click', function (e) { var b = document.getElementById('gc-coherence'), d = b && b.querySelector('details[open]'); if (d && !b.contains(e.target)) d.removeAttribute('open'); });
+  /* 01/12/2026 (Guillaume) : « quand on fait des changements de temps des étapes sur la pré-planification d'Ulyss, quand on
+     rappuie sur le bouton gris, ça ne met pas à jour les durées… il faut qu'on réactualise la page… le but, c'est qu'à chaque
+     fois qu'on appuie sur le bouton gris, ça prenne bien en compte les heures de la pré-planification. »
+     Cause : après l'enregistrement d'une étape, Ulyss redessine son calendrier sans mettre à jour l'attribut data-events de
+     la page, que lisaient la pastille « Moyens… » et le panneau Grille. Désormais on relit la page de la pré-planification
+     auprès d'Ulyss (sans cache) : à chaque clic sur la pastille ou sur « Grille », et après chaque enregistrement dans Ulyss.
+     La copie relue sert tant que l'attribut de la page n'a pas changé depuis (s'il change, il est plus récent). */
+  var frais = null, relecture = null;
+  function brutEvenements(cal) {
+    var attr = (cal && cal.getAttribute('data-events')) || '[]';
+    return frais && frais.chemin === location.pathname + location.search && frais.attr === attr ? frais.brut : attr;
+  }
+  function relireEvenements() {
+    if (relecture) return relecture;
+    var cal = document.querySelector('[data-events]');
+    if (!cal || !CHEMIN.test(location.pathname)) return Promise.resolve();
+    var chemin = location.pathname + location.search, attr = cal.getAttribute('data-events') || '[]';
+    relecture = fetch(chemin, { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'text/html' } })
+      .then(function (r) { return r.ok ? r.text() : Promise.reject(); })
+      .then(function (t) { var e = new DOMParser().parseFromString(t, 'text/html').querySelector('[data-events]'); if (e) frais = { chemin: chemin, attr: attr, brut: e.getAttribute('data-events') || '[]' }; })
+      .catch(function () {})
+      .then(function () { relecture = null; tout(); });
+    return relecture;
+  }
+  // Un clic sur la pastille grise relit d'abord la pré-planification.
+  document.addEventListener('click', function (e) { var b = document.getElementById('gc-coherence'); if (b && e.target.closest && e.target.closest('#gc-coherence summary')) relireEvenements(); }, true);
+  // Une étape enregistrée dans Ulyss (fenêtre de l'étape) : relecture juste après.
+  document.addEventListener('turbo:submit-end', function (e) { if (CHEMIN.test(location.pathname) && (!e.detail || e.detail.success !== false)) setTimeout(relireEvenements, 400); });
   // Module « chiffrage » désactivable (modules.js) ; le bouton de version reste, il sert aux mises à jour.
   var tout = function () { poserVersion(); if (window.__extUlyssActif && !window.__extUlyssActif('chiffrage')) return; poserBouton(); poserCoherence(); poserPastilles(); };
   new MutationObserver(tout).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-events'] });
@@ -843,7 +871,7 @@
   }
   function lireEvenements(doc) {
     var el = (doc || document).querySelector('[data-events]'), brut = [];
-    try { brut = JSON.parse(el.getAttribute('data-events')) || []; } catch (e) {}
+    try { brut = JSON.parse(!doc || doc === document ? brutEvenements(el) : el.getAttribute('data-events')) || []; } catch (e) {}
     // On ne garde ni le nom du client ni l'adresse.
     var evs = brut.filter(function (e) { return e.nbEmp || e.nbVehLight || e.nbVehHeavy || e.nbLift; }).map(function (e) {
       return {
@@ -890,8 +918,8 @@
   }
   // Une seule phase : on lit la page affichée. Plusieurs : on lit la page de chacune.
   function lireEvenementsPhase(ph, seule) {
-    if (seule) return Promise.resolve(lireEvenements(document));
-    return fetch(ph.href, { credentials: 'same-origin' }).then(function (r) { return r.ok ? r.text() : Promise.reject(); })
+    if (seule) return relireEvenements().then(function () { return lireEvenements(document); });
+    return fetch(ph.href, { credentials: 'same-origin', cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : Promise.reject(); })
       .then(function (t) { return lireEvenements(new DOMParser().parseFromString(t, 'text/html')); })
       .catch(function () { ph.illisible = true; return []; });
   }
@@ -909,7 +937,7 @@
     var trajet = /d[ée]plac|trajet|>/i.test(ev.nom || '');   // à défaut de formulaire lu : d'après le nom (« 87>33 »)
     if (!ev.url) { var d0 = parDefaut(false); d0.deplacement = trajet; return Promise.resolve(d0); }
     // « <url de l'événement>/edit » renvoie le formulaire de cet événement, et de lui seul (lecture, aucun enregistrement).
-    return fetch(ev.url + '/edit', { credentials: 'same-origin', headers: { Accept: 'text/vnd.turbo-stream.html, text/html' } }).then(function (r) { return r.ok ? r.text() : Promise.reject(); }).then(function (t) {
+    return fetch(ev.url + '/edit', { credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'text/vnd.turbo-stream.html, text/html' } }).then(function (r) { return r.ok ? r.text() : Promise.reject(); }).then(function (t) {
       var d = new DOMParser().parseFromString(t.replace(/<\/?template>/g, ''), 'text/html'), v = {}, n = 0, sansRef = [], rq = 0, pl50 = 0;
       var act = [].slice.call(d.querySelectorAll('select[name$="[activity]"]')).filter(function (s) { return s.form && (s.form.getAttribute('action') || '').indexOf('/' + ev.item) >= 0; })[0];
       var deplacement = act ? act.value === 'moving' : trajet;
