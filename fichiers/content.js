@@ -1057,6 +1057,10 @@
     'tr.et td{background:#e9eef2;border-bottom:0;padding:9px 8px;border-top:10px solid #fff}tr.et:first-child td{border-top:0}tr.et b{font-size:15px}.de{color:#5a6876;font-size:12.5px;margin-left:10px}.ti{width:260px;font-weight:700}tr.pe td{border-bottom:0;padding:0 6px 4px}' +
     '.change{border-color:#9a5b00;background:#fff4dc}.prevu{display:block;font-size:11.5px;color:#9a5b00}' +
     '.p{display:inline-block;text-transform:none;letter-spacing:0;font-weight:500;font-size:11.5px;padding:2px 8px;border-radius:999px;border:1px solid #d9dfe5;color:#5a6876;white-space:nowrap}.p.m{background:#fff4dc;color:#9a5b00;border-color:#fff4dc}' +
+    '.ip{display:flex;align-items:center;gap:10px;margin:2px 0 4px}.ip .lien.ip-l{padding:4px 0;font-size:12.5px;color:#5a6876;text-decoration:none}.ip .lien.ip-l:hover{color:#0f6b7a;text-decoration:underline}.ip .note{margin:0}' +
+    '.ip-f{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:4px 0 8px;padding:8px;border:1px dashed #c5cfdd;border-radius:8px;background:#fafbfc}.ip-f input,.ip-f select{font:inherit;font-size:13px;padding:5px 7px;border:1px solid #c5cfdd;border-radius:6px;background:#fff}' +
+    '#ip-lib{flex:1 1 160px;min-width:120px}.ip-f select{width:auto;flex:none}.ip-f .n{width:76px}.ip-f .x{color:#5a6876}.ip-f .ip-d{flex:1 1 100%}.ip-f .change{border-color:#d97706;background:#fff7ed}.ip-f .b{padding:6px 12px}' +
+    '.ip-x{border:0;background:none;color:#94a3b8;font:inherit;font-size:15px;line-height:1;padding:0 6px 0 0;cursor:pointer}.ip-x:hover{color:#b42318}' +
     '.lien{font:inherit;font-size:13px;background:none;border:0;padding:8px 0;color:#0f6b7a;text-decoration:underline;cursor:pointer}' +
     '.b{font:inherit;min-height:42px;padding:8px 14px;border-radius:6px;border:1px solid #d9dfe5;background:#fff;color:#17212b;cursor:pointer}.b.pr{background:#0f6b7a;border-color:#0f6b7a;color:#fff;font-weight:600}' +
     '.tp{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}.tp h2{margin:0}.rp{display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:8px;margin:0 0 8px;font-size:13.5px;color:#5a6876}.rp input{width:84px}.rp #rm-motif{width:min(340px,100%);text-align:left}.seg button[aria-pressed=true]{background:var(--soc,#0f6b7a);border-color:var(--soc,#0f6b7a);color:#fff}td.moins{font-weight:600}.act{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}.cases input{width:130px;float:right}.cases{table-layout:fixed}.cases thead th{white-space:normal}.cases th:nth-child(2),.cases td.mt{width:150px}.cases th:nth-child(3){width:34%}.cases td:first-child{overflow-wrap:break-word}@container (max-width:700px){.cases th:nth-child(2),.cases td.mt{width:108px}.cases input{width:98px}.cases th:nth-child(3){width:26%}.cases td,.cases th{padding-left:3px;padding-right:3px}.cases td.num.mt{padding-right:11px}}.cases td.num.mt{padding-right:15px}.cases td.aj{white-space:normal}.plus,.moins{font:600 14px ui-monospace,Consolas,monospace}.plus{color:#0b6b3a}.moins{color:#b3261e}.cal{display:block;font:12px system-ui,sans-serif;color:#5a6876}.cal .lien{padding:0;font-size:12px}' +
@@ -1162,12 +1166,20 @@
       '<div class="act"><button class="b pr" id="ap-ok">Ajouter</button><button class="lien" id="ap-non">annuler</button></div></div>' +
       '<details id="detail"><summary>Détail par étape, pour ajuster les moyens</summary><div class="zone"><table><thead><tr><th>Moyen</th><th class="num">Nombre</th><th>Quantité</th><th class="num">Prix unitaire HT</th><th class="num">Montant HT</th><th></th><th></th></tr></thead><tbody id="lignes"></tbody></table></div>' +
       '<div class="act"><button class="b" id="ajouter">Ajouter une étape</button><button class="b" id="retablir">Revenir à la pré-planification</button></div>' +
-      '<p class="note">Le temps se compte en journées de 8 heures, depuis l\'embauche : 7 h le matin, 13 h 30 l\'après-midi, même si le chantier commence plus tard chez le client. Montant = nombre × quantité × prix unitaire.</p></details></div></section>' +
+      '<p class="note">Le prix se calcule sur les heures, depuis l\'embauche : 7 h le matin, 13 h 30 l\'après-midi, même si le chantier commence plus tard chez le client (taux horaire = tarif de la journée de 9 h ÷ 9). Montant = nombre × quantité × prix unitaire.</p></details></div></section>' +
       '<section class="carte"><div class="tp"><h2>Détails des postes</h2><div class="choix seg" id="remises"></div></div>' +
       '<div class="rp" id="rm-rx" hidden><span>Remise de</span><input inputmode="decimal" class="n" id="rm-x" aria-label="Remise"><div class="choix seg" id="rm-type"><button data-t="pct">%</button><button data-t="val">€</button></div></div>' +
       '<div class="rp" id="rm-mo" hidden><label for="rm-motif">Raison ou origine</label><input id="rm-motif" maxlength="80" placeholder="ancien client, partenaire, haute saison…"></div>' +
       '<div class="rp" id="rm-rn" hidden><span>Remise affichée de</span><input inputmode="decimal" class="n" id="rm-n" aria-label="Pourcentage de la remise neutralisée"><span>%, compensée par une hausse des postes</span></div>' +
       '<table class="cases"><thead><tr><th>Poste</th><th class="num">Montant HT, €</th><th class="num" title="Écart par rapport au tarif de la saison normale">Ajustement / normal, €</th></tr></thead><tbody id="cases"></tbody><tbody id="items"></tbody><tbody><tr id="rm-ligne" hidden><td id="rm-l"></td><td class="num mt moins" id="rm-m"></td><td></td></tr></tbody><tfoot id="pied"></tfoot></table>' +
+      // 01/12/2026, 10 h 47 (Guillaume) : ajouter un item personnalisé directement ici, discrètement, sous les postes, sans
+      // déplier les moyens de la phase.
+      '<div class="ip"><button class="lien ip-l" id="ip-ouvrir">+ Item personnalisé</button><span class="note" id="ip-etat" role="status"></span></div>' +
+      '<div class="ip-f" id="ip" hidden><input id="ip-lib" maxlength="120" placeholder="Intitulé" aria-label="Intitulé de l\'item">' +
+      '<input inputmode="decimal" class="n" id="ip-p" placeholder="Prix HT" aria-label="Prix unitaire HT"><span class="x">×</span><input inputmode="decimal" class="n" id="ip-q" value="1" aria-label="Quantité">' +
+      '<select id="ip-v" aria-label="TVA">' + TVA_ULYSS.map(function (v) { return '<option value="' + v[0] + '">' + v[1] + '</option>'; }).join('') + '</select>' +
+      '<input id="ip-d" maxlength="250" placeholder="Description, facultative" aria-label="Description de l\'item" class="ip-d">' +
+      '<button class="b pr" id="ip-ok">Ajouter</button><button class="lien" id="ip-non">annuler</button></div>' +
       '<p class="avis" id="avis-perime" hidden>La pré-planification de cette phase a changé depuis votre dernier passage : les ajustements gardés n\'ont pas été repris.</p><p class="note ok" id="rp-etat" hidden></p><p class="avis" id="avis-phase" hidden>Cette phase n\'est pas celle qui est ouverte dans Ulyss. Ouvrez-la dans la pré-planification pour reporter son estimation.</p><p class="avis" id="avis-libre" hidden>Les items ajoutés ne peuvent pas entrer dans l\'estimation : Ulyss ne les accepte qu\'une fois le devis créé. Ils seront à ajouter dans l\'onglet Devis.</p>' +
       '<div class="act"><button class="b pr" id="reporter">Reporter dans l\'estimation Ulyss</button><span class="note" style="margin:0">Ouvre l\'estimation d\'Ulyss avec ces montants. Rien n\'est enregistré tant que vous n\'avez pas cliqué sur Valider dans Ulyss.</span></div></section>';
     $('corps').innerHTML = h;
@@ -1238,6 +1250,32 @@
       else { l.nombre = nombre($('ap-n').value); l.quantite = nombre($('ap-q').value); }
       dessinerLignes(); calculer();
       $('ap').hidden = true; $('ap-etat').textContent = 'Ajouté : ' + (perso ? l.libelle : typeDe(l.type).label) + '. La ligne se retrouve dans le détail, à l\'étape « Complément ».';
+    });
+    // Item personnalisé ajouté depuis les postes : même ligne que « Ajouter un moyen » (étape « Complément »).
+    var ajouterPerso = function (libelle, description, pu, q, tva) {
+      var g = etat.groupes.filter(function (x) { return x.origine === 'ajout' && x.titre === 'Complément'; })[0];
+      if (!g) { g = { id: etat.suivant++, origine: 'ajout', titre: 'Complément', detail: 'moyens ajoutés à la phase' }; etat.groupes.splice(etat.groupes.length - 1, 0, g); }
+      var l = nouvelleLigne(g.id); l.type = 'libre'; l.libelle = libelle; l.description = description; l.puLibre = pu; l.nombre = 1; l.quantite = q; l.tva = tva;
+      return l;
+    };
+    $('ip-ouvrir').addEventListener('click', function () { $('ip').hidden = false; $('ip-etat').textContent = ''; ['ip-lib', 'ip-p', 'ip-d'].forEach(function (i) { $(i).value = ''; $(i).classList.remove('change'); }); $('ip-q').value = '1'; $('ip-lib').focus(); });
+    $('ip-non').addEventListener('click', function () { $('ip').hidden = true; });
+    var validerPerso = function () {
+      var lib = $('ip-lib').value.trim(), pu = nombre($('ip-p').value), q = nombre($('ip-q').value);
+      $('ip-lib').classList.toggle('change', !lib); $('ip-p').classList.toggle('change', !(pu > 0)); $('ip-q').classList.toggle('change', !(q > 0));
+      if (!lib || !(pu > 0) || !(q > 0)) { $('ip-etat').textContent = 'Indiquez un intitulé, un prix et une quantité.'; return; }
+      var l = ajouterPerso(lib, $('ip-d').value.trim(), pu, q, Number($('ip-v').value));
+      dessinerLignes(); calculer();
+      $('ip').hidden = true; $('ip-etat').textContent = 'Ajouté : ' + l.libelle + '.';
+    };
+    $('ip-ok').addEventListener('click', validerPerso);
+    $('ip').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); validerPerso(); } else if (e.key === 'Escape') { e.stopPropagation(); $('ip').hidden = true; } });
+    // Croix discrète sur un item personnalisé de la liste des postes : le retire.
+    $('items').addEventListener('click', function (e) {
+      var id = Number(e.target.getAttribute('data-retirer'));
+      if (!id) return;
+      etat.lignes = etat.lignes.filter(function (l) { return l.id !== id; });
+      dessinerLignes(); calculer(); $('ip-etat').textContent = 'Item retiré.';
     });
     $('cases').addEventListener('input', function (e) {
       var c = e.target.getAttribute('data-force');
@@ -1425,7 +1463,7 @@
     // Une ligne par item, sous les sept postes : items personnalisés et items préconfigurés (manutention garde-meubles).
     $('items').innerHTML = etat.lignes.filter(function (l) { return typeDe(l.type).cas === 'libre'; }).map(function (l) {
       var t = typeDe(l.type), perso = t.id === 'libre', taux = typeof l.tva === 'number' ? l.tva : 0.2, q = l.nombre * l.quantite, pu = prixUnitaire(g, s, l);
-      return '<tr><td>' + echappe(perso ? (l.libelle || 'Item personnalisé') : t.label) + (perso && l.description ? '<span class="de">' + echappe(l.description) + '</span>' : '') + '</td><td class="num mt">' + fr(montantLigne(g, s, l), 2) + '</td>' +
+      return '<tr><td>' + (perso ? '<button class="ip-x" data-retirer="' + l.id + '" title="Retirer cet item" aria-label="Retirer cet item">×</button>' : '') + echappe(perso ? (l.libelle || 'Item personnalisé') : t.label) + (perso && l.description ? '<span class="de">' + echappe(l.description) + '</span>' : '') + '</td><td class="num mt">' + fr(montantLigne(g, s, l), 2) + '</td>' +
         '<td class="num aj"><span class="cal">' + (q !== 1 || !perso ? fr(arrondi(q)) + (perso ? '' : ' ' + t.unite) + ' × ' + fr(pu, 2) + ' · ' : '') + 'TVA ' + fr(taux * 100) + ' %</span></td></tr>';
     }).join('');
     $('t-aj').innerHTML = ecartTexte(ajustTotal - res.remise);   // l'ajustement total tient compte de la remise commerciale
