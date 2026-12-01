@@ -1068,17 +1068,25 @@
   function ligne(id) { return etat.lignes.filter(function (l) { return l.id === id; })[0]; }
   function enHeures(t) { return t.unite === 'j' && etat.unite === 'h'; }
   function hm(j) { var m = Math.round(j * HEURES_PAR_JOUR * 60); return Math.floor(m / 60) + ':' + ('0' + (m % 60)).slice(-2); }
-  function qteTexte(t, q) { return enHeures(t) ? hm(q) : fr(q); }
-  // En heures : « 8:30 » ou « 8,5 » ; en journées : « 1,0625 ».
+  /* 01/12/2026, 10 h 31 (Guillaume) : « Fais en sorte qu'une journée de travail passe à 9 heures… pour les véhicules et les
+     hommes. En revanche, tu ne te baseras pas là-dessus pour calculer le tarif, mais bien sur la durée heure-minute…
+     L'affichage journée ne sert qu'au commercial pour voir s'il a bien à peu près le bon nombre de personnes prévues… Ce qui
+     comptera vraiment, c'est heure-minute. »
+     Le prix reste heures × taux horaire (taux = tarif de la grille ÷ HEURES_PAR_JOUR, la grille étant donnée pour 8 h) ; les
+     quantités internes ne changent pas. Seul l'AFFICHAGE en journées passe à des journées de 9 h (JOUR_AFFICHE). */
+  var JOUR_AFFICHE = 9;
+  function jAff(q) { return q * HEURES_PAR_JOUR / JOUR_AFFICHE; }   // quantité interne → journées de 9 h affichées
+  function qteTexte(t, q) { return enHeures(t) ? hm(q) : (t.unite === 'j' ? fr(arrondi(jAff(q))) : fr(q)); }
+  // En heures : « 8:30 » ou « 8,5 » ; en journées (de 9 h) : « 1,25 ».
   function lireQte(t, texte) {
-    if (!enHeures(t)) return nombre(texte);
+    if (!enHeures(t)) return t.unite === 'j' ? arrondi(nombre(texte) * JOUR_AFFICHE / HEURES_PAR_JOUR) : nombre(texte);
     var p = String(texte).split(/[:hH]/), h = p.length > 1 ? nombre(p[0]) + nombre(p[1]) / 60 : nombre(texte);
     return arrondi(h / HEURES_PAR_JOUR);
   }
   function heuresTexte(j) {
     if (!(j > 0)) return 'j';
-    var h = j * HEURES_PAR_JOUR, jours = Math.floor(j + 1e-9), reste = Math.round((j - jours) * HEURES_PAR_JOUR * 100) / 100;
-    return 'j = ' + (jours ? jours + ' j' + (reste ? ' et ' + fr(reste) + ' h' : '') : fr(h) + ' h');
+    var h = j * HEURES_PAR_JOUR, jours = Math.floor(h / JOUR_AFFICHE + 1e-9), reste = Math.round((h - jours * JOUR_AFFICHE) * 100) / 100;
+    return 'j de 9 h = ' + (jours ? jours + ' j' + (reste ? ' et ' + fr(reste) + ' h' : '') : fr(h) + ' h');
   }
 
   function ouvrir() {
@@ -1355,10 +1363,10 @@
     $('tiroir').style.setProperty('--soc', COULEURS[etat.grille]);
     etat.lignes.forEach(function (l) {
       var t = typeDe(l.type), libre = t.id === 'libre', pu = prixUnitaire(g, s, l), r = l.ref;
-      var eh = enHeures(t), puv = eh ? pu / HEURES_PAR_JOUR : pu;
-      $('u' + l.id).textContent = eh ? 'h = ' + fr(l.quantite) + ' j' : (t.unite === 'j' ? heuresTexte(l.quantite) : t.unite);
+      var eh = enHeures(t), puv = eh ? pu / HEURES_PAR_JOUR : (t.unite === 'j' ? pu * JOUR_AFFICHE / HEURES_PAR_JOUR : pu);
+      $('u' + l.id).textContent = eh ? 'h = ' + fr(arrondi(jAff(l.quantite))) + ' j de 9 h' : (t.unite === 'j' ? heuresTexte(l.quantite) : t.unite);
       $('pu' + l.id).hidden = libre; $('pl' + l.id).hidden = !libre;
-      $('pu' + l.id).textContent = (t.id === 'gar' ? fr(pu * 100) + ' %' : fr(puv, puv < 1 ? 4 : 2) + ' €' + (eh ? '/h' : '')) + (t.coef && g.coef[s] !== 1 ? ' (× ' + fr(g.coef[s]) + ')' : '');
+      $('pu' + l.id).textContent = (t.id === 'gar' ? fr(pu * 100) + ' %' : fr(puv, puv < 1 ? 4 : 2) + ' €' + (eh ? '/h' : (t.unite === 'j' ? '/j de 9 h' : ''))) + (t.coef && g.coef[s] !== 1 ? ' (× ' + fr(g.coef[s]) + ')' : '');
       $('m' + l.id).textContent = euros(montantLigne(g, s, l));
       var dt = r && r.type !== l.type, dn = r && r.nombre !== l.nombre, dq = r && r.quantite !== l.quantite;
       $('t' + l.id).classList.toggle('change', !!dt); $('n' + l.id).classList.toggle('change', !!dn); $('q' + l.id).classList.toggle('change', !!dq);
@@ -1382,12 +1390,12 @@
     var actuel = cumul(etat.lignes), prevu = cumul(etat.depart.lignes);
     // Une ligne par moyen, sans retour à la ligne : unités abrégées, pas de « € » répété (il est dans l'en-tête).
     var court = function (t) { return enHeures(t) ? (t.id === 'homme' ? 'h-h' : 'h') : (t.id === 'homme' ? 'j-h' : (t.unite === 'u' ? '' : (t.unite === '€ déclarés' ? '€' : t.unite))); };
-    var qt = function (t, q) { return enHeures(t) ? hm(q) : nb2(q); };
+    var qt = function (t, q) { return enHeures(t) ? hm(q) : nb2(t.unite === 'j' ? jAff(q) : q); };
     [].slice.call($('unites').children).forEach(function (b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-u') === (etat.unite))); });
     var nb2 = function (x) { return fr(Math.round(x * 100) / 100); };
     $('synthese').innerHTML = TYPES.filter(function (t) { return t.id !== 'libre' && (actuel.o[t.id] || prevu.o[t.id]); }).map(function (t) {
       var a = actuel.o[t.id] || { q: 0, m: 0 }, pr = prevu.o[t.id] || { q: 0, m: 0 }, ecart = Math.abs(a.q - pr.q) > 1e-6, u = court(t);
-      var puT = enHeures(t) ? t.pu(g, s) / HEURES_PAR_JOUR : t.pu(g, s);
+      var puT = enHeures(t) ? t.pu(g, s) / HEURES_PAR_JOUR : (t.unite === 'j' ? t.pu(g, s) * JOUR_AFFICHE / HEURES_PAR_JOUR : t.pu(g, s));
       var pu = t.id === 'gar' ? fr(t.pu(g, s) * 100) + ' %' : fr(puT, puT < 1 ? 4 : 2) + (t.coef && g.coef[s] !== 1 ? '<span class="pv"> ×' + fr(g.coef[s]) + '</span>' : '');
       return '<tr><td class="nom">' + t.label + '</td><td class="num">' + (ecart ? '<span class="pv">' + (pr.q ? 'prévu ' + qt(t, pr.q) : 'ajouté') + '</span> ' : '') + qt(t, a.q) + (u ? ' ' + u : '') +
         '</td><td class="num">' + pu + '</td><td class="num"><b>' + fr(a.m, 2) + '</b></td></tr>';
