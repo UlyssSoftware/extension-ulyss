@@ -86,11 +86,24 @@
   }
   function retirer(w, id) { const b = w.querySelector('.multiselect-unselect-btn[data-value="' + CSS.escape(id) + '"]'); if (b) b.click(); }
 
+  /* 02/12/2026, 6 h 43 (Guillaume) : « les encadrés sont fixes, on dirait que c'est juste à titre d'information » — cause
+     trouvée : Turbo (Ulyss) réaffiche une page déjà vue depuis sa copie en mémoire ; nos vignettes y sont recopiées SANS leurs
+     réactions au clic, et l'ancien repère (attribut) faisait croire qu'elles étaient déjà en place. Désormais : les boîtes
+     vivantes sont connues en mémoire (WeakSet, perdu par une copie) ; une boîte recopiée est retirée et refaite, et nos
+     boîtes sont retirées avant que Turbo ne mette la page en mémoire. */
+  const vivantes = new WeakSet();
+  document.addEventListener('turbo:before-cache', () => {
+    document.querySelectorAll('.ext-bx').forEach((b) => b.remove());
+    document.querySelectorAll('[data-ext-bureaux]').forEach((w) => { delete w.dataset.extBureaux; });
+  });
   function equiper(sel) {
     const w = sel.closest('[data-controller~="multiselect"]');
-    if (!w || w.dataset.extBureaux) return;
+    if (!w) return;
+    const vieille = w.querySelector(':scope .ext-bx');
+    if (w.dataset.extBureaux && vieille && vivantes.has(vieille)) return;
+    if (vieille) vieille.remove();
     w.dataset.extBureaux = '1'; poserStyle();
-    const boite = document.createElement('div'); boite.className = 'ext-bx';
+    const boite = document.createElement('div'); boite.className = 'ext-bx'; vivantes.add(boite);
     boite.innerHTML = '<div class="ext-bx-t"><span>Bureaux — un clic pour ajouter ou retirer</span><button type="button" title="Relire la liste des collaborateurs dans Ulyss">Actualiser</button></div><div class="ext-bx-l"><span class="ext-bx-m">Chargement des collaborateurs…</span></div>';
     const cont = w.querySelector('.multiselect-container');
     (cont || sel).insertAdjacentElement('afterend', boite);
@@ -151,10 +164,13 @@
   }
   function equiperReponse() {
     const m = location.pathname.match(PAGE_ECHANGE), modale = document.getElementById('add-service-request-item-modal');
-    if (!m || !modale || modale.querySelector('.ext-bx')) return;
+    if (!m || !modale) return;
+    const vieille = modale.querySelector('.ext-bx');
+    if (vieille && vivantes.has(vieille)) return;
+    if (vieille) vieille.remove();   // boîte recopiée par Turbo, sans réaction au clic : on la refait
     const base = '/contracts/' + m[1] + '/communication_requests/' + m[2];
     poserStyle();
-    const boite = document.createElement('div'); boite.className = 'ext-bx';
+    const boite = document.createElement('div'); boite.className = 'ext-bx'; vivantes.add(boite);
     boite.innerHTML = '<div class="ext-bx-t"><span>En suivi — un clic ajoute ou retire, enregistré aussitôt</span><span class="ext-bx-etat"></span></div><div class="ext-bx-l"><span class="ext-bx-m">Lecture des personnes en suivi…</span></div>';
     const titre = modale.querySelector('h2'); (titre || modale.firstElementChild || modale).insertAdjacentElement(titre ? 'afterend' : 'afterbegin', boite);
     const zone = boite.querySelector('.ext-bx-l'), etat = boite.querySelector('.ext-bx-etat');
