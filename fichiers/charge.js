@@ -183,9 +183,12 @@
        Chiffre affiché = libres la journée − intérimaires dans les effectifs du jour (pris ou pas). Les intérimaires étant déjà
        relevés chaque matin pour 8 semaines, ce mode ne coûte aucune lecture de plus ; jours sans nombre connu : lus en série.
        20 h 24 (Guillaume) : « par défaut, affiche la vue avec intérimaires ». Choix gardé sur le poste (nouvelle clé, pour que
-       tous les postes repartent sur « Avec intérimaires »). */
-    const CLE_MODE = 'ext-ulyss-charge-mode-v2';
-    let sansInterim = (() => { try { return localStorage.getItem(CLE_MODE) === 'sans'; } catch (e) { return false; } })();
+       tous les postes repartent sur « Avec intérimaires »).
+       02/12/2026, 10 h 57 (Guillaume) : « bascule en vue principale, sans les intérimaires et qu'on aille sélectionner avec
+       intérimaire si on souhaite en deuxième vue. » → « Sans intérimaires » par défaut et en premier ; nouvelle clé pour que
+       tous les postes repartent sur « Sans intérimaires ». */
+    const CLE_MODE = 'ext-ulyss-charge-mode-v3';
+    let sansInterim = (() => { try { return localStorage.getItem(CLE_MODE) !== 'brut'; } catch (e) { return true; } })();
     const valeur = (c) => (sansInterim && typeof c.i === 'number' ? c.j - c.i : c.j);
     let connus = {}, heureServeur = Math.floor(Date.now() / 1000), partage = true;
     const vides = new Set();        // jours qu'Ulyss n'affiche pas (non retentés dans cette fenêtre)
@@ -198,7 +201,7 @@
     const note = el('span', { class: 'note' });
     const majNote = () => { note.textContent = sansInterim ? 'Le chiffre : nos équipes encore libres la journée entière, intérimaires présents au Planning retirés (« ? » : nombre d\'intérimaires pas encore lu). Dessous : libres en plus sur une demi-journée.' : 'Le chiffre : libres la journée entière, intérimaires compris. Dessous : libres en plus sur une demi-journée. Au survol : intérimaires dans les effectifs du jour.'; };
     const modeBox = el('div', { class: 'mode', title: 'Retirer ou non les intérimaires présents au Planning du chiffre de chaque jour' });
-    const dessinerMode = () => { modeBox.replaceChildren(...[[false, 'Avec intérimaires'], [true, 'Sans intérimaires']].map(([v, t]) => el('button', { 'aria-pressed': String(sansInterim === v), onclick: () => { if (sansInterim === v) return; sansInterim = v; try { localStorage.setItem(CLE_MODE, v ? 'sans' : 'brut'); } catch (e) {} dessinerMode(); majNote(); dessiner(); if (v) completerInterimaires(); } }, t))); };
+    const dessinerMode = () => { modeBox.replaceChildren(...[[true, 'Sans intérimaires'], [false, 'Avec intérimaires']].map(([v, t]) => el('button', { 'aria-pressed': String(sansInterim === v), onclick: () => { if (sansInterim === v) return; sansInterim = v; try { localStorage.setItem(CLE_MODE, v ? 'sans' : 'brut'); } catch (e) {} dessinerMode(); majNote(); dessiner(); if (v) completerInterimaires(); } }, t))); };
     dessinerMode(); majNote();
     /** Mode « sans intérimaires » : lit en série les jours affichés dont le nombre d'intérimaires manque (rare : le relevé du
      *  matin couvre 8 semaines ; surtout après « + 4 semaines »). */
