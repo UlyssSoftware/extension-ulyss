@@ -1073,7 +1073,7 @@
     '.ip{display:flex;align-items:center;gap:10px;margin:2px 0 4px}.ip .lien.ip-l{padding:4px 0;font-size:12.5px;color:#5a6876;text-decoration:none}.ip .lien.ip-l:hover{color:#0f6b7a;text-decoration:underline}.ip .note{margin:0}' +
     '.ip-f{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:4px 0 8px;padding:8px;border:1px dashed #c5cfdd;border-radius:8px;background:#fafbfc}.ip-f input,.ip-f select{font:inherit;font-size:13px;padding:5px 7px;border:1px solid #c5cfdd;border-radius:6px;background:#fff}' +
     '#ip-lib{flex:1 1 160px;min-width:120px}.ip-f select{width:auto;flex:none}.ip-f .n{width:76px}.ip-f .x{color:#5a6876}.ip-f .ip-d{flex:1 1 100%}.ip-f .change{border-color:#d97706;background:#fff7ed}.ip-f .b{padding:6px 12px}' +
-    '.ip-plus{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;margin-left:10px;vertical-align:2px;border:1.5px solid #0f6b7a;border-radius:50%;background:#fff;color:#0f6b7a;font:700 17px/1 system-ui,sans-serif;cursor:pointer;padding:0}.ip-plus:hover,.ip-plus[aria-expanded=true]{background:#0f6b7a;color:#fff}' +
+    '.tp h2{display:flex;align-items:center}.ip-plus{display:inline-grid;place-items:center;flex:none;width:26px;height:26px;margin-left:10px;padding:0;border:0;border-radius:8px;background:#e3f1f3;color:#0f6b7a;cursor:pointer;box-shadow:inset 0 0 0 1px #c3e1e6;transition:background .15s,color .15s,transform .15s}.ip-plus svg{display:block;transition:transform .2s}.ip-plus:hover{background:#0f6b7a;color:#fff;box-shadow:none}.ip-plus[aria-expanded=true]{background:#0f6b7a;color:#fff;box-shadow:none}.ip-plus[aria-expanded=true] svg{transform:rotate(45deg)}.ip-plus:focus-visible{outline:2px solid #0f6b7a;outline-offset:2px}' +
     '.ip-banque{display:flex;flex-wrap:wrap;gap:6px;flex:1 1 100%;margin-bottom:2px}.ip-banque button{font:inherit;font-size:12.5px;padding:4px 10px;border:1px solid #c5cfdd;border-radius:999px;background:#fff;color:#334155;cursor:pointer}.ip-banque button:hover{border-color:#0f6b7a;color:#0f6b7a}.ip-banque button[aria-pressed=true]{background:#0f6b7a;border-color:#0f6b7a;color:#fff}.ip-banque small{opacity:.75;margin-left:4px}#ip-etat{margin:0 0 6px}#ip-etat:empty{display:none}' +
     '.ip-x{border:0;background:none;color:#94a3b8;font:inherit;font-size:15px;line-height:1;padding:0 6px 0 0;cursor:pointer}.ip-x:hover{color:#b42318}' +
     '.lien{font:inherit;font-size:13px;background:none;border:0;padding:8px 0;color:#0f6b7a;text-decoration:underline;cursor:pointer}' +
@@ -1182,7 +1182,7 @@
       '<details id="detail"><summary>Détail par étape, pour ajuster les moyens</summary><div class="zone"><table><thead><tr><th>Moyen</th><th class="num">Nombre</th><th>Quantité</th><th class="num">Prix unitaire HT</th><th class="num">Montant HT</th><th></th><th></th></tr></thead><tbody id="lignes"></tbody></table></div>' +
       '<div class="act"><button class="b" id="ajouter">Ajouter une étape</button><button class="b" id="retablir">Revenir à la pré-planification</button></div>' +
       '<p class="note">Le prix se calcule sur les heures, depuis l\'embauche : 7 h le matin, 13 h 30 l\'après-midi, même si le chantier commence plus tard chez le client (taux horaire = tarif de la journée de 9 h ÷ 9). Montant = nombre × quantité × prix unitaire.</p></details></div></section>' +
-      '<section class="carte"><div class="tp"><h2>Détails des postes<button class="ip-plus" id="ip-ouvrir" title="Ajouter un item (personnalisé ou de la banque)" aria-label="Ajouter un item">+</button></h2><div class="choix seg" id="remises"></div></div>' +
+      '<section class="carte"><div class="tp"><h2>Détails des postes<button class="ip-plus" id="ip-ouvrir" title="Ajouter un item (personnalisé ou de la banque)" aria-label="Ajouter un item"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M8 2.5v11M2.5 8h11" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" fill="none"/></svg></button></h2><div class="choix seg" id="remises"></div></div>' +
       // 02/12/2026, 15 h 56 (Guillaume) : le lien était trop discret → « + » à côté de « Détails des postes », avec une
       // banque d'items déjà prêts.
       '<div class="ip-f" id="ip" hidden><div class="ip-banque" id="ip-banque"></div><input id="ip-lib" maxlength="120" placeholder="Intitulé" aria-label="Intitulé de l\'item">' +
@@ -1279,8 +1279,8 @@
       { nom: 'Item personnalisé', lib: '', pu: '', q: '1', u: '' },
       { nom: 'Frais de déchetterie', lib: 'Frais de déchetterie', pu: '', q: '1', u: '' },
       { nom: 'Frais d\'approche', lib: 'Frais d\'approche', pu: 0.45, q: '', u: 'km', note: '0,45 €/km' },
-      { nom: 'Livraison vers garde-meuble', lib: 'Livraison vers garde-meuble', pu: 10, q: '', u: 'm³', note: '10 €/m³' },
-      { nom: 'Chargement du garde-meuble', lib: 'Chargement du garde-meuble', pu: 10, q: '', u: 'm³', note: '10 €/m³' }
+      { nom: 'Livraison vers garde-meubles', lib: 'Livraison vers garde-meubles', pu: 10, q: '', u: 'm³', note: '10 €/m³' },
+      { nom: 'Chargement du garde-meubles', lib: 'Chargement du garde-meubles', pu: 10, q: '', u: 'm³', note: '10 €/m³' }
     ];
     var fr = function (v) { return v === '' ? '' : String(v).replace('.', ','); };
     var choisirItem = function (k) {
