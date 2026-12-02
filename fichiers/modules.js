@@ -48,6 +48,40 @@
   // État au chargement de la page : c'est lui qui vaut jusqu'au rechargement (pas de bouton à moitié retiré).
   const depart = lire();
   // Actif si le module n'est pas coupé pour tous (ou si ce poste en est exempté), et pas coupé sur ce poste.
+  /* 02/12/2026, 16 h 33 (Guillaume) : « fais tous les points » de l'audit des ressources (claude/extension-consommation-ressources.md).
+     (1) FILE DU MATIN : les relevés de fond (taux de charge, factures, maintenances, avis, dossiers) passent ici l'un après
+         l'autre — jamais deux en même temps sur le poste. Chaque relevé reste réservé à un seul poste par le serveur.
+     (4) OBSERVATEUR COMMUN : un seul MutationObserver pour tous les modules, regroupé (une fois par image, ou 120 ms au plus
+         quand l'onglet est en arrière-plan). Chaque module ne reçoit les changements d'attributs que s'il les a demandés. */
+  if (!window.__extUlyssFileMatin) {
+    let cours = Promise.resolve();
+    window.__extUlyssFileMatin = (nom, fn) => { const p = cours.then(() => fn()).catch(() => {}); cours = p; return p; };
+  }
+  if (!window.__extUlyssSurveiller) {
+    const abonnes = [];
+    let lot = [], prevu = 0, obs = null;
+    const filtres = () => [...new Set(abonnes.flatMap((a) => a.attrs || []))];
+    const brancher = () => {
+      if (obs) { for (const m of obs.takeRecords()) lot.push(m); obs.disconnect(); }
+      const f = filtres(), o = { childList: true, subtree: true };
+      if (f.length) { o.attributes = true; o.attributeFilter = f; }
+      obs = new MutationObserver((l) => { for (const m of l) lot.push(m); planifier(); });
+      obs.observe(document.documentElement, o);
+    };
+    const servir = () => {
+      if (!prevu) return; prevu = 0;
+      const l = lot; lot = [];
+      const enfants = l.some((m) => m.type === 'childList');
+      for (const a of abonnes) {
+        const vu = a.attrs ? l.filter((m) => m.type === 'childList' || a.attrs.includes(m.attributeName)) : (enfants ? l.filter((m) => m.type === 'childList') : []);
+        if (!vu.length) continue;
+        try { a.fn(vu); } catch (e) { /* un module en erreur ne bloque pas les autres */ }
+      }
+    };
+    const planifier = () => { if (prevu) return; prevu = 1; requestAnimationFrame(servir); setTimeout(servir, 120); };
+    /** surveiller(fn, { attributs: ['class'] }) : fn(mutations) après chaque lot de changements de la page. */
+    window.__extUlyssSurveiller = (fn, opts) => { abonnes.push({ fn, attrs: opts && opts.attributs ? opts.attributs.slice() : null }); brancher(); };
+  }
   window.__extUlyssActif = (nom) => (depart.coupes.indexOf(nom) < 0 || depart.exempt.indexOf(nom) >= 0) && depart.poste.indexOf(nom) < 0;
 
   const EXT = (() => { try { return typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.id ? chrome.runtime : null; } catch (e) { return null; } })();
@@ -231,7 +265,7 @@
     liens.filter((l) => !/^ext-ulyss-/.test(l.id)).pop().insertAdjacentElement('afterend', r);
   }
   document.addEventListener('turbo:load', insererEntree);
-  new MutationObserver(insererEntree).observe(document.documentElement, { childList: true, subtree: true });
+  window.__extUlyssSurveiller(insererEntree);
   insererEntree();
   rafraichir();
 })();

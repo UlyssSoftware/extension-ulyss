@@ -25,7 +25,7 @@
   const essai = () => !!window.__extUlyssRdvEssai;
   if (window.top !== window || (!HOTES.test(location.hostname) && !essai())) return;
   const ID_ENTREE = 'ext-ulyss-raccourci-commercial', ID_ECRAN = 'ext-ulyss-ecran-commercial', ANCRE = '#activite-commerciale';
-  const PEREMPTION_J = 60, RELANCE_J = 20, PARALLELES = 3;
+  const PEREMPTION_J = 60, RELANCE_J = 20, PARALLELES = 1;   // 3 jusqu'au 02/12/2026 : une page à la fois (audit des ressources)
   const ETATS = { 'brouillon': 0, 'rdv': 1, 'devisé': 2, 'dates à programmer': 3, 'planning ok': 4, 'lv ok': 5, 'réalisé': 6, 'annulé': 7, 'clôturé': 8, 'sans suite': 9, 'attente de groupage': 10, 'validé': 11 };
   const SIGNES = [3, 10, 4, 5, 6], HORS = [0, 1, 7, 8, 11];
   const STE = { F: ['FRA', '#0039b3'], L: ['LDL', '#9e1f1f'], B: ['BD', '#f67904'] };
@@ -380,9 +380,9 @@
     document.addEventListener('turbo:load', poser);
     window.addEventListener('hashchange', suivreAdresse); window.addEventListener('popstate', suivreAdresse);
     let prevu = false;
-    new MutationObserver(() => { if (prevu) return; prevu = true; requestAnimationFrame(() => { prevu = false; insererEntree(); }); }).observe(document.documentElement, { childList: true, subtree: true });
+    (window.__extUlyssSurveiller || ((f, o) => new MutationObserver(f).observe(document.documentElement, o && o.attributs ? { childList: true, subtree: true, attributes: true, attributeFilter: o.attributs } : { childList: true, subtree: true })))(() => { if (prevu) return; prevu = true; requestAnimationFrame(() => { prevu = false; insererEntree(); }); });
     poser();
   }
   // Relevé du jour en arrière-plan, une minute après l'ouverture d'Ulyss, sans gêner les autres lectures du matin.
-  setTimeout(() => { if (document.getElementById('global-sidebar')) releveDuJour().catch(() => {}); }, 60000);
+  setTimeout(() => { if (document.getElementById('global-sidebar')) (window.__extUlyssFileMatin || ((n, f) => f()))('commercial', () => releveDuJour()); }, 60000);   // file du matin (02/12/2026)
 })();

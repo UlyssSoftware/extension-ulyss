@@ -547,7 +547,7 @@
   if (window.__extUlyssAvisEssai) Object.assign(window.__extUlyssAvisEssai, { rapprocher, rattacher, chercherDossiers, datesDuDossier, relever });
   const poser = () => { if (window.__extUlyssActif && !window.__extUlyssActif('avis')) return; insererRaccourci(); };
   document.addEventListener('turbo:load', poser);
-  new MutationObserver(poser).observe(document.documentElement, { childList: true, subtree: true });
+  (window.__extUlyssSurveiller || ((f, o) => new MutationObserver(f).observe(document.documentElement, o && o.attributs ? { childList: true, subtree: true, attributes: true, attributeFilter: o.attributs } : { childList: true, subtree: true })))(poser);
   poser();
-  setTimeout(releveDuMatin, 20000);   // après le préchargement du taux de charge, sans gêner l'ouverture de la page
+  setTimeout(() => (window.__extUlyssFileMatin || ((n, f) => f()))('avis', releveDuMatin), 20000);   // file du matin (02/12/2026)   // après le préchargement du taux de charge, sans gêner l'ouverture de la page
 })();

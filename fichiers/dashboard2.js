@@ -144,13 +144,15 @@
     return photos;
   }
   async function photosSav(liste) {
-    let memo = {}; try { memo = JSON.parse(sessionStorage.getItem(CLE_PHOTOS) || '{}') || {}; } catch (e) { memo = {}; }
+    // 02/12/2026 (audit des ressources) : gardé sur le POSTE (localStorage, tous les onglets), 30 min ; ménage au-delà d'un jour.
+    let memo = {}; try { memo = JSON.parse(localStorage.getItem(CLE_PHOTOS) || '{}') || {}; } catch (e) { memo = {}; }
+    Object.keys(memo).forEach((k) => { if (!memo[k] || Date.now() - memo[k].t > 86400000) delete memo[k]; });
     const lignes = []; (liste || []).filter((b) => b.id === 'after_sales-requests' && !b.erreur).forEach((b) => b.lignes.forEach((l) => { if (l.sav && !l.photos) lignes.push(l); }));
-    lignes.forEach((l) => { const m = memo[l.sav]; if (m && Date.now() - m.t < 10 * 60 * 1000) l.photos = m.p; });
+    lignes.forEach((l) => { const m = memo[l.sav]; if (m && Date.now() - m.t < 30 * 60 * 1000) l.photos = m.p; });
     const reste = lignes.filter((l) => !l.photos); let i = 0;
     const ouvrier = async () => { while (i < reste.length) { const l = reste[i++]; try { l.photos = await lirePhotosSav(l.sav); memo[l.sav] = { t: Date.now(), p: l.photos }; } catch (e) { l.photos = []; } } };
     await Promise.all([ouvrier(), ouvrier()]);
-    try { sessionStorage.setItem(CLE_PHOTOS, JSON.stringify(memo)); } catch (e) {}
+    try { localStorage.setItem(CLE_PHOTOS, JSON.stringify(memo)); } catch (e) {}
     if (blocs === liste && ecran && lignes.length) dessiner();
   }
   const APPAREIL = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13.5" r="3.5"/></svg>';
@@ -186,11 +188,13 @@
     popPhotos.style.left = x + 'px'; popPhotos.style.top = y + 'px';
   }
   /** Collaborateurs en suivi des échanges client : lus dans la fiche de modification de chaque échange (~0,2 s), 3 à la fois,
-   *  gardés 10 minutes dans l'onglet. Puces au format des SAV d'Ulyss : initiales, nom complet au survol. */
+   *  gardés 10 minutes sur le poste (02/12/2026 ; dans l'onglet avant). Puces au format des SAV d'Ulyss : initiales, nom complet au survol. */
   const CLE_SUIVIS = 'ext-ulyss-dashboard2-suivis';
   const pucesDe = (noms) => noms.map((n) => [(n.match(/[A-Za-zÀ-ÿ]+/g) || ['?']).slice(0, 2).map((w) => w[0].toUpperCase() + '.').join(''), n]);
   async function suivisEchanges(liste) {
-    let memo = {}; try { memo = JSON.parse(sessionStorage.getItem(CLE_SUIVIS) || '{}') || {}; } catch (e) { memo = {}; }
+    // 02/12/2026 (audit des ressources) : gardé sur le POSTE (localStorage, tous les onglets), 10 min ; ménage au-delà d'un jour.
+    let memo = {}; try { memo = JSON.parse(localStorage.getItem(CLE_SUIVIS) || '{}') || {}; } catch (e) { memo = {}; }
+    Object.keys(memo).forEach((k) => { if (!memo[k] || Date.now() - memo[k].t > 86400000) delete memo[k]; });
     const cellules = []; (liste || []).filter((b) => b.id === 'communication-requests' && !b.erreur).forEach((b) => b.lignes.forEach((l) => l.cellules.forEach((c) => { if (c && c.aLire) cellules.push(c); })));
     if (!cellules.length) return;
     const frais = (m) => m && Date.now() - m.t < 10 * 60 * 1000;
@@ -202,8 +206,8 @@
       const noms = sel ? [...sel.selectedOptions].map((o) => propre(o.textContent)).filter(Boolean) : [];
       memo[c.aLire] = { t: Date.now(), n: noms }; c.puces = pucesDe(noms);
     } catch (e) { c.puces = [['?', 'Suivi illisible']]; } c.aLire = ''; } };
-    await Promise.all([ouvrier(), ouvrier(), ouvrier()]);
-    try { sessionStorage.setItem(CLE_SUIVIS, JSON.stringify(memo)); } catch (e) {}
+    await Promise.all([ouvrier(), ouvrier()]);   // 2 à la fois (3 jusqu'au 02/12/2026)
+    try { localStorage.setItem(CLE_SUIVIS, JSON.stringify(memo)); } catch (e) {}
     if (blocs === liste && ecran) dessiner();
   }
   /** Société des lignes qui n'en ont pas : une lecture par dossier, 2 à la fois, gardée sur le poste. */
@@ -860,55 +864,92 @@
      En attente, Effectué ; le filtre de date d'Ulyss ne filtre pas). On lit la liste des véhicules (/vehicules/filter, Str ·
      Immatriculation · Type…) puis les maintenances de chacun (75 véhicules ≈ 3 s, 4 à la fois) et on garde celles dont la
      date est aujourd'hui ou plus tard. Gardé 15 min dans l'onglet. Rien n'est écrit. */
-  const CLE_MAINT = 'ext-ulyss-dashboard2-maintenances';
-  async function blocMaintenances() {
-    let lignes = null;
-    try { const c = JSON.parse(sessionStorage.getItem(CLE_MAINT) || 'null'); if (c && Date.now() - c.t < 15 * 60000) lignes = c.lignes; } catch (e) {}
-    if (!lignes) {
-      const page = async (u) => new DOMParser().parseFromString(await (await fetch(u, { credentials: 'same-origin' })).text(), 'text/html');
-      const vehicules = [], vus = new Set();
-      for (let p = 1; p <= 30; p++) {
-        const d = await page('/vehicules/filter?page=' + p);
-        const col = {}; [...d.querySelectorAll('thead th')].forEach((th, i) => { col[propre(th.textContent).toLowerCase()] = i; });
-        let neufs = 0;
-        d.querySelectorAll('tbody tr').forEach((tr) => {
-          const a = [...tr.querySelectorAll('a[href]')].map((x) => x.getAttribute('href')).find((h) => /^\/vehicules\/\d+$/.test(h));
-          const id = a && a.match(/\d+/)[0]; if (!id || vus.has(id)) return; vus.add(id); neufs++;
-          const v = (n, def) => { const i = col[n] !== undefined ? col[n] : def; return tr.cells[i] ? propre(tr.cells[i].textContent) : ''; };
-          vehicules.push({ id, ste: v('str', 0), immat: v('immatriculation', 1), type: v('type', 2) });
-        });
-        if (!neufs) break;
-      }
-      const auj = isoJ(new Date()), iso = (t) => { const m = String(t).match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? m[3] + '-' + m[2] + '-' + m[1] : ''; };
-      lignes = []; let i = 0;
-      const ouvrier = async () => {
-        while (i < vehicules.length) {
-          const v = vehicules[i++];
-          for (let p = 1; p <= 5; p++) {
-            let d; try { d = await page('/vehicules/' + v.id + '/maintenances' + (p > 1 ? '?page=' + p : '')); } catch (e) { break; }
-            const rows = [...d.querySelectorAll('tbody tr')].filter((tr) => tr.cells.length >= 5 && propre(tr.cells[0].textContent));
-            rows.forEach((tr) => {
-              const c = [...tr.cells].map((td) => propre(td.textContent)), date = iso(c[0]);
-              if (!date || date < auj) return;
-              const lien = [...tr.querySelectorAll('a[href]')].map((x) => x.getAttribute('href')).find((h) => /\/maintenances\/\d+/.test(h)) || '/vehicules/' + v.id + '/maintenances';
-              lignes.push({ date, ste: v.ste, immat: v.immat, type: v.type, libelle: c[1], cout: c[2], etat: c[4], href: lien });
-            });
-            if (rows.length < 10) break;
-          }
+  /* 02/12/2026, 16 h 33 (Guillaume, audit des ressources) : la lecture des 75 véhicules n'est plus faite par chaque poste à
+     l'ouverture du Dashboard V2. Le premier poste connecté le matin la fait UNE fois (file du matin de modules.js, une page à
+     la fois) et dépose la liste sur le serveur (maintenances/) ; tous les postes lisent cette liste en une requête. Repli si le
+     serveur ne répond pas ou n'a encore jamais rien reçu : lecture sur le poste, gardée 1 h sur le poste (localStorage). */
+  const CLE_MAINT = 'ext-ulyss-dashboard2-maintenances', CLE_MAINT_MATIN = 'ext-ulyss-maintenances-matin';
+  async function serveurMaintenances(donnees) {
+    const r = await demander({ type: 'gc-rdv', cible: 'maintenances', donnees: { instance: location.hostname, ...donnees } });
+    if (!r || !r.ok) throw new Error((r && r.motif) || 'pas de réponse de l\'extension');
+    if (!r.corps || !r.corps.ok) throw new Error((r.corps && r.corps.erreur) || 'dossier « maintenances » absent du serveur ?');
+    return r.corps;
+  }
+  const idPosteMaint = () => { try { let p = localStorage.getItem('ext-ulyss-poste'); if (!p) { p = 'p' + Math.random().toString(36).slice(2, 12) + Date.now().toString(36); localStorage.setItem('ext-ulyss-poste', p); } return p; } catch (e) { return ''; } };
+  /** Lit dans Ulyss les maintenances datées d'aujourd'hui ou plus tard. paralleles = nombre de pages lues à la fois. */
+  async function lireMaintenancesUlyss(paralleles) {
+    const page = async (u) => new DOMParser().parseFromString(await (await fetch(u, { credentials: 'same-origin' })).text(), 'text/html');
+    const vehicules = [], vus = new Set();
+    for (let p = 1; p <= 30; p++) {
+      const d = await page('/vehicules/filter?page=' + p);
+      const col = {}; [...d.querySelectorAll('thead th')].forEach((th, i) => { col[propre(th.textContent).toLowerCase()] = i; });
+      let neufs = 0;
+      d.querySelectorAll('tbody tr').forEach((tr) => {
+        const a = [...tr.querySelectorAll('a[href]')].map((x) => x.getAttribute('href')).find((h) => /^\/vehicules\/\d+$/.test(h));
+        const id = a && a.match(/\d+/)[0]; if (!id || vus.has(id)) return; vus.add(id); neufs++;
+        const v = (n, def) => { const i = col[n] !== undefined ? col[n] : def; return tr.cells[i] ? propre(tr.cells[i].textContent) : ''; };
+        vehicules.push({ id, ste: v('str', 0), immat: v('immatriculation', 1), type: v('type', 2) });
+      });
+      if (!neufs) break;
+    }
+    const auj = isoJ(new Date()), iso = (t) => { const m = String(t).match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? m[3] + '-' + m[2] + '-' + m[1] : ''; };
+    const lignes = []; let i = 0;
+    const ouvrier = async () => {
+      while (i < vehicules.length) {
+        const v = vehicules[i++];
+        for (let p = 1; p <= 5; p++) {
+          let d; try { d = await page('/vehicules/' + v.id + '/maintenances' + (p > 1 ? '?page=' + p : '')); } catch (e) { break; }
+          const rows = [...d.querySelectorAll('tbody tr')].filter((tr) => tr.cells.length >= 5 && propre(tr.cells[0].textContent));
+          rows.forEach((tr) => {
+            const c = [...tr.cells].map((td) => propre(td.textContent)), date = iso(c[0]);
+            if (!date || date < auj) return;
+            const lien = [...tr.querySelectorAll('a[href]')].map((x) => x.getAttribute('href')).find((h) => /\/maintenances\/\d+/.test(h)) || '/vehicules/' + v.id + '/maintenances';
+            lignes.push({ date, ste: STES[v.ste] ? v.ste : '', immat: v.immat, type: v.type, libelle: c[1], cout: c[2], etat: c[4], href: lien });
+          });
+          if (rows.length < 10) break;
         }
-      };
-      await Promise.all([ouvrier(), ouvrier(), ouvrier(), ouvrier()]);
-      lignes.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
-      try { sessionStorage.setItem(CLE_MAINT, JSON.stringify({ t: Date.now(), lignes })); } catch (e) {}
+      }
+    };
+    await Promise.all(Array.from({ length: Math.max(1, paralleles) }, ouvrier));
+    return lignes.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  }
+  /** Relevé du matin (premier poste connecté) : réservé par le serveur, passé dans la file du matin. */
+  async function releveMaintenances() {
+    if (window.top !== window || !document.getElementById('global-sidebar')) return;
+    const auj = isoJ(new Date()), poste = idPosteMaint();
+    let m = {}; try { m = JSON.parse(localStorage.getItem(CLE_MAINT_MATIN) || '{}'); } catch (e) {}
+    if (!poste || (m.jour === auj && (m.fait || m.attendre > Date.now()))) return;
+    const noter = (v) => { try { localStorage.setItem(CLE_MAINT_MATIN, JSON.stringify({ jour: auj, ...v })); } catch (e) {} };
+    try {
+      const etat = await serveurMaintenances({ action: 'reserver', poste });
+      if (etat.releve && etat.releve.fait) { noter({ fait: true }); return; }
+      if (!etat.accorde) { noter({ attendre: Date.now() + 5 * 60000 }); return; }
+      const lignes = await lireMaintenancesUlyss(1);
+      await serveurMaintenances({ action: 'publier', poste, maintenances: lignes });
+      noter({ fait: true });
+    } catch (e) { noter({ attendre: Date.now() + 10 * 60000, erreur: String((e && e.message) || e).slice(0, 120) }); }
+  }
+  async function blocMaintenances() {
+    const auj = isoJ(new Date());
+    let lignes = null, source = '';
+    try {
+      const r = await serveurMaintenances({ action: 'lire' });
+      if (r.releve && r.releve.dernier) { lignes = (r.maintenances || []).filter((x) => x.date >= auj); source = r.releve.fait ? 'serveur' : 'serveur-ancien'; }
+    } catch (e) { /* serveur absent : repli sur le poste */ }
+    if (!lignes) {
+      try { const c = JSON.parse(localStorage.getItem(CLE_MAINT) || 'null'); if (c && Date.now() - c.t < 3600000) lignes = c.lignes; } catch (e) {}
+      if (!lignes) { lignes = await lireMaintenancesUlyss(2); try { localStorage.setItem(CLE_MAINT, JSON.stringify({ t: Date.now(), lignes })); } catch (e) {} }
+      source = 'poste';
     }
     const ton = (e) => (/effectu/i.test(e) ? 'fini' : /cours/i.test(e) ? 'attente' : /attente/i.test(e) ? 'attente' : 'neuf');
     const colonnes = [{ nom: 'Date', genre: 'date' }, { nom: 'Véhicule', genre: 'texte' }, { nom: 'Type', genre: 'type' }, { nom: 'Libellé', genre: 'texte' }, { nom: 'Coût', genre: 'montant' }, { nom: 'État', genre: 'etat' }];
     return blocVide('x-maintenances', {
       titre: 'Maintenances prévues', table: true, figure: false, colonnes, total: lignes.length,
       lignes: lignes.map((m) => ({ ste: STES[m.ste] ? m.ste : '', couleur: '', href: m.href, dossier: '', cellules: [{ t: m.date.split('-').reverse().join('/') }, { t: m.immat }, { t: m.type }, { t: m.libelle }, { t: m.cout }, { t: m.etat, ton: ton(m.etat) }] })),
-      info: lignes.length ? 'Maintenances des véhicules datées d\'aujourd\'hui ou plus tard (fiches véhicules d\'Ulyss)' : 'Aucune maintenance datée d\'aujourd\'hui ou plus tard dans les fiches véhicules d\'Ulyss'
+      info: (lignes.length ? 'Maintenances des véhicules datées d\'aujourd\'hui ou plus tard (fiches véhicules d\'Ulyss)' : 'Aucune maintenance datée d\'aujourd\'hui ou plus tard dans les fiches véhicules d\'Ulyss') + (source === 'serveur-ancien' ? ' — relevé du jour pas encore fait, liste de la veille' : source === 'poste' ? ' — lu sur ce poste' : ' — relevé du matin')
     });
   }
+  if (!window.__extUlyssActif || window.__extUlyssActif('dashboard2')) setTimeout(() => (window.__extUlyssFileMatin ? window.__extUlyssFileMatin('maintenances', releveMaintenances) : releveMaintenances()), 12000);
   async function blocActivite(personne) {
     const d = await lireReleve();
     if (!d) return blocVide('x-activite', { erreur: 'relevé des dossiers pas encore disponible (module « Relevé des dossiers »)' });
@@ -1114,6 +1155,6 @@
   document.addEventListener('turbo:load', poser);
   window.addEventListener('hashchange', suivreAdresse); window.addEventListener('popstate', suivreAdresse);
   let prevu = false;
-  new MutationObserver(() => { if (prevu) return; prevu = true; requestAnimationFrame(() => { prevu = false; insererEntree(); }); }).observe(document.documentElement, { childList: true, subtree: true });
+  (window.__extUlyssSurveiller || ((f, o) => new MutationObserver(f).observe(document.documentElement, o && o.attributs ? { childList: true, subtree: true, attributes: true, attributeFilter: o.attributs } : { childList: true, subtree: true })))(() => { if (prevu) return; prevu = true; requestAnimationFrame(() => { prevu = false; insererEntree(); }); });
   poser();
 })();

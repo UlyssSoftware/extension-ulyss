@@ -310,6 +310,6 @@ main{flex:999 1 520px;min-width:0;display:flex;flex-direction:column;gap:14px}
   }
 
   document.addEventListener('turbo:load', () => { dossierPose = ''; poser(); });
-  new MutationObserver(() => { if (location.pathname.match(PAGE) && !document.getElementById(ID_HOTE) && document.querySelector('#tab-content table.datatable')) { dossierPose = ''; poser(); } }).observe(document.documentElement, { childList: true, subtree: true });
+  (window.__extUlyssSurveiller || ((f, o) => new MutationObserver(f).observe(document.documentElement, o && o.attributs ? { childList: true, subtree: true, attributes: true, attributeFilter: o.attributs } : { childList: true, subtree: true })))(() => { if (location.pathname.match(PAGE) && !document.getElementById(ID_HOTE) && document.querySelector('#tab-content table.datatable')) { dossierPose = ''; poser(); } });
   poser();
 })();

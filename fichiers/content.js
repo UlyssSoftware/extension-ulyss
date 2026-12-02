@@ -869,7 +869,7 @@
   document.addEventListener('turbo:submit-end', function (e) { if (CHEMIN.test(location.pathname) && (!e.detail || e.detail.success !== false)) setTimeout(relireEvenements, 400); });
   // Module « chiffrage » désactivable (modules.js) ; le bouton de version reste, il sert aux mises à jour.
   var tout = function () { poserVersion(); if (window.__extUlyssActif && !window.__extUlyssActif('chiffrage')) return; poserBouton(); poserCoherence(); poserPastilles(); };
-  new MutationObserver(tout).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-events'] });
+  (window.__extUlyssSurveiller || ((f, o) => new MutationObserver(f).observe(document.documentElement, o && o.attributs ? { childList: true, subtree: true, attributes: true, attributeFilter: o.attributs } : { childList: true, subtree: true })))(tout, { attributs: ['data-events'] });
   tout();
 
   // ---------- Lecture du dossier ----------

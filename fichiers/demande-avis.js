@@ -373,6 +373,6 @@
   }
   document.addEventListener('turbo:load', insererBouton);
   document.addEventListener('turbo:frame-load', insererBouton);
-  new MutationObserver(() => insererBouton()).observe(document.documentElement, { childList: true, subtree: true });
+  (window.__extUlyssSurveiller || ((f, o) => new MutationObserver(f).observe(document.documentElement, o && o.attributs ? { childList: true, subtree: true, attributes: true, attributeFilter: o.attributs } : { childList: true, subtree: true })))(() => insererBouton());
   insererBouton();
 })();

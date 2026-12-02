@@ -1068,8 +1068,7 @@
   // ---------------------------------------------------------------------------
   // Démarrage : pose de l'onglet à chaque changement de page (Turbo)
   // ---------------------------------------------------------------------------
-  const observateur = new MutationObserver(() => { if (!document.getElementById(ID_ONGLET) && document.querySelector('.tab-tabs')) poserOnglet(); });
-  observateur.observe(document.documentElement, { childList: true, subtree: true });
+  (window.__extUlyssSurveiller || ((f, o) => new MutationObserver(f).observe(document.documentElement, o && o.attributs ? { childList: true, subtree: true, attributes: true, attributeFilter: o.attributs } : { childList: true, subtree: true })))(() => { if (!document.getElementById(ID_ONGLET) && document.querySelector('.tab-tabs')) poserOnglet(); });
   document.addEventListener('turbo:load', () => { pose = ''; poserOnglet(); });
   poserOnglet();
 })();

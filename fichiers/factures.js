@@ -171,8 +171,8 @@
       const ids = Object.keys(resume.dossiers || {}).filter((id) => { const v = resume.dossiers[id]; return (v.j || '') >= debut && v.etat !== 'payee' && !((v.t || 0) >= m0); });
       let lot = {};
       const envoyer = async () => { if (Object.keys(lot).length) { const l = lot; lot = {}; await serveur({ action: 'ecrire', poste, dossiers: l }); } };
-      for (let i = 0; i < ids.length; i += 2) {
-        const r = await Promise.all(ids.slice(i, i + 2).map((id) => lireFactures(id).then((x) => [id, x]).catch(() => null)));
+      for (let i = 0; i < ids.length; i += 1) {
+        const r = await Promise.all(ids.slice(i, i + 1).map((id) => lireFactures(id).then((x) => [id, x]).catch(() => null)));   // une à la fois (02/12/2026)
         r.forEach((x) => { if (x) lot[x[0]] = x[1]; });
         if (Object.keys(lot).length >= 10) await envoyer();
       }
@@ -271,9 +271,9 @@
 
   let minuteur = null;
   const plusTard = () => { clearTimeout(minuteur); minuteur = setTimeout(decorer, 250); };
-  new MutationObserver((l) => { if (CHEMIN.test(location.pathname) && l.some((m) => [...m.addedNodes].some((n) => n.nodeType === 1 && !(n.classList && n.classList.contains(CLASSE)) && n.id !== ID_BOUTON))) plusTard(); })
-    .observe(document.documentElement, { childList: true, subtree: true });
-  const lancerReleve = () => setTimeout(() => chargerResume().then((r) => { if (r) releveDuMatin(); }), 8000);
+  (window.__extUlyssSurveiller || ((f, o) => new MutationObserver(f).observe(document.documentElement, o && o.attributs ? { childList: true, subtree: true, attributes: true, attributeFilter: o.attributs } : { childList: true, subtree: true })))((l) => { if (CHEMIN.test(location.pathname) && l.some((m) => [...m.addedNodes].some((n) => n.nodeType === 1 && !(n.classList && n.classList.contains(CLASSE)) && n.id !== ID_BOUTON))) plusTard(); });
+  // 02/12/2026 : relevé passé par la file du matin (modules.js) — jamais en même temps qu'un autre relevé sur ce poste.
+  const lancerReleve = () => setTimeout(() => chargerResume().then((r) => { if (r) return (window.__extUlyssFileMatin || ((n, f) => f()))('factures', releveDuMatin); }), 8000);
   document.addEventListener('turbo:load', () => { plusTard(); lancerReleve(); });
   decorer();
   lancerReleve();

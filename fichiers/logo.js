@@ -115,6 +115,6 @@
   }, true);
   document.addEventListener('turbo:load', () => { defile = 0; });
   document.addEventListener('transitionend', poser, true);   // fin du repli / dépli de la barre
-  new MutationObserver(poser).observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+  (window.__extUlyssSurveiller || ((f, o) => new MutationObserver(f).observe(document.documentElement, o && o.attributs ? { childList: true, subtree: true, attributes: true, attributeFilter: o.attributs } : { childList: true, subtree: true })))(poser, { attributs: ['class'] });
   poser();
 })();

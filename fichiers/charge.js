@@ -429,8 +429,9 @@
       prechargeLance = false;
     }
   }
-  setTimeout(precharger, 5000);
-  document.addEventListener('turbo:load', () => setTimeout(precharger, 5000));
+  // 02/12/2026 : passe par la file du matin (modules.js) — jamais en même temps qu'un autre relevé sur ce poste.
+  setTimeout(() => (window.__extUlyssFileMatin || ((n, f) => f()))('charge', precharger), 5000);
+  document.addEventListener('turbo:load', () => setTimeout(() => (window.__extUlyssFileMatin || ((n, f) => f()))('charge', precharger), 5000));
 
   // ---------------------------------------------------------------------------
   // Signaler les jours modifiés (pour que les autres postes les relisent)
@@ -518,6 +519,6 @@
   }
   const poser = () => { if (window.__extUlyssActif && !window.__extUlyssActif('charge')) return; insererBouton(); insererRaccourci(); };
   document.addEventListener('turbo:load', poser);
-  new MutationObserver(poser).observe(document.documentElement, { childList: true, subtree: true });
+  (window.__extUlyssSurveiller || ((f, o) => new MutationObserver(f).observe(document.documentElement, o && o.attributs ? { childList: true, subtree: true, attributes: true, attributeFilter: o.attributs } : { childList: true, subtree: true })))(poser);
   poser();
 })();

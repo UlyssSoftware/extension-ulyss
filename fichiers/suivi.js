@@ -241,7 +241,7 @@
     document.querySelectorAll(CHAMP).forEach(equiper);
     equiperReponse();
   }
-  new MutationObserver(balayer).observe(document.documentElement, { childList: true, subtree: true });
+  (window.__extUlyssSurveiller || ((f, o) => new MutationObserver(f).observe(document.documentElement, o && o.attributs ? { childList: true, subtree: true, attributes: true, attributeFilter: o.attributs } : { childList: true, subtree: true })))(balayer);
   document.addEventListener('turbo:load', balayer);
   balayer();
 })();

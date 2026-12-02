@@ -115,6 +115,6 @@
   const passer = () => { if (prevu) return; prevu = true; requestAnimationFrame(() => { prevu = false; poser().catch(() => {}); }); };
   document.addEventListener('turbo:load', passer);
   document.addEventListener('turbo:frame-load', passer);
-  new MutationObserver(passer).observe(document.documentElement, { childList: true, subtree: true });
+  (window.__extUlyssSurveiller || ((f, o) => new MutationObserver(f).observe(document.documentElement, o && o.attributs ? { childList: true, subtree: true, attributes: true, attributeFilter: o.attributs } : { childList: true, subtree: true })))(passer);
   passer();
 })();

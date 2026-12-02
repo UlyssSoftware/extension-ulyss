@@ -9,7 +9,7 @@ var BASE = 'https://raw.githubusercontent.com/UlyssSoftware/extension-ulyss/main
 // « reference » = l'empreinte du commit qui contient les fichiers de la version (donnée par version.json) : adresse figée, sans cache à attendre.
 function baseFichiers(reference) { return 'https://cdn.jsdelivr.net/gh/UlyssSoftware/extension-ulyss@' + reference + '/fichiers/'; }
 var DOSSIER = 'ulyss-chiffrage-extension';
-var DELAI = 5 * 60 * 1000;           // entre deux vérifications automatiques (la liste des versions ne pèse rien)
+var DELAI = 15 * 60 * 1000;          // entre deux vérifications automatiques (5 min jusqu'au 02/12/2026 ; 15 min après l'audit des ressources)
 var DELAI_ECHEC = 2 * 60 * 1000;     // après un échec, on réessaie plus tôt
 var CLE = 'gc-maj';
 
@@ -173,7 +173,7 @@ function envoyerRdv(donnees, cible) {
     // Serveur /extension-ulyss/ : un sous-dossier par action (25/11/2026). cible « rappel » → rappel-demenagement/rappel.php
     // cible « charge » → charge/index.php (taux de charge du Planning, 26/11/2026)
     // cibles « avis » → avis/index.php (module Avis clients) et « demande-avis » → demande-avis/avis.php (26/11/2026)
-    var DOSSIERS = { rappel: 'rappel-demenagement/rappel.php', charge: 'charge/index.php', avis: 'avis/index.php', 'demande-avis': 'demande-avis/avis.php', deplacement: 'deplacement/index.php', modules: 'modules/index.php', prix: 'prix/index.php', commercial: 'commercial/index.php', tableaux: 'tableaux/index.php', projet: 'projet/index.php', factures: 'factures/index.php' };
+    var DOSSIERS = { rappel: 'rappel-demenagement/rappel.php', charge: 'charge/index.php', avis: 'avis/index.php', 'demande-avis': 'demande-avis/avis.php', deplacement: 'deplacement/index.php', modules: 'modules/index.php', prix: 'prix/index.php', commercial: 'commercial/index.php', tableaux: 'tableaux/index.php', projet: 'projet/index.php', factures: 'factures/index.php', maintenances: 'maintenances/index.php' };
     var url = DOSSIERS[cible] ? String(c.url).replace(/confirmation-rdv\/envoyer\.php$/, DOSSIERS[cible]) : c.url;
     return fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Cle': c.cle }, body: JSON.stringify(donnees || {}), cache: 'no-store' })
       .then(function (rep) { return rep.text().then(function (t) { var j = null; try { j = JSON.parse(t); } catch (e) {} return { ok: true, statut: rep.status, corps: j, brut: j ? '' : t.slice(0, 300) }; }); });
