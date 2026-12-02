@@ -31,7 +31,7 @@
     ['Relation client', '#1d4fd7', ['communication-requests', 'after_sales-requests']],
     ['Devis et dossiers', '#be185d', ['proposals-list', 'to_be_processed-contracts', 'follow_up-contracts']],
     ['Stationnement', '#7c3aed', ['waiting_authorizations-parking_decrees', 'authorizations_needed-parking_decrees']],
-    ['Exploitation', '#0f766e', ['need_planning-contracts', 'movings-to-plan', 'movings-to-store', 'external-needs', 'validated_waiting-contracts', 'validities']],
+    ['Exploitation', '#0f766e', ['need_planning-contracts', 'movings-to-plan', 'movings-to-store', 'external-needs', 'validated_waiting-contracts', 'validities', 'x-maintenances']],
     ['Personnel', '#0369a1', ['current-unavailabilities', 'indisponibilities', 'temporary-workers']],
     ['Facturation', '#b45309', ['late_payment-contracts', 'manual-invoices']],
     ['Stockage', '#4d7c0f', ['furniture-storage-occupation-rates', 'self-storage-occupation-rates']],
@@ -801,10 +801,10 @@
   };
   const NOMS_PROFILS = { assistant: 'Assistante', direction: 'Direction', commercial: 'Commercial', exploitation: 'Exploitation', comptability: 'Comptabilité', stockage: 'Stockage' };
   const TITRES_LONGS = { 'communication-requests': 'Échanges client', 'after_sales-requests': 'Demandes de SAV', 'waiting_authorizations-parking_decrees': 'Demandes d\'autorisation à effectuer', 'authorizations_needed-parking_decrees': 'Arrêtés en attente de réception', 'external-needs': 'Besoins externes < 90 j', 'validated_waiting-contracts': 'Dossiers validés mais en attente', 'late_payment-contracts': 'Règlements en attente depuis plus de 30 jours', 'need_planning-contracts': 'Devis à mettre au planning', 'manual-invoices': 'Factures non envoyées', 'in-progress-figures': 'En cours (encours, paiements)', 'sales-figures': 'Chiffre d\'affaires', 'cumulative-sales-figures': 'Chiffre d\'affaires cumulé', 'cumulative-self-stockage-figures': 'Chiffre d\'affaires cumulé self-stockage', 'temporary-workers': 'Journées d\'intérim', 'proposals-list': 'Devis acceptés', 'to_be_processed-contracts': 'Dossiers à traiter', 'follow_up-contracts': 'Dossiers à relancer (Ulyss)', 'conversion-rate': 'Taux de transformation (calcul Limo Dem)', 'movings-to-plan': 'Déménagements à planifier', 'movings-to-store': 'Déménagements à placer au garde-meuble', 'validities': 'Validités', 'current-unavailabilities': 'Arrêts en cours', 'indisponibilities': 'Journées d\'absence', 'furniture-storage-occupation-rates': 'Taux d\'occupation garde-meuble', 'self-storage-occupation-rates': 'Taux d\'occupation self-stockage',
-    'x-relances': 'Devis à relancer (15 à 60 jours)', 'x-activite': 'Activité commerciale du mois', 'x-niveau-prix': 'Niveau de prix (écart à la grille)' };
-  const EXTENSION = ['x-relances', 'x-activite', 'x-niveau-prix'];
-  Object.assign(COURTS, { 'x-relances': 'À relancer', 'x-activite': 'Activité du mois', 'x-niveau-prix': 'Niveau de prix' });
-  Object.assign(ICONES, { 'x-relances': '<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/><path d="M12 8v4l3 2"/>', 'x-activite': '<path d="M4 19V5M4 19h16M8 15v-3M12 15V8M16 15v-5"/>', 'x-niveau-prix': '<path d="M12 3v18M7 8h7.5a3 3 0 0 1 0 6H8"/>' });
+    'x-relances': 'Devis à relancer (15 à 60 jours)', 'x-activite': 'Activité commerciale du mois', 'x-niveau-prix': 'Niveau de prix (écart à la grille)', 'x-maintenances': 'Maintenances prévues' };
+  const EXTENSION = ['x-relances', 'x-activite', 'x-niveau-prix', 'x-maintenances'];
+  Object.assign(COURTS, { 'x-maintenances': 'Maintenances', 'x-relances': 'À relancer', 'x-activite': 'Activité du mois', 'x-niveau-prix': 'Niveau de prix' });
+  Object.assign(ICONES, { 'x-maintenances': '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>', 'x-relances': '<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/><path d="M12 8v4l3 2"/>', 'x-activite': '<path d="M4 19V5M4 19h16M8 15v-3M12 15V8M16 15v-5"/>', 'x-niveau-prix': '<path d="M12 3v18M7 8h7.5a3 3 0 0 1 0 6H8"/>' });
   const cleNom = (n) => String(n || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   let tableau = null, preuveAdmin = '';
   async function serveurTableaux(donnees) {
@@ -854,6 +854,61 @@
     const colonnes = [{ nom: 'Créé le', genre: 'date' }, { nom: 'Numéro', genre: 'numero' }, { nom: 'Client', genre: 'client' }, { nom: 'Opération', genre: 'texte' }, { nom: 'Tarif HT', genre: 'montant' }].concat(id ? [] : [{ nom: 'Commercial', genre: 'texte' }]);
     return blocVide('x-relances', { titre: 'Devis à relancer' + (id ? '' : ' · tous les commerciaux'), table: true, figure: false, colonnes, lignes, total: lignes.length, info: 'Devis toujours en « Devisé », créés il y a 15 à 60 jours' + (id ? ', suivis par ' + personne : (personne ? ' — ' + personne + ' n\'est pas dans la liste des commerciaux d\'Ulyss : tous les commerciaux sont affichés' : '')) + '. Au-delà de 60 jours, un devis est compté perdu.' });
   }
+  /* 02/12/2026, 7 h 36 (Guillaume) : « Ajoute dans dashboard V2 un bloc dans Exploitation pour les maintenances prévues dans
+     le futur. » Relevé production (lecture seule) : pas de liste générale des maintenances dans Ulyss ; elles sont rangées
+     véhicule par véhicule (/vehicules/<id>/maintenances : Date · Libellé · Coûts · Documents · État — Nouveau, En cours,
+     En attente, Effectué ; le filtre de date d'Ulyss ne filtre pas). On lit la liste des véhicules (/vehicules/filter, Str ·
+     Immatriculation · Type…) puis les maintenances de chacun (75 véhicules ≈ 3 s, 4 à la fois) et on garde celles dont la
+     date est aujourd'hui ou plus tard. Gardé 15 min dans l'onglet. Rien n'est écrit. */
+  const CLE_MAINT = 'ext-ulyss-dashboard2-maintenances';
+  async function blocMaintenances() {
+    let lignes = null;
+    try { const c = JSON.parse(sessionStorage.getItem(CLE_MAINT) || 'null'); if (c && Date.now() - c.t < 15 * 60000) lignes = c.lignes; } catch (e) {}
+    if (!lignes) {
+      const page = async (u) => new DOMParser().parseFromString(await (await fetch(u, { credentials: 'same-origin' })).text(), 'text/html');
+      const vehicules = [], vus = new Set();
+      for (let p = 1; p <= 30; p++) {
+        const d = await page('/vehicules/filter?page=' + p);
+        const col = {}; [...d.querySelectorAll('thead th')].forEach((th, i) => { col[propre(th.textContent).toLowerCase()] = i; });
+        let neufs = 0;
+        d.querySelectorAll('tbody tr').forEach((tr) => {
+          const a = [...tr.querySelectorAll('a[href]')].map((x) => x.getAttribute('href')).find((h) => /^\/vehicules\/\d+$/.test(h));
+          const id = a && a.match(/\d+/)[0]; if (!id || vus.has(id)) return; vus.add(id); neufs++;
+          const v = (n, def) => { const i = col[n] !== undefined ? col[n] : def; return tr.cells[i] ? propre(tr.cells[i].textContent) : ''; };
+          vehicules.push({ id, ste: v('str', 0), immat: v('immatriculation', 1), type: v('type', 2) });
+        });
+        if (!neufs) break;
+      }
+      const auj = isoJ(new Date()), iso = (t) => { const m = String(t).match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? m[3] + '-' + m[2] + '-' + m[1] : ''; };
+      lignes = []; let i = 0;
+      const ouvrier = async () => {
+        while (i < vehicules.length) {
+          const v = vehicules[i++];
+          for (let p = 1; p <= 5; p++) {
+            let d; try { d = await page('/vehicules/' + v.id + '/maintenances' + (p > 1 ? '?page=' + p : '')); } catch (e) { break; }
+            const rows = [...d.querySelectorAll('tbody tr')].filter((tr) => tr.cells.length >= 5 && propre(tr.cells[0].textContent));
+            rows.forEach((tr) => {
+              const c = [...tr.cells].map((td) => propre(td.textContent)), date = iso(c[0]);
+              if (!date || date < auj) return;
+              const lien = [...tr.querySelectorAll('a[href]')].map((x) => x.getAttribute('href')).find((h) => /\/maintenances\/\d+/.test(h)) || '/vehicules/' + v.id + '/maintenances';
+              lignes.push({ date, ste: v.ste, immat: v.immat, type: v.type, libelle: c[1], cout: c[2], etat: c[4], href: lien });
+            });
+            if (rows.length < 10) break;
+          }
+        }
+      };
+      await Promise.all([ouvrier(), ouvrier(), ouvrier(), ouvrier()]);
+      lignes.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+      try { sessionStorage.setItem(CLE_MAINT, JSON.stringify({ t: Date.now(), lignes })); } catch (e) {}
+    }
+    const ton = (e) => (/effectu/i.test(e) ? 'fini' : /cours/i.test(e) ? 'attente' : /attente/i.test(e) ? 'attente' : 'neuf');
+    const colonnes = [{ nom: 'Date', genre: 'date' }, { nom: 'Véhicule', genre: 'texte' }, { nom: 'Type', genre: 'type' }, { nom: 'Libellé', genre: 'texte' }, { nom: 'Coût', genre: 'montant' }, { nom: 'État', genre: 'etat' }];
+    return blocVide('x-maintenances', {
+      titre: 'Maintenances prévues', table: true, figure: false, colonnes, total: lignes.length,
+      lignes: lignes.map((m) => ({ ste: STES[m.ste] ? m.ste : '', couleur: '', href: m.href, dossier: '', cellules: [{ t: m.date.split('-').reverse().join('/') }, { t: m.immat }, { t: m.type }, { t: m.libelle }, { t: m.cout }, { t: m.etat, ton: ton(m.etat) }] })),
+      info: lignes.length ? 'Maintenances des véhicules datées d\'aujourd\'hui ou plus tard (fiches véhicules d\'Ulyss)' : 'Aucune maintenance datée d\'aujourd\'hui ou plus tard dans les fiches véhicules d\'Ulyss'
+    });
+  }
   async function blocActivite(personne) {
     const d = await lireReleve();
     if (!d) return blocVide('x-activite', { erreur: 'relevé des dossiers pas encore disponible (module « Relevé des dossiers »)' });
@@ -887,7 +942,7 @@
       info: lignes.length ? fr(lignes.length) + ' devis chiffrés à la grille depuis le ' + String(px.depuis || '').split('-').reverse().join('/') + ', écart moyen ' + (moy >= 0 ? '+' : '−') + fr(Math.abs(moy * 100), 1) + ' %' + (id ? ', suivis par ' + personne : '') + '. Les plus en dessous de la grille sont listés.' : 'Aucun devis chiffré à la grille depuis la mise en service du module' + (px.depuis ? ' (' + String(px.depuis).split('-').reverse().join('/') + ')' : '') + '.',
     });
   }
-  function blocExtension(id, personne) { return id === 'x-relances' ? blocRelances(personne) : id === 'x-activite' ? blocActivite(personne) : id === 'x-niveau-prix' ? blocNiveauPrix(personne) : Promise.resolve(blocVide(id, { erreur: 'bloc inconnu' })); }
+  function blocExtension(id, personne) { if (id === 'x-maintenances') return blocMaintenances(); return id === 'x-relances' ? blocRelances(personne) : id === 'x-activite' ? blocActivite(personne) : id === 'x-niveau-prix' ? blocNiveauPrix(personne) : Promise.resolve(blocVide(id, { erreur: 'bloc inconnu' })); }
   // --- composition (Guillaume, avec le code d'accès) ---
   function ouvrirComposeur() {
     const racine = ecran && ecran.shadowRoot; if (!racine || racine.querySelector('.compo-voile')) return;
@@ -1012,7 +1067,9 @@
       profil = { ...p, structures: p.structures.map((x) => [x[0], nomSte(x[1])]), profils: (tableau ? [['perso', 'Mon tableau']] : []).concat(p.profils), scope: choix.scope === 'perso' ? 'perso' : p.scope };
       try { localStorage.setItem(CLE_CHOIX, JSON.stringify({ scope: choix.scope || '', ste: choix.ste || '', vu: !!choix.vu })); } catch (e) {}
       const sid = (u) => (choix.ste ? u + (u.indexOf('?') >= 0 ? '&' : '?') + 'structure_id=' + encodeURIComponent(choix.ste) : u);
-      const liste = profil.scope === 'perso' ? tableau.blocs.map((x) => ({ id: x.id, src: CATALOGUE[x.id] ? sid(CATALOGUE[x.id]) : '', large: x.t === 'plein', perso: true })) : p.cadres, lus = new Array(liste.length); let i = 0;
+      // 02/12/2026 : bloc « Maintenances prévues » (extension) ajouté au profil Exploitation d'Ulyss.
+      const cadresProfil = p.scope === 'exploitation' && !p.cadres.some((c) => c.id === 'x-maintenances') ? p.cadres.concat([{ id: 'x-maintenances', src: '', large: false }]) : p.cadres;
+      const liste = profil.scope === 'perso' ? tableau.blocs.map((x) => ({ id: x.id, src: CATALOGUE[x.id] ? sid(CATALOGUE[x.id]) : '', large: x.t === 'plein', perso: true })) : cadresProfil, lus = new Array(liste.length); let i = 0;
       const ouvrier = async () => { while (i < liste.length) { const n = i++, b = liste[n]; try { if (/^x-/.test(b.id)) lus[n] = await blocExtension(b.id, utilisateur); else if (!b.src) throw new Error('bloc inconnu d\'Ulyss'); else lus[n] = lireBloc(b.id, await html(b.src, b.id)); } catch (e) { lus[n] = { id: b.id, titre: COURTS[b.id] || b.id, total: null, colonnes: [], lignes: [], chiffres: [], graphiques: [], menus: [], gros: '', note: '', erreur: String(e.message || e) }; } lus[n].src = b.src; lus[n].large = b.large; if (b.perso) lus[n].demi = !b.large; } };
       await Promise.all([ouvrier(), ouvrier(), ouvrier()]);
       lus.forEach((b) => { if (b.id === 'conversion-rate' && !b.erreur) Object.assign(b, { gros: '…', note: 'calcul en cours…', graphiques: [], menus: [] }); });
