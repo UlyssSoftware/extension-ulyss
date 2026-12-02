@@ -145,12 +145,14 @@
     if (!f || !sel) throw new Error('formulaire de modification introuvable');
     return { f, suivis: [...sel.options].filter((o) => o.selected).map((o) => ({ id: o.value, nom: propre(o.textContent) })) };
   }
+  let derniereEdition = null;   // formulaire relu à la dernière vérification : évite une lecture avant chaque envoi
   async function enregistrerSuivis(base, ids) {
-    const { f } = await lireEdition(base);
+    const { f } = derniereEdition && derniereEdition.base === base ? derniereEdition : await lireEdition(base);
     const fd = new FormData(f), cle = 'service_request[collaborator_ids][]';
     fd.delete(cle); fd.append(cle, ''); ids.forEach((id) => fd.append(cle, id));
     const r = await fetch(f.getAttribute('action'), { method: 'POST', body: fd, credentials: 'same-origin', headers: { Accept: 'text/vnd.turbo-stream.html, text/html' } });
     const relu = await lireEdition(base);   // relecture obligatoire : seul l'état relu fait foi
+    derniereEdition = { base, f: relu.f };
     const voulu = [...ids].sort().join(','), obtenu = relu.suivis.map((x) => x.id).sort().join(',');
     if (voulu !== obtenu) throw new Error('Ulyss n\'a pas gardé la modification (réponse ' + r.status + ')');
     return relu.suivis;
@@ -174,10 +176,41 @@
     boite.innerHTML = '<div class="ext-bx-t"><span>En suivi — un clic ajoute ou retire, enregistré aussitôt</span><span class="ext-bx-etat"></span></div><div class="ext-bx-l"><span class="ext-bx-m">Lecture des personnes en suivi…</span></div>';
     const titre = modale.querySelector('h2'); (titre || modale.firstElementChild || modale).insertAdjacentElement(titre ? 'afterend' : 'afterbegin', boite);
     const zone = boite.querySelector('.ext-bx-l'), etat = boite.querySelector('.ext-bx-etat');
-    let suivis = [], liste = [], occupe = false;
+    /* 02/12/2026, 6 h 51 (Guillaume) : « c'est vraiment super long quand je sélectionne une personne avant de pouvoir en
+       sélectionner ou désélectionner une autre ». Avant : chaque clic attendait trois échanges avec Ulyss (lecture, envoi,
+       relecture). Désormais le clic change la vignette tout de suite (choix « voulu ») ; l'enregistrement part UNE fois,
+       0,9 s après le dernier clic, avec la liste finale (envoi + relecture de vérification), ou aussitôt si le message est
+       envoyé. Clics pendant un enregistrement : un nouvel envoi suit, avec le dernier choix. */
+    let suivis = [], liste = [], voulu = null, minuteur = null, enCours = null;
     const dire = (t, rouge) => { etat.textContent = t; etat.style.color = rouge ? '#b42318' : '#2a9d8f'; };
+    const noms = (ids) => ids.map((id) => ((liste.find((p) => p.id === id) || suivis.find((p) => p.id === id) || {}).nom || id)).join(', ');
+    const enregistrer = async () => {
+      clearTimeout(minuteur); minuteur = null;
+      if (enCours) { await enCours; if (!minuteur && voulu) return enregistrer(); return; }
+      if (!voulu) return;
+      const cible = [...voulu], avant = suivis.map((x) => x.id);
+      if (cible.slice().sort().join() === avant.slice().sort().join()) { voulu = null; peindre(); dire('Rien à changer.'); return; }
+      dire('Enregistrement…');
+      enCours = (async () => {
+        try {
+          suivis = await enregistrerSuivis(base, cible);
+          const plus = cible.filter((x) => !avant.includes(x)), moins = avant.filter((x) => !cible.includes(x));
+          dire('Enregistré' + (plus.length ? ' · en suivi : ' + noms(plus) : '') + (moins.length ? ' · retiré : ' + noms(moins) : '') + '.');
+          rafraichirAvatars(base);
+        } catch (x) {
+          dire(x.message + '.', true);
+          try { const e = await lireEdition(base); suivis = e.suivis; derniereEdition = { base, f: e.f }; } catch (y) {}
+        }
+        if (voulu && voulu.slice().sort().join() === cible.slice().sort().join()) voulu = null;
+        enCours = null; peindre();
+      })();
+      await enCours;
+      if (voulu && !minuteur) return enregistrer();   // clics faits pendant l'envoi
+    };
+    // Message envoyé avant la fin du délai : on enregistre tout de suite.
+    modale.addEventListener('submit', () => { if (minuteur || voulu) enregistrer(); }, true);
     const peindre = () => {
-      const ids = new Set(suivis.map((x) => x.id));
+      const ids = new Set(voulu || suivis.map((x) => x.id));
       const tous = liste.concat(suivis.filter((x) => !liste.some((p) => p.id === x.id)).map((x) => ({ id: x.id, nom: x.nom, poste: 'hors bureaux', photo: '' })));
       zone.replaceChildren();
       tous.forEach((p) => {
@@ -186,20 +219,19 @@
         if (p.photo) { const im = document.createElement('img'); im.src = p.photo; im.alt = ''; b.appendChild(im); }
         else { const i = document.createElement('div'); i.className = 'ini'; i.textContent = initiales(p.nom); b.appendChild(i); }
         const n = document.createElement('span'); n.textContent = p.nom; b.appendChild(n);
-        b.addEventListener('click', async (e) => {
-          e.preventDefault(); e.stopPropagation(); if (occupe) return; occupe = true;
-          const voulu = ids.has(p.id) ? suivis.map((x) => x.id).filter((x) => x !== p.id) : suivis.map((x) => x.id).concat(p.id);
-          zone.style.opacity = '.5'; dire('Enregistrement…');
-          try { suivis = await enregistrerSuivis(base, voulu); dire(ids.has(p.id) ? p.nom + ' retiré du suivi.' : p.nom + ' mis en suivi.'); rafraichirAvatars(base); }
-          catch (x) { dire(x.message + '.', true); try { suivis = (await lireEdition(base)).suivis; } catch (y) {} }
-          zone.style.opacity = ''; occupe = false; peindre();
+        b.addEventListener('click', (e) => {
+          e.preventDefault(); e.stopPropagation();
+          const actuel = voulu || suivis.map((x) => x.id);
+          voulu = actuel.includes(p.id) ? actuel.filter((x) => x !== p.id) : actuel.concat(p.id);
+          peindre(); dire('Modification à enregistrer…');
+          clearTimeout(minuteur); minuteur = setTimeout(enregistrer, 900);
         });
         zone.appendChild(b);
       });
       if (!tous.length) zone.innerHTML = '<span class="ext-bx-m">Personne en suivi.</span>';
     };
     let relue = false;
-    Promise.all([lireEdition(base), bureaux((l) => { liste = l; relue = true; peindre(); }).catch(() => [])]).then(([e, l]) => { suivis = e.suivis; if (!relue) liste = l; peindre(); })
+    Promise.all([lireEdition(base), bureaux((l) => { liste = l; relue = true; peindre(); }).catch(() => [])]).then(([e, l]) => { suivis = e.suivis; derniereEdition = { base, f: e.f }; if (!relue) liste = l; peindre(); })
       .catch((x) => { zone.innerHTML = '<span class="ext-bx-m">Suivi illisible : ' + propre(x.message) + '.</span>'; });
   }
 
