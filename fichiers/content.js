@@ -954,7 +954,11 @@
       var d = new DOMParser().parseFromString(t.replace(/<\/?template>/g, ''), 'text/html'), v = {}, n = 0, sansRef = [], rq = 0, pl50 = 0;
       var act = [].slice.call(d.querySelectorAll('select[name$="[activity]"]')).filter(function (s) { return s.form && (s.form.getAttribute('action') || '').indexOf('/' + ev.item) >= 0; })[0];
       var deplacement = act ? act.value === 'moving' : trajet;
-      var rendre = function (o) { o.deplacement = deplacement; return o; };
+      // 03/12/2026 : localité du lieu de l'étape (option choisie du champ « Lieu », ex. « … 87400 EYBOULEUF , France »).
+      var pl = [].slice.call(d.querySelectorAll('select[name$="[place_id]"]')).filter(function (s) { return s.form && (s.form.getAttribute('action') || '').indexOf('/' + ev.item) >= 0; })[0];
+      var opt = pl && pl.selectedOptions[0] && pl.selectedOptions[0].value ? pl.selectedOptions[0].textContent.replace(/\s+/g, ' ').trim() : '';
+      var loc = opt.match(/(\d{5})\s+([^,]+?)\s*(?:,[^,]*)?$/);
+      var rendre = function (o) { o.deplacement = deplacement; if (loc) o.lieu = { cp: loc[1], ville: loc[2].trim() }; return o; };
       [].slice.call(d.querySelectorAll('select[name*="schedule_vehicules_attributes"][name*="vehicule_type_id"]')).forEach(function (s) {
         if (!s.form || (s.form.getAttribute('action') || '').indexOf('/' + ev.item) < 0) return;
         var type = s.selectedOptions[0] ? s.selectedOptions[0].textContent : '';
@@ -997,6 +1001,78 @@
     });
     return { nuits: nuits, detail: morceaux.join(' · ') + ' — hors L, GM, 87, 19, 23 : une nuit et un repas du soir par personne' };
   }
+  /* ---------- Kilomètres par les localités (Guillaume, 03/12/2026, 12 h 53 – 12 h 58) ----------
+     « ne pas regarder les kilomètres du dossier mais plutôt les kilomètres directement des différents points présents sur une
+     journée… un repère pour dire que les véhicules rentrent au dépôt le soir… tu comptes ensuite les différents allers-retours. »
+     « Un seul dépôt pour tous à Panazol… ne fais pas chercher l'adresse exacte, mais juste la localité. Tous les véhicules comptent.
+     Ne prends pas en compte déplacement ou pas. Ce qui compte, c'est les points, la distance entre les points… Le monte-meuble, tu
+     comptes les kilomètres uniquement s'ils sont présents au point de chargement et au point de livraison. S'ils ne sont présents
+     qu'au point de chargement, tu ne comptes pas de frais supplémentaires. »
+     Circuit d'un jour : départ de Panazol (ou de la dernière localité de la veille si l'équipe n'est pas rentrée), localités des
+     étapes dans l'ordre des heures, retour à Panazol si l'équipe rentre — même règle que les frais de déplacement (dernière
+     destination du jour L, GM, 87, 19 ou 23, ou aucun trajet). Localités situées par geo.api.gouv.fr (centre de la commune),
+     distances routières par OSRM ; les deux gardés sur le poste. Véhicules : par taille, le plus grand nombre présent sur une
+     étape du jour. Monte-meubles : kilomètres entre la première et la dernière localité du jour où il est présent, s'il y en a
+     au moins deux différentes. Échec (localité introuvable, service muet) → ancien calcul (distance du dossier × 2), signalé. */
+  var DEPOT = { cp: '87350', ville: 'PANAZOL' };
+  var normVille = function (t) { return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().replace(/[^A-Z]/g, ''); };
+  var memoLocal = function (cle) { try { return JSON.parse(localStorage.getItem(cle) || '{}') || {}; } catch (e) { return {}; } };
+  var garderLocal = function (cle, v) { try { localStorage.setItem(cle, JSON.stringify(v)); } catch (e) {} };
+  function situer(lieu) {
+    var memo = memoLocal('ext-ulyss-communes'), k = lieu.cp + '|' + normVille(lieu.ville);
+    if (memo[k]) return Promise.resolve(memo[k]);
+    return fetch('https://geo.api.gouv.fr/communes?codePostal=' + lieu.cp + '&fields=nom,centre,code').then(function (r) { return r.ok ? r.json() : Promise.reject(); }).then(function (l) {
+      var c = l.filter(function (x) { return normVille(x.nom) === normVille(lieu.ville); })[0] || (l.length === 1 ? l[0] : null);
+      if (!c || !c.centre) return Promise.reject(new Error('localité introuvable : ' + lieu.cp + ' ' + lieu.ville));
+      var o = { code: c.code, nom: c.nom, xy: c.centre.coordinates }; memo = memoLocal('ext-ulyss-communes'); memo[k] = o; garderLocal('ext-ulyss-communes', memo); return o;
+    });
+  }
+  function distances(points) {   // points uniques [{code, xy}] → km[codeA + '-' + codeB]
+    var memo = memoLocal('ext-ulyss-distances'), manque = false;
+    points.forEach(function (a) { points.forEach(function (b) { if (a.code !== b.code && memo[a.code + '-' + b.code] === undefined) manque = true; }); });
+    if (!manque) return Promise.resolve(memo);
+    return fetch('https://router.project-osrm.org/table/v1/driving/' + points.map(function (p) { return p.xy.join(','); }).join(';') + '?annotations=distance').then(function (r) { return r.ok ? r.json() : Promise.reject(); }).then(function (o) {
+      if (!o.distances) return Promise.reject(new Error('distances non calculées'));
+      memo = memoLocal('ext-ulyss-distances');
+      points.forEach(function (a, i) { points.forEach(function (b, j) { if (i !== j && o.distances[i][j] != null) memo[a.code + '-' + b.code] = Math.round(o.distances[i][j] / 100) / 10; }); });
+      garderLocal('ext-ulyss-distances', memo); return memo;
+    });
+  }
+  function calculerCircuits(evs, vehs) {
+    var aSituer = [DEPOT];
+    vehs.forEach(function (v) { if (v && v.lieu) aSituer.push(v.lieu); });
+    if (aSituer.length === 1) return Promise.resolve(null);   // aucune étape avec un lieu : on garde l'ancien calcul
+    var cles = {}, uniques = aSituer.filter(function (l) { var k = l.cp + '|' + normVille(l.ville); if (cles[k]) return false; cles[k] = 1; return true; });
+    return Promise.all(uniques.map(situer)).then(function (situes) {
+      var parCle = {}; uniques.forEach(function (l, i) { parCle[l.cp + '|' + normVille(l.ville)] = situes[i]; });
+      var pts = situes.filter(function (p, i, t) { return t.findIndex(function (q) { return q.code === p.code; }) === i; });
+      return distances(pts).then(function (km) {
+        var depot = parCle[DEPOT.cp + '|' + normVille(DEPOT.ville)], d = function (a, b) { return a.code === b.code ? 0 : (km[a.code + '-' + b.code] || 0); };
+        var jours = {}; evs.forEach(function (e, i) { (jours[e.jour] = jours[e.jour] || []).push(i); });
+        var pos = depot, lieuEquipe = '', res = [];
+        Object.keys(jours).map(Number).sort(function (a, b) { return a - b; }).forEach(function (j) {
+          var idx = jours[j].slice().sort(function (a, b) { return evs[a].debut < evs[b].debut ? -1 : evs[a].debut > evs[b].debut ? 1 : 0; });
+          var seq = [pos], mm = [], vehJ = {}, mmNb = 0;
+          idx.forEach(function (i) {
+            var e = evs[i], v = vehs[i] || {};
+            var m = String(e.nom || '').split('>'); if (m.length > 1 && m[m.length - 1].trim()) lieuEquipe = m[m.length - 1].trim();
+            Object.keys(v.parCapacite || {}).forEach(function (c) { vehJ[c] = Math.max(vehJ[c] || 0, v.parCapacite[c]); });
+            if (!v.lieu) return;
+            var p = parCle[v.lieu.cp + '|' + normVille(v.lieu.ville)];
+            if (seq[seq.length - 1].code !== p.code) seq.push(p);
+            if (e.mm) { mm.push(seq.length - 1); mmNb = Math.max(mmNb, e.mm); }
+          });
+          var retour = !lieuEquipe || RETOUR_MAISON.test(lieuEquipe);
+          if (retour && seq[seq.length - 1].code !== depot.code) seq.push(depot);
+          var total = 0; for (var k = 1; k < seq.length; k++) total += d(seq[k - 1], seq[k]);
+          var kmMM = 0; if (mm.length && mm[mm.length - 1] > mm[0]) for (var q = mm[0] + 1; q <= mm[mm.length - 1]; q++) kmMM += d(seq[q - 1], seq[q]);
+          res.push({ jour: j, noms: seq.map(function (p) { return p.nom; }), km: Math.round(total), retour: retour, vehicules: vehJ, mm: mmNb, kmMM: Math.round(kmMM) });
+          pos = retour ? depot : seq[seq.length - 1];
+        });
+        return res;
+      });
+    });
+  }
   function construireLignes(evs, vehs, bandeau, avecDossier) {
     var groupes = [], lignes = [], id = 1, maxi = {}, parCle = {};
     var ajoute = function (g, type, nb, q, note) {
@@ -1032,11 +1108,23 @@
       ajoute(gf, 'nuit', 1, frais.nuits, 'équipe qui ne rentre pas le soir');
       ajoute(gf, 'repas', 1, frais.nuits, 'équipe qui ne rentre pas le soir');
     }
+    var circuits = vehs && vehs.circuits;
+    if (circuits && circuits.length) {
+      var gk = { id: groupes.length + 1, origine: 'prep', titre: 'Kilomètres', detail: circuits.map(function (c) { return 'J' + c.jour + ' : ' + c.noms.join(' → ') + ' (' + fr(c.km) + ' km' + (c.retour ? '' : ', équipe sur place') + ')'; }).join(' · ') + ' — centres des localités, dépôt de Panazol' };
+      var cumul = {};
+      circuits.forEach(function (c) {
+        Object.keys(c.vehicules).forEach(function (cap) { if (!c.km || !c.vehicules[cap]) return; var k = cap + '|' + c.vehicules[cap]; cumul[k] = cumul[k] || { type: 'k' + cap, nb: c.vehicules[cap], km: 0, j: [] }; cumul[k].km += c.km; cumul[k].j.push('J' + c.jour); });
+        if (c.kmMM && c.mm) { var k2 = 'mm|' + c.mm; cumul[k2] = cumul[k2] || { type: 'mmkm', nb: c.mm, km: 0, j: [] }; cumul[k2].km += c.kmMM; cumul[k2].j.push('J' + c.jour); }
+      });
+      Object.keys(cumul).forEach(function (k) { var x = cumul[k]; ajoute(gk, x.type, x.nb, x.km, x.j.join(', ') + (x.type === 'mmkm' ? ' — entre ses lieux de la journée' : '')); });
+      if (Object.keys(cumul).length) groupes.push(gk);
+    }
     if (!avecDossier) return { groupes: groupes, lignes: lignes };   // volume, distance et valeur déclarée ne se comptent qu'une fois
     var d = { id: groupes.length + 1, origine: 'prep', titre: 'Postes du dossier', detail: 'volume, distance, valeur déclarée et panneaux lus sur le dossier' };
     // Règle de Guillaume du 27/11/2026 : des kilomètres seulement pour les véhicules présents dans une étape « Déplacement »
     // (ceux qui font la route). Sans étape de déplacement, aucun kilomètre n'est compté.
-    if (bandeau.km > 0) Object.keys(maxi).forEach(function (c) { ajoute(d, 'k' + c, maxi[c], bandeau.km * 2); });
+    // Depuis le 03/12/2026 : kilomètres par les localités (ci-dessus). Repli sur l'ancien calcul si elles n'ont pas pu être situées.
+    if (!(circuits && circuits.length) && bandeau.km > 0) Object.keys(maxi).forEach(function (c) { ajoute(d, 'k' + c, maxi[c], bandeau.km * 2, vehs && vehs.circuitsErreur ? 'localités non situées (' + vehs.circuitsErreur + ') : distance du dossier × 2, à vérifier' : ''); });
     if (bandeau.volume > 0) ajoute(d, 'loc', 1, bandeau.volume);
     if (bandeau.volume > 0) ajoute(d, 'emb', 1, bandeau.volume);   // fourniture d'emballage : au m³, comme la location de matériel
     if (bandeau.valeur > 0) ajoute(d, 'gar', 1, bandeau.valeur);
@@ -1124,7 +1212,7 @@
       var premier = parPhase.reduce(function (a, evs) { return a || evs[0]; }, null);
       if (!premier) { $('sous').textContent = 'Aucun moyen trouvé dans la pré-planification de ce dossier.'; return; }
       var societe = societeDe(premier);
-      return Promise.all([Promise.all(parPhase.map(function (evs) { return Promise.all(evs.map(lireVehicules)); })), memoire('grille-' + societe), memoire('dossier-' + premier.numero), lirePanneauxDossier(premier.url)]).then(function (r) {
+      return Promise.all([Promise.all(parPhase.map(function (evs) { return Promise.all(evs.map(lireVehicules)).then(function (vs) { return calculerCircuits(evs, vs).then(function (c) { vs.circuits = c; return vs; }, function (e) { vs.circuitsErreur = String((e && e.message) || 'service muet').slice(0, 80); return vs; }); }); })), memoire('grille-' + societe), memoire('dossier-' + premier.numero), lirePanneauxDossier(premier.url)]).then(function (r) {
         bandeau.panneaux = r[3];
         etat = { societe: societe, numero: premier.numero, grille: societe, saison: 1, suivant: 1000, phase: 0, unite: 'h' };   // durées affichées en heures et minutes par défaut
         etat.phases = liens.map(function (ph, i) {
