@@ -128,7 +128,7 @@
     .corps{padding:12px 22px 16px;max-height:70vh;overflow:auto}
     .grille{display:grid;grid-template-columns:64px repeat(5,1fr);gap:8px;align-items:stretch}
     .ent{font-size:11px;color:#94a3b8;text-align:center;font-weight:600;letter-spacing:.6px;text-transform:uppercase;padding-bottom:2px}
-    .sem{font-size:11px;color:#94a3b8;display:flex;align-items:center;font-variant-numeric:tabular-nums}
+    .sem{font-size:12px;font-weight:700;color:#64748b;display:flex;align-items:center;font-variant-numeric:tabular-nums}
     .case{border-radius:12px;padding:8px 10px 7px 12px;min-height:60px;display:flex;flex-direction:column;justify-content:space-between;background:#f6f8fb;color:#94a3b8;transition:transform .12s,box-shadow .12s}
     .case .d{font-size:11px;font-weight:500;display:flex;justify-content:space-between;align-items:center;min-height:16px}
     .case .d>span:first-child{opacity:.75}
@@ -165,6 +165,8 @@
     return n;
   }
   const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  /** Numéro de semaine ISO 8601 (semaine du lundi au dimanche, S1 = celle du premier jeudi de l'année). */
+  const numSemaine = (iso) => { const t = new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10))); const j = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - j); const a = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return Math.ceil(((t - a) / 86400000 + 1) / 7); };
   const court = (s) => `${+s.slice(8)} ${MOIS[+s.slice(5, 7) - 1]}`;
 
   let ouverte = false;
@@ -226,7 +228,8 @@
       grille.replaceChildren(el('div'), ...['Lun', 'Mar', 'Mer', 'Jeu', 'Ven'].map((j) => el('div', { class: 'ent' }, j)));
       for (let s = 0; s < semaines; s++) {
         const l = plus(premierLundi, s * 7);
-        grille.append(el('div', { class: 'sem' }, `${court(l)}`));
+        // 03/12/2026, 8 h 11 (Guillaume) : « au lieu de marquer le premier jour de la semaine… la semaine que cela concerne… S1, S2, S3 ».
+        grille.append(el('div', { class: 'sem' }, 'S' + numSemaine(l)));
         for (let i = 0; i < 5; i++) {
           const d = plus(l, i), c = connus[d];
           if (d < auj) { grille.append(el('div', { class: 'case passe' }, el('div', { class: 'd' }, court(d)))); continue; }
