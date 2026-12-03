@@ -351,6 +351,7 @@
     .tete{display:flex;align-items:center;gap:12px;padding:16px 20px 12px}
     .ico{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;flex:none;color:var(--c);background:color-mix(in srgb,var(--c) 12%,#fff)}
     h2{margin:0;font-size:15px;font-weight:800;color:#111a66;flex:1;min-width:0;line-height:1.3}
+    .ordre{display:inline-flex;align-items:center;gap:5px;border:0;background:#f1f3f8;color:#475569;font:600 12px/1 inherit;padding:6px 9px;border-radius:9px;cursor:pointer;white-space:nowrap}.ordre:hover{background:color-mix(in srgb,var(--c) 14%,#fff);color:var(--c)}.ordre svg{display:block}
     .nb{font-size:13px;font-weight:800;color:var(--c);background:color-mix(in srgb,var(--c) 12%,#fff);border-radius:999px;padding:4px 11px;white-space:nowrap}
     .liste{max-height:372px;overflow:auto;padding:0 8px 8px}
     table{border-collapse:collapse;width:100%;font-size:13px}
@@ -722,6 +723,15 @@
     } catch (e) { b.erreur = String(e.message || e); }
     dessiner();
   }
+  /* 03/12/2026, 17 h 56 (Guillaume, impayés) : « une petite icône avec un filtre pour inverser » l'ordre de la liste. Bloc qui le
+     propose : b.ordre = { cle (localStorage), recents (ordre affiché : true = plus récents d'abord) }. Le choix reste sur le poste. */
+  function boutonOrdre(b) {
+    const r = b.ordre.recents;
+    return el('button', { class: 'ordre', type: 'button', title: r ? 'Plus récents d\'abord — cliquer pour voir les plus anciens d\'abord' : 'Plus anciens d\'abord — cliquer pour voir les plus récents d\'abord', 'aria-label': 'Inverser l\'ordre de la liste',
+      onclick: (e) => { e.stopPropagation(); b.ordre.recents = !r; b.lignes.reverse(); try { localStorage.setItem(b.ordre.cle, b.ordre.recents ? 'recents' : 'anciens'); } catch (x) {} const v = e.currentTarget.closest('section.carte'); if (v) v.replaceWith(carte(b)); } },
+      (() => { const i = document.createElement('span'); i.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16M4 17l3 3 3-3"/><path d="M17 20V4M14 7l3-3 3 3"/></svg>'; return i.firstChild; })(),
+      el('span', {}, r ? 'Récents' : 'Anciens'));
+  }
   function carte(b) {
     const c = themeDe(b.id)[1], avecSte = b.lignes.some((l) => l.ste) || b.lignes.some((l) => l.dossier);
     const cols = b.colonnes.map((col, i) => ({ ...col, i })).filter((col) => col.genre !== 'ste' && col.genre !== 'lien');
@@ -754,7 +764,7 @@
       !b.gros && !b.chiffres.length && !b.graphiques.length ? el('div', { class: 'rien' }, 'Ce bloc ne contient rien que l\'extension sache lire : ouvrez le tableau de bord d\'Ulyss pour le voir.') : null];
     const seulsChiffres = b.chiffres.length && !b.graphiques.length && !(b.lignes && b.lignes.length) && !b.tableau;
     return el('section', { class: 'carte' + (b.large || (!b.demi && b.chiffres.length && !b.graphiques.length) ? ' large' : '') + (seulsChiffres ? ' chiffres' : ''), id: 'bloc-' + b.id, style: '--c:' + c },
-      el('div', { class: 'tete' }, el('div', { class: 'ico' }, icone(b.id, b)), el('h2', {}, b.titre), menus, b.total !== null && b.total !== undefined ? el('span', { class: 'nb' }, b.total) : null),
+      el('div', { class: 'tete' }, el('div', { class: 'ico' }, icone(b.id, b)), el('h2', {}, b.titre), menus, b.ordre && b.lignes && b.lignes.length > 1 ? boutonOrdre(b) : null, b.total !== null && b.total !== undefined ? el('span', { class: 'nb' }, b.total) : null),
       corps,
       b.table && b.lignes.length !== b.total && !b.erreur ? el('div', { class: 'pied' }, b.lignes.length + ' lignes affichées par Ulyss sur ' + b.total + '.') : null,
       b.info && !b.erreur ? el('div', { class: 'pied' }, b.info) : null);
@@ -1014,12 +1024,15 @@
         info: erreur ? 'Liste partagée indisponible (' + erreur + ').' : 'Premier relevé pas encore fait : il sera lancé par le premier poste connecté (une fois par jour).' });
     }
     const auj = new Date(isoJ(new Date())), jours = (iso) => Math.round((auj - new Date(iso)) / 86400000);
-    const l = (r.factures || []).slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    // 03/12/2026, 17 h 56 (Guillaume) : « en premier les impayés des 30 derniers jours et en dernier ceux de plus loin » — plus
+    // récents d'abord par défaut ; bouton d'en-tête pour inverser (choix gardé sur le poste).
+    let recents = true; try { recents = localStorage.getItem('ext-ulyss-impayes-ordre') !== 'anciens'; } catch (e) {}
+    const l = (r.factures || []).slice().sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0) * (recents ? 1 : -1));
     const somme = l.reduce((a, f) => a + f.montant, 0), eur = (v) => v.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
     const parSte = {}; l.forEach((f) => { parSte[f.ste] = (parSte[f.ste] || 0) + f.montant; });
     const colonnes = [{ nom: 'Date', genre: 'date' }, { nom: 'Retard', genre: 'texte' }, { nom: 'Numéro', genre: 'texte' }, { nom: 'Client', genre: 'texte' }, { nom: 'État', genre: 'etat' }, { nom: 'Montant TTC', genre: 'montant' }];
     return blocVide('x-impayes', {
-      titre: TITRES_LONGS['x-impayes'], table: true, figure: false, colonnes, total: l.length,
+      titre: TITRES_LONGS['x-impayes'], table: true, figure: false, colonnes, total: l.length, ordre: { cle: 'ext-ulyss-impayes-ordre', recents },
       lignes: l.map((f) => ({ ste: f.ste, couleur: '', href: f.href, dossier: '', cellules: [{ t: f.date.split('-').reverse().join('/') }, { t: jours(f.date) + ' j' }, { t: f.numero }, { t: f.client }, { t: f.etat, ton: /partiel/i.test(f.etat) ? 'attente' : 'neuf' }, { t: eur(f.montant) }] })),
       info: 'Total ' + eur(somme) + ' TTC (' + ['FRA', 'LDL', 'BD', 'FLS'].filter((x) => parSte[x]).map((x) => x + ' ' + eur(parSte[x])).join(' · ') + ') — Fraisseix, LDL, Bardon, FLS · Validées, Facturées, Partiellement payées (montant total de la facture) · hors avoirs et factures à 0 · relevé du ' + r.releve.dernier.split('-').reverse().join('/') + (r.releve.fait ? '' : ' (celui du jour n\'est pas encore fait)')
     });
