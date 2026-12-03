@@ -13,7 +13,8 @@
   const HOTES = /^(fraisseix\.staging\.unova\.fr|ulyss\.fr)$/;
   const ID_CADRE = 'waiting_authorizations-parking_decrees';
   const ID = 'ext-ulyss-autorisations';
-  const CLE_STE = 'ext-ulyss-ste', CLE_VUE = 'ext-ulyss-autorisations-vue';
+  const CLE_STE = 'ext-ulyss-ste-v2',   // -v2 le 03/12/2026 : ancienne mémoire fausse (dossiers liés)
+        CLE_VUE = 'ext-ulyss-autorisations-vue';
   const SOCIETES = { FRA: { nom: 'Fraisseix Déménagements', couleur: '#0039b3' }, LDL: { nom: 'Les Déménageurs Limousins', couleur: '#9e1f1f' }, BD: { nom: 'Bardon Déménagements', couleur: '#f67904' } };
   const LETTRES = { F: 'FRA', L: 'LDL', B: 'BD' };
   const MOIS = { janv: 0, jan: 0, févr: 1, fevr: 1, fév: 1, mars: 2, mar: 2, avr: 3, mai: 4, juin: 5, juil: 6, août: 7, aout: 7, sept: 8, sep: 8, oct: 9, nov: 10, déc: 11, dec: 11 };
@@ -105,7 +106,9 @@
       for (const id of manquants().slice(0, 40)) {
         try {
           const html = await fetch('/contracts/' + id + '/documents', { credentials: 'same-origin' }).then((r) => (r.ok ? r.text() : ''));
-          const ste = LETTRES[(html.match(/DGT[CD]([A-Z])\d{4}-\d{3}/) || [])[1]];
+          // 03/12/2026 : société lue dans le bandeau du dossier seulement (la page porte aussi les dossiers liés) ; sinon pas de badge.
+          const ban = new DOMParser().parseFromString(html, 'text/html').querySelector('#contract_header_banner');
+          const ste = LETTRES[((ban ? ban.textContent : '').match(/\b(?:DGT[CD]|GMC)([FLB])\d{4}-\d{3}/) || [])[1]];
           societes[id] = ste || '?';
           ecrire(CLE_STE, societes); redessiner();
         } catch (e) { break; }

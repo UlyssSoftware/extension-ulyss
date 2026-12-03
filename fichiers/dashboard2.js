@@ -23,7 +23,7 @@
   const HOTES = /^(fraisseix\.staging\.unova\.fr|ulyss\.fr)$/;
   const essai = () => !!window.__extUlyssRdvEssai;
   if (window.top !== window || (!HOTES.test(location.hostname) && !essai())) return;
-  const ID_ENTREE = 'ext-ulyss-raccourci-dashboard2', ID_ECRAN = 'ext-ulyss-ecran-dashboard2', ANCRE = '#dashboard-v2', CLE_STE = 'ext-ulyss-ste';
+  const ID_ENTREE = 'ext-ulyss-raccourci-dashboard2', ID_ECRAN = 'ext-ulyss-ecran-dashboard2', ANCRE = '#dashboard-v2', CLE_STE = 'ext-ulyss-ste-v2';   // -v2 le 03/12/2026 : l'ancienne mémoire contenait des sociétés fausses (voir chercherSocietes)
   const STES = { FRA: '#0039b3', LDL: '#9e1f1f', BD: '#f67904' }, LETTRES = { F: 'FRA', L: 'LDL', B: 'BD' };
   // Thèmes : [titre, couleur, identifiants des blocs d'Ulyss dans l'ordre d'affichage]
   const THEMES = [
@@ -210,6 +210,12 @@
     try { localStorage.setItem(CLE_SUIVIS, JSON.stringify(memo)); } catch (e) {}
     if (blocs === liste && ecran) dessiner();
   }
+  /* 03/12/2026, 11 h 03 (Guillaume, capture « Besoins externes ») : deux dossiers Fraisseix affichés BD. Cause : on prenait le
+     PREMIER numéro de dossier de la page, or la page porte aussi les dossiers liés (menu « Dossiers à lier » — ici un dossier
+     Bardon). « Je ne veux jamais que tu inventes un badge. Il ne faut pas que tu mettes un badge si tu ne sais pas de quel
+     dossier il retourne. » → la société se lit UNIQUEMENT dans le bandeau du dossier (#contract_header_banner, qui ne porte
+     que son propre numéro — vérifié en production sur 3 dossiers) ; sinon, pas de badge. */
+  const steDuDossier = (html) => { const d = new DOMParser().parseFromString(html, 'text/html'), b = d.querySelector('#contract_header_banner'); const m = b && b.textContent.match(/\b(?:DGT[CD]|GMC)([FLB])\d{4}-\d{3}/); return (m && LETTRES[m[1]]) || '?'; };
   /** Société des lignes qui n'en ont pas : une lecture par dossier, 2 à la fois, gardée sur le poste. */
   let recherche = null;
   function chercherSocietes(liste, redessiner) {
@@ -221,7 +227,7 @@
         try { (await html('/parking_decrees')).querySelectorAll('tbody tr').forEach((tr) => { const s = tr.cells[1] ? propre(tr.cells[1].textContent).toUpperCase() : '', id = (tr.innerHTML.match(/contracts\/(\d+)/) || [])[1]; if (id && STES[s]) societes[id] = s; }); poser(); } catch (e) { /* on passera par les dossiers */ }
       }
       const file = manquants().slice(0, 150); let n = 0;
-      const ouvrier = async () => { while (file.length && ecran) { const id = file.shift(); try { const r = await fetch('/contracts/' + id + '/documents', { credentials: 'same-origin' }); const t = r.ok ? await r.text() : ''; societes[id] = LETTRES[(t.match(/DGT[CD]([A-Z])\d{4}-\d{3}/) || [])[1]] || '?'; } catch (e) { return; } if (++n % 6 === 0) poser(); } };
+      const ouvrier = async () => { while (file.length && ecran) { const id = file.shift(); try { const r = await fetch('/contracts/' + id + '/documents', { credentials: 'same-origin' }); const t = r.ok ? await r.text() : ''; societes[id] = steDuDossier(t); } catch (e) { return; } if (++n % 6 === 0) poser(); } };
       await Promise.all([ouvrier(), ouvrier()]); poser();
     })().finally(() => { recherche = null; if (ecran && blocs && blocs !== liste) chercherSocietes(blocs, redessiner); });
   }
