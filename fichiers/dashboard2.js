@@ -1140,7 +1140,9 @@
     rendre();
     serveurTableaux({ action: 'liste' }).then((r) => { noms = (r.personnes || []).map((p) => p.nom); rendre(); }).catch((e) => dire('Serveur des tableaux : ' + e.message + '.', true));
   }
-  function dessiner() {
+  // 03/12/2026 (Guillaume, 18 h 52) : le badge « ext x.y.z » de l'extension se place dans l'en-tête, à gauche du choix de profil.
+  function dessiner() { dessinerCorps(); if (window.__extUlyssPlacerVersion) window.__extUlyssPlacerVersion(); }
+  function dessinerCorps() {
     if (!ecran) return;
     const zone = ecran.shadowRoot.querySelector('.page'); if (!zone) return;
     const haut = zone.scrollTop, defil = {}; zone.querySelectorAll('.carte').forEach((c) => { const l = c.querySelector('.liste'); if (l) defil[c.id] = l.scrollTop; });
@@ -1167,7 +1169,7 @@
     const hamb = el('div', { class: 'hamb' }, el('button', { class: 'hamb-btn' + (menuHamb ? ' ouvert' : ''), 'aria-label': 'Réglages du tableau de bord', 'aria-expanded': String(menuHamb), title: 'Réglages : recherche, affichage, société, personnaliser, actualiser', onclick: (e) => { e.stopPropagation(); menuHamb = !menuHamb; dessiner(); if (menuHamb) { const c = ecran.shadowRoot.querySelector('.hamb-p .cherche'); if (c) c.focus(); } } }, el('i', {}), el('i', {}), el('i', {}), actif ? el('b', { class: 'hamb-pt', title: choix.ste ? 'Société filtrée' : 'Recherche en cours' }) : null), panneau);
     const tete = el('div', { class: 'haut' },
       el('div', {}, el('h1', { title: infoLecture }, 'Tableau de bord', utilisateur ? el('span', { class: 'qui', title: 'Connecté à Ulyss : ' + utilisateur + '\n' + infoLecture }, utilisateur) : null), alerteTableau ? el('div', { style: 'color:#b42318;font-size:12.5px;font-weight:600;margin-top:4px' }, alerteTableau) : null),
-      el('div', { class: 'droite' }, selProfil, hamb));
+      el('div', { class: 'droite' }, el('span', { class: 'slot-ext' }), selProfil, hamb));
     const onglets = null;
     if (!blocs || !blocs.length) { zone.replaceChildren(tete, ...(onglets ? [onglets] : []), el('div', { class: 'msg' + (message ? ' err' : '') }, message || (blocs ? 'Ulyss ne propose aucun bloc à ce profil.' : 'Lecture du tableau de bord d\'Ulyss…'))); return; }
     const ordre = [], reste = profil.scope === 'perso' ? [] : blocs.filter((b) => !THEMES.some((t) => t[2].indexOf(b.id) >= 0));
@@ -1225,7 +1227,7 @@
   }
   let attenteResize = null;
   function reDessin() { clearTimeout(attenteResize); attenteResize = setTimeout(() => { if (ecran) dessiner(); }, 250); }
-  function demonter() { if (veille) { veille.disconnect(); veille = null; } window.removeEventListener('resize', caler); window.removeEventListener('resize', reDessin); if (ecran) { ecran.remove(); ecran = null; } const e = document.getElementById(ID_ENTREE); if (e) e.classList.remove('active'); }
+  function demonter() { if (veille) { veille.disconnect(); veille = null; } window.removeEventListener('resize', caler); window.removeEventListener('resize', reDessin); if (ecran) { ecran.remove(); ecran = null; if (window.__extUlyssPlacerVersion) setTimeout(window.__extUlyssPlacerVersion, 0); } const e = document.getElementById(ID_ENTREE); if (e) e.classList.remove('active'); }
   function suivreAdresse() { if (location.hash === ANCRE) { monter(); const e = document.getElementById(ID_ENTREE); if (e) e.classList.add('active'); } else if (ecran) demonter(); }
   /** Entrée de la barre latérale, juste sous « Dashboard ». */
   function insererEntree() {

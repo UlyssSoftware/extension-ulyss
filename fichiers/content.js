@@ -146,29 +146,57 @@
   }
   // Sous la dernière icône de la barre latérale d'Ulyss, sur toutes les pages (demande du 23/11/2026 : l'extension fera à terme
   // plusieurs choses à différents endroits d'Ulyss, sa version n'a donc pas sa place dans la seule pré-planification).
-  function poserVersion() {
-    if (!EXT || document.getElementById('gc-version')) return;
+  /* 03/12/2026, 18 h 52 (Guillaume) : « Déplace le petit bouton extension où il y a marqué ext et la version… juste à gauche du nom du
+     profil sur les différents écrans… toujours sur la droite, même sur l'écran Dashboard V2… sur les autres écrans… à gauche [du
+     nom de l'utilisateur, tout à droite] ». Places, dans l'ordre : en-tête du Dashboard V2 s'il est ouvert (emplacement .slot-ext, à
+     gauche du choix de profil) ; sinon à gauche du menu utilisateur d'Ulyss (div.dropdown portant a.btn .icon-profile, en haut à
+     droite — relevé en production le 03/12, présent partout sauf au Planning) ; à défaut, en bas de la barre latérale (comme avant). */
+  var badgeVersion = null;
+  var STYLE_BAS = 'display:block;text-align:center;padding:12px 4px 16px;font:12px/1.2 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#9b9cab;text-decoration:none;white-space:nowrap';
+  var STYLE_HAUT = 'display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:999px;background:#f1f3f8;font:600 12px/1 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#64748b;text-decoration:none;white-space:nowrap;box-sizing:border-box';
+  function placeVersion() {
+    var h = document.getElementById('ext-ulyss-ecran-dashboard2'), slot = h && h.isConnected && h.shadowRoot ? h.shadowRoot.querySelector('.slot-ext') : null;
+    if (slot) return { parent: slot, avant: null, mode: 'v2' };
+    var prof = [].slice.call(document.querySelectorAll('.dropdown > a.btn')).filter(function (a) { return a.querySelector('.icon-profile') && a.offsetParent !== null; })[0];
+    if (prof) return { parent: prof.parentElement, avant: prof, mode: 'haut' };
     var zone = document.querySelector('#global-sidebar .discret-scroll') || document.getElementById('global-sidebar');
-    if (!zone) return;
-    var v = document.createElement('a');
-    v.id = 'gc-version'; v.href = '#'; v.textContent = 'ext ' + EXT.getManifest().version; v.title = 'Extension Ulyss : cliquez pour vérifier les mises à jour';
-    v.style.cssText = 'display:block;text-align:center;padding:12px 4px 16px;font:12px/1.2 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#9b9cab;text-decoration:none;white-space:nowrap';
-    v.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); ouvrirVersion(v); });
-    zone.appendChild(v);
-    marquerVersion();
+    return zone ? { parent: zone, avant: null, mode: 'bas' } : null;
   }
+  function poserVersion() {
+    if (!EXT) return;
+    if (!badgeVersion) {
+      badgeVersion = document.createElement('a');
+      badgeVersion.id = 'gc-version'; badgeVersion.href = '#';
+      badgeVersion.addEventListener('click', function (e) { e.preventDefault(); e.stopPropagation(); ouvrirVersion(badgeVersion); });
+      badgeVersion.addEventListener('mousedown', function (e) { e.stopPropagation(); });
+    }
+    var p = placeVersion();
+    if (!p) return;
+    if (badgeVersion.parentNode !== p.parent || badgeVersion.dataset.mode !== p.mode) {
+      badgeVersion.dataset.mode = p.mode;
+      // en haut : posé à gauche du bouton utilisateur, sans déranger la mise en page d'Ulyss (colonne alignée à droite)
+      badgeVersion.style.cssText = p.mode === 'bas' ? STYLE_BAS : STYLE_HAUT + (p.mode === 'haut' ? ';position:absolute;right:calc(100% + 10px);top:50%;transform:translateY(-50%);' : ';height:44px;padding:0 14px;border-radius:14px;box-shadow:0 1px 3px rgba(17,26,102,.1);');
+      if (p.avant) p.parent.insertBefore(badgeVersion, p.avant); else p.parent.appendChild(badgeVersion);
+      marquerVersion();
+    }
+  }
+  window.__extUlyssPlacerVersion = poserVersion;
   // Pastille rouge autour de « ext x.y.z » tant qu'une version plus récente est publiée et pas encore en service (demande du 23/11/2026).
   // En temps normal elle ne dure que le temps d'une page : la mise à jour se fait seule. Elle reste si le poste n'y arrive pas
   // (extension chargée d'un autre dossier que Téléchargements, téléchargement refusé) : un clic dit alors quoi faire.
   var etatMaj = null;
   function marquerVersion(e) {
     if (e) etatMaj = e;
-    var v = document.getElementById('gc-version');
+    var v = badgeVersion;
     if (!v || !EXT) return;
     var enRetard = !!etatMaj && !!etatMaj.publiee && plusRecente(etatMaj.publiee, EXT.getManifest().version) && /^(telechargee|hors_dossier|echec)$/.test(etatMaj.etat);
     var texte = 'ext ' + EXT.getManifest().version;
     // En retard : la pastille rouge, et dessous, en toutes lettres, « Mise à jour » avec le numéro publié (demande du 23/11/2026).
-    v.innerHTML = enRetard ? '<span style="display:inline-block;padding:4px 9px;border-radius:999px;background:#c62828;color:#fff;font-weight:600">' + echappe(texte) + '</span>' +
+    var enHaut = v.dataset.mode && v.dataset.mode !== 'bas';
+    v.style.background = enHaut ? (enRetard ? '#c62828' : v.dataset.mode === 'v2' ? '#fff' : '#f1f3f8') : '';
+    v.style.color = enHaut ? (enRetard ? '#fff' : '#64748b') : '#9b9cab';
+    v.innerHTML = enHaut ? echappe(texte) + (enRetard ? ' · mise à jour ' + echappe(etatMaj.publiee) : '') :
+      enRetard ? '<span style="display:inline-block;padding:4px 9px;border-radius:999px;background:#c62828;color:#fff;font-weight:600">' + echappe(texte) + '</span>' +
       '<span style="display:block;margin-top:5px;color:#c62828;font-weight:700;white-space:normal">Mise à jour<br>' + echappe(etatMaj.publiee) + ' à installer</span>' : echappe(texte);
     v.title = enRetard ? 'Extension Ulyss : la version ' + etatMaj.publiee + ' est publiée — cliquez pour mettre à jour' : 'Extension Ulyss : cliquez pour vérifier les mises à jour';
   }
@@ -176,7 +204,8 @@
     var ancien = document.getElementById('gc-version-etat'); if (ancien) { ancien.remove(); return; }
     var r = v.getBoundingClientRect(), m = document.createElement('div');
     m.id = 'gc-version-etat'; m.setAttribute('role', 'status');
-    m.style.cssText = 'position:fixed;z-index:2147482000;bottom:' + Math.max(8, window.innerHeight - r.bottom) + 'px;left:' + Math.max(8, Math.min(r.right + 8, window.innerWidth - 348)) + 'px;width:340px;background:#fff;border:1px solid #cfd6dd;border-radius:8px;box-shadow:0 8px 24px rgba(15,23,30,.18);padding:12px 14px;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#17212b';
+    var enHautEcran = r.top < window.innerHeight / 2;   // badge en haut à droite (depuis le 03/12/2026) : la fenêtre s'ouvre dessous, alignée à droite
+    m.style.cssText = 'position:fixed;z-index:2147482000;' + (enHautEcran ? 'top:' + Math.round(r.bottom + 8) + 'px;left:' + Math.max(8, Math.min(r.right - 340, window.innerWidth - 348)) + 'px;' : 'bottom:' + Math.max(8, window.innerHeight - r.bottom) + 'px;left:' + Math.max(8, Math.min(r.right + 8, window.innerWidth - 348)) + 'px;') + 'width:340px;background:#fff;border:1px solid #cfd6dd;border-radius:8px;box-shadow:0 8px 24px rgba(15,23,30,.18);padding:12px 14px;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#17212b';
     m.textContent = 'Vérification…';
     document.body.appendChild(m);
     setTimeout(function () { document.addEventListener('click', function fermerEtat(e) { if (m.contains(e.target)) return; m.remove(); document.removeEventListener('click', fermerEtat); }); }, 0);
