@@ -33,7 +33,7 @@
     ['Stationnement', '#7c3aed', ['waiting_authorizations-parking_decrees', 'authorizations_needed-parking_decrees']],
     ['Exploitation', '#0f766e', ['need_planning-contracts', 'movings-to-plan', 'movings-to-store', 'external-needs', 'validated_waiting-contracts', 'validities', 'x-maintenances']],
     ['Personnel', '#0369a1', ['current-unavailabilities', 'indisponibilities', 'temporary-workers']],
-    ['Facturation', '#b45309', ['late_payment-contracts', 'manual-invoices']],
+    ['Facturation', '#b45309', ['late_payment-contracts', 'x-impayes', 'manual-invoices']],
     ['Stockage', '#4d7c0f', ['furniture-storage-occupation-rates', 'self-storage-occupation-rates']],
   ];
   const ORDRE_ULYSS = new Set(['communication-requests', 'after_sales-requests']);
@@ -811,10 +811,10 @@
   };
   const NOMS_PROFILS = { assistant: 'Assistante', direction: 'Direction', commercial: 'Commercial', exploitation: 'Exploitation', comptability: 'Comptabilité', stockage: 'Stockage' };
   const TITRES_LONGS = { 'communication-requests': 'Échanges client', 'after_sales-requests': 'Demandes de SAV', 'waiting_authorizations-parking_decrees': 'Demandes d\'autorisation à effectuer', 'authorizations_needed-parking_decrees': 'Arrêtés en attente de réception', 'external-needs': 'Besoins externes < 90 j', 'validated_waiting-contracts': 'Dossiers validés mais en attente', 'late_payment-contracts': 'Règlements en attente depuis plus de 30 jours', 'need_planning-contracts': 'Devis à mettre au planning', 'manual-invoices': 'Factures non envoyées', 'in-progress-figures': 'En cours (encours, paiements)', 'sales-figures': 'Chiffre d\'affaires', 'cumulative-sales-figures': 'Chiffre d\'affaires cumulé', 'cumulative-self-stockage-figures': 'Chiffre d\'affaires cumulé self-stockage', 'temporary-workers': 'Journées d\'intérim', 'proposals-list': 'Devis acceptés', 'to_be_processed-contracts': 'Dossiers à traiter', 'follow_up-contracts': 'Dossiers à relancer (Ulyss)', 'conversion-rate': 'Taux de transformation (calcul Limo Dem)', 'movings-to-plan': 'Déménagements à planifier', 'movings-to-store': 'Déménagements à placer au garde-meuble', 'validities': 'Validités', 'current-unavailabilities': 'Arrêts en cours', 'indisponibilities': 'Journées d\'absence', 'furniture-storage-occupation-rates': 'Taux d\'occupation garde-meuble', 'self-storage-occupation-rates': 'Taux d\'occupation self-stockage',
-    'x-relances': 'Devis à relancer (15 à 60 jours)', 'x-activite': 'Activité commerciale du mois', 'x-niveau-prix': 'Niveau de prix (écart à la grille)', 'x-maintenances': 'Maintenances prévues' };
-  const EXTENSION = ['x-relances', 'x-activite', 'x-niveau-prix', 'x-maintenances'];
-  Object.assign(COURTS, { 'x-maintenances': 'Maintenances', 'x-relances': 'À relancer', 'x-activite': 'Activité du mois', 'x-niveau-prix': 'Niveau de prix' });
-  Object.assign(ICONES, { 'x-maintenances': '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>', 'x-relances': '<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/><path d="M12 8v4l3 2"/>', 'x-activite': '<path d="M4 19V5M4 19h16M8 15v-3M12 15V8M16 15v-5"/>', 'x-niveau-prix': '<path d="M12 3v18M7 8h7.5a3 3 0 0 1 0 6H8"/>' });
+    'x-relances': 'Devis à relancer (15 à 60 jours)', 'x-activite': 'Activité commerciale du mois', 'x-niveau-prix': 'Niveau de prix (écart à la grille)', 'x-maintenances': 'Maintenances prévues', 'x-impayes': 'Factures impayées depuis plus de 30 jours' };
+  const EXTENSION = ['x-relances', 'x-activite', 'x-niveau-prix', 'x-maintenances', 'x-impayes'];
+  Object.assign(COURTS, { 'x-impayes': 'Impayés + 30 j', 'x-maintenances': 'Maintenances', 'x-relances': 'À relancer', 'x-activite': 'Activité du mois', 'x-niveau-prix': 'Niveau de prix' });
+  Object.assign(ICONES, { 'x-impayes': '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>', 'x-maintenances': '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>', 'x-relances': '<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/><path d="M12 8v4l3 2"/>', 'x-activite': '<path d="M4 19V5M4 19h16M8 15v-3M12 15V8M16 15v-5"/>', 'x-niveau-prix': '<path d="M12 3v18M7 8h7.5a3 3 0 0 1 0 6H8"/>' });
   const cleNom = (n) => String(n || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   let tableau = null, preuveAdmin = '';
   async function serveurTableaux(donnees) {
@@ -956,6 +956,75 @@
     });
   }
   if (!window.__extUlyssActif || window.__extUlyssActif('dashboard2')) setTimeout(() => (window.__extUlyssFileMatin ? window.__extUlyssFileMatin('maintenances', releveMaintenances) : releveMaintenances()), 12000);
+  /* 03/12/2026, 17 h 22 (Guillaume) : « un module pour le dashboard V2 concernant des factures non réglées en attente de
+     paiement de plus de 30 jours… faire le point simplement une fois par jour… quand le premier poste se connecte… toutes les
+     factures pour toutes les sociétés… Bardon, Fraisseix, les Déménageurs Limousins et Fraisseix Libre Stockage… jamais pour
+     Limo Dem… tu exclus tout ce qui est facture à zéro et les avoirs. »
+     Relevé (production, lecture seule, 03/12) : /invoices/filter avec structure_ids 1 FRA, 2 LDL, 3 BD, 4 FLS (5 LIM exclue),
+     state_ids 1 Validée, 3 Facturée, 6 Partiellement payée, end_validated_at = aujourd'hui − 30 j ; 10 lignes par page, ~62 pages
+     (~33 s, une page à la fois). Le filtre « avoir » d'Ulyss ne trie pas : avoirs (état « Avoir », montant négatif) et factures
+     à 0 écartés ici et par le serveur. Colonnes : Structure · Numéro · Client · Période · Date · Date de paiement · État ·
+     Montant TTC · Envoyée · Exportée. Liste partagée par le serveur impayes/ ; relevé dans la file du matin. */
+  const CLE_IMP_MATIN = 'ext-ulyss-impayes-matin';
+  async function serveurImpayes(donnees) {
+    const r = await demander({ type: 'gc-rdv', cible: 'impayes', donnees: { instance: location.hostname, ...donnees } });
+    if (!r || !r.ok) throw new Error((r && r.motif) || 'pas de réponse de l\'extension');
+    if (!r.corps || !r.corps.ok) throw new Error((r.corps && r.corps.erreur) || 'dossier « impayes » absent du serveur ?');
+    return r.corps;
+  }
+  async function lireImpayesUlyss() {
+    const lim = isoJ(new Date(Date.now() - 30 * 86400000));
+    const base = '/invoices/filter?' + [1, 2, 3, 4].map((s) => 'filter_invoice[structure_ids][]=' + s).join('&') + '&filter_invoice[state_ids][]=1&filter_invoice[state_ids][]=3&filter_invoice[state_ids][]=6&filter_invoice[end_validated_at]=' + lim + '&page=';
+    const vus = new Map(), montant = (t) => { const v = parseFloat(String(t).replace(/\s/g, '').replace(/[^\d,.-]/g, '').replace(',', '.')); return isNaN(v) ? 0 : v; };
+    for (let p = 1; p <= 400; p++) {
+      const d = new DOMParser().parseFromString(await (await fetch(base + p, { credentials: 'same-origin' })).text(), 'text/html');
+      const col = {}; [...d.querySelectorAll('thead th')].forEach((th, i) => { col[propre(th.textContent).toLowerCase()] = i; });
+      const c = (tr, n, def) => { const i = col[n] !== undefined ? col[n] : def; return tr.cells[i] ? propre(tr.cells[i].textContent) : ''; };
+      let neufs = 0;
+      d.querySelectorAll('tbody tr').forEach((tr) => {
+        const num = c(tr, 'numéro', 1); if (!num || vus.has(num)) return; neufs++;
+        const iso = (c(tr, 'date', 4).match(/(\d{2})\/(\d{2})\/(\d{4})/) || []).slice(1).reverse().join('-');
+        const a = [...tr.querySelectorAll('a[href]')].map((x) => x.getAttribute('href')).find((h) => /^\/invoices\/\d+$/.test(h)) || '';
+        vus.set(num, { ste: c(tr, 'structure', 0), numero: num, client: c(tr, 'client', 2), date: iso, etat: c(tr, 'état', 6), montant: montant(c(tr, 'montant ttc', 7)), href: a });
+      });
+      if (!neufs) break;
+    }
+    return [...vus.values()].filter((f) => f.date && f.date <= lim && f.montant > 0 && !/avoir/i.test(f.etat) && ['FRA', 'LDL', 'BD', 'FLS'].includes(f.ste));
+  }
+  async function releveImpayes() {
+    if (window.top !== window || !document.getElementById('global-sidebar')) return;
+    const auj = isoJ(new Date()), poste = idPosteMaint();
+    let m = {}; try { m = JSON.parse(localStorage.getItem(CLE_IMP_MATIN) || '{}'); } catch (e) {}
+    if (!poste || (m.jour === auj && (m.fait || m.attendre > Date.now()))) return;
+    const noter = (v) => { try { localStorage.setItem(CLE_IMP_MATIN, JSON.stringify({ jour: auj, ...v })); } catch (e) {} };
+    try {
+      const etat = await serveurImpayes({ action: 'reserver', poste });
+      if (etat.releve && etat.releve.fait) { noter({ fait: true }); return; }
+      if (!etat.accorde) { noter({ attendre: Date.now() + 5 * 60000 }); return; }
+      const factures = await lireImpayesUlyss();
+      await serveurImpayes({ action: 'publier', poste, factures });
+      noter({ fait: true });
+    } catch (e) { noter({ attendre: Date.now() + 10 * 60000, erreur: String((e && e.message) || e).slice(0, 120) }); }
+  }
+  async function blocImpayes() {
+    let r = null, erreur = '';
+    try { r = await serveurImpayes({ action: 'lire' }); } catch (e) { erreur = String((e && e.message) || e); }
+    if (!r || !r.releve || !r.releve.dernier) {
+      return blocVide('x-impayes', { titre: TITRES_LONGS['x-impayes'], table: true, figure: false, total: 0,
+        info: erreur ? 'Liste partagée indisponible (' + erreur + ').' : 'Premier relevé pas encore fait : il sera lancé par le premier poste connecté (une fois par jour).' });
+    }
+    const auj = new Date(isoJ(new Date())), jours = (iso) => Math.round((auj - new Date(iso)) / 86400000);
+    const l = (r.factures || []).slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    const somme = l.reduce((a, f) => a + f.montant, 0), eur = (v) => v.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+    const parSte = {}; l.forEach((f) => { parSte[f.ste] = (parSte[f.ste] || 0) + f.montant; });
+    const colonnes = [{ nom: 'Date', genre: 'date' }, { nom: 'Retard', genre: 'texte' }, { nom: 'Numéro', genre: 'texte' }, { nom: 'Client', genre: 'texte' }, { nom: 'État', genre: 'etat' }, { nom: 'Montant TTC', genre: 'montant' }];
+    return blocVide('x-impayes', {
+      titre: TITRES_LONGS['x-impayes'], table: true, figure: false, colonnes, total: l.length,
+      lignes: l.map((f) => ({ ste: f.ste, couleur: '', href: f.href, dossier: '', cellules: [{ t: f.date.split('-').reverse().join('/') }, { t: jours(f.date) + ' j' }, { t: f.numero }, { t: f.client }, { t: f.etat, ton: /partiel/i.test(f.etat) ? 'attente' : 'neuf' }, { t: eur(f.montant) }] })),
+      info: 'Total ' + eur(somme) + ' TTC (' + ['FRA', 'LDL', 'BD', 'FLS'].filter((x) => parSte[x]).map((x) => x + ' ' + eur(parSte[x])).join(' · ') + ') — Fraisseix, LDL, Bardon, FLS · Validées, Facturées, Partiellement payées (montant total de la facture) · hors avoirs et factures à 0 · relevé du ' + r.releve.dernier.split('-').reverse().join('/') + (r.releve.fait ? '' : ' (celui du jour n\'est pas encore fait)')
+    });
+  }
+  if (!window.__extUlyssActif || window.__extUlyssActif('dashboard2')) setTimeout(() => (window.__extUlyssFileMatin ? window.__extUlyssFileMatin('impayes', releveImpayes) : releveImpayes()), 15000);
   async function blocActivite(personne) {
     const d = await lireReleve();
     if (!d) return blocVide('x-activite', { erreur: 'relevé des dossiers pas encore disponible (module « Relevé des dossiers »)' });
@@ -989,7 +1058,7 @@
       info: lignes.length ? fr(lignes.length) + ' devis chiffrés à la grille depuis le ' + String(px.depuis || '').split('-').reverse().join('/') + ', écart moyen ' + (moy >= 0 ? '+' : '−') + fr(Math.abs(moy * 100), 1) + ' %' + (id ? ', suivis par ' + personne : '') + '. Les plus en dessous de la grille sont listés.' : 'Aucun devis chiffré à la grille depuis la mise en service du module' + (px.depuis ? ' (' + String(px.depuis).split('-').reverse().join('/') + ')' : '') + '.',
     });
   }
-  function blocExtension(id, personne) { if (id === 'x-maintenances') return blocMaintenances(); return id === 'x-relances' ? blocRelances(personne) : id === 'x-activite' ? blocActivite(personne) : id === 'x-niveau-prix' ? blocNiveauPrix(personne) : Promise.resolve(blocVide(id, { erreur: 'bloc inconnu' })); }
+  function blocExtension(id, personne) { if (id === 'x-impayes') return blocImpayes(); if (id === 'x-maintenances') return blocMaintenances(); return id === 'x-relances' ? blocRelances(personne) : id === 'x-activite' ? blocActivite(personne) : id === 'x-niveau-prix' ? blocNiveauPrix(personne) : Promise.resolve(blocVide(id, { erreur: 'bloc inconnu' })); }
   // --- composition (Guillaume, avec le code d'accès) ---
   function ouvrirComposeur() {
     const racine = ecran && ecran.shadowRoot; if (!racine || racine.querySelector('.compo-voile')) return;
@@ -1115,7 +1184,10 @@
       try { localStorage.setItem(CLE_CHOIX, JSON.stringify({ scope: choix.scope || '', ste: choix.ste || '', vu: !!choix.vu })); } catch (e) {}
       const sid = (u) => (choix.ste ? u + (u.indexOf('?') >= 0 ? '&' : '?') + 'structure_id=' + encodeURIComponent(choix.ste) : u);
       // 02/12/2026 : bloc « Maintenances prévues » (extension) ajouté au profil Exploitation d'Ulyss.
-      const cadresProfil = p.scope === 'exploitation' && !p.cadres.some((c) => c.id === 'x-maintenances') ? p.cadres.concat([{ id: 'x-maintenances', src: '', large: false }]) : p.cadres;
+      // 03/12/2026 : bloc « Factures impayées + 30 jours » ajouté aux profils Comptabilité et Assistante (ceux qui portent le
+      // bloc « Règlement en attente » d'Ulyss).
+      let cadresProfil = p.scope === 'exploitation' && !p.cadres.some((c) => c.id === 'x-maintenances') ? p.cadres.concat([{ id: 'x-maintenances', src: '', large: false }]) : p.cadres;
+      if ((p.scope === 'comptability' || p.scope === 'assistant') && !cadresProfil.some((c) => c.id === 'x-impayes')) cadresProfil = cadresProfil.concat([{ id: 'x-impayes', src: '', large: false }]);
       const liste = profil.scope === 'perso' ? tableau.blocs.map((x) => ({ id: x.id, src: CATALOGUE[x.id] ? sid(CATALOGUE[x.id]) : '', large: x.t === 'plein', perso: true })) : cadresProfil, lus = new Array(liste.length); let i = 0;
       const ouvrier = async () => { while (i < liste.length) { const n = i++, b = liste[n]; try { if (/^x-/.test(b.id)) lus[n] = await blocExtension(b.id, utilisateur); else if (!b.src) throw new Error('bloc inconnu d\'Ulyss'); else lus[n] = lireBloc(b.id, await html(b.src, b.id)); } catch (e) { lus[n] = { id: b.id, titre: COURTS[b.id] || b.id, total: null, colonnes: [], lignes: [], chiffres: [], graphiques: [], menus: [], gros: '', note: '', erreur: String(e.message || e) }; } lus[n].src = b.src; lus[n].large = b.large; if (b.perso) lus[n].demi = !b.large; } };
       await Promise.all([ouvrier(), ouvrier(), ouvrier()]);
