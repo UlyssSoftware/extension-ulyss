@@ -98,16 +98,31 @@ function verifier(force) {
           return ordre.reduce(function (suite, nom) {
             return suite.then(function () {
               if (echecs.length) return;
-              return telecharger(nom, liste.reference).then(function (t) {
-                if (t.motif) { echecs.push(nom + ' : ' + t.motif); return; }
-                if (!dossier) dossier = t.chemin.replace(/[\\/][^\\/]+$/, '');
-                if (nom === 'manifest.json' || ailleurs) return;
-                return relu(nom).then(function (h) {
-                  if (h === liste.empreintes[nom]) { premier = false; return; }
-                  if (premier) { ailleurs = true; return; }   // dès le premier fichier, rien n'arrive dans le dossier chargé : extension installée ailleurs
-                  echecs.push(nom + ' : enregistré sous un autre nom ou incomplet');
+              // 03/12/2026 (poste d'un commercial : « dashboard2.js : enregistré sous un autre nom ou incomplet ») : la relecture
+              // juste après l'écriture peut tomber pendant que l'antivirus examine le fichier. On relit jusqu'à 4 fois (0,5 s, 1,5 s,
+              // 3 s), puis on retélécharge une fois avant de conclure ; le motif dit si le fichier manque, porte un autre nom ou diffère.
+              var attendre = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+              var reluPatient = function (n) {
+                var essais = [0, 500, 1500, 3000], k = 0;
+                var un = function () { return attendre(essais[k]).then(function () { return relu(n); }).then(function (h) { if (h === liste.empreintes[n] || ++k >= essais.length) return h; return un(); }); };
+                return un();
+              };
+              var essai = function (reprise) {
+                return telecharger(nom, liste.reference).then(function (t) {
+                  if (t.motif) { if (!reprise) return essai(true); echecs.push(nom + ' : ' + t.motif); return; }
+                  if (!dossier) dossier = t.chemin.replace(/[\\/][^\\/]+$/, '');
+                  if (nom === 'manifest.json' || ailleurs) return;
+                  var nomDisque = String(t.chemin || '').split(/[\\/]/).pop();
+                  return reluPatient(nom).then(function (h) {
+                    if (h === liste.empreintes[nom]) { premier = false; return; }
+                    if (premier && !reprise) return essai(true);
+                    if (premier) { ailleurs = true; return; }   // dès le premier fichier, rien n'arrive dans le dossier chargé : extension installée ailleurs
+                    if (!reprise) return essai(true);
+                    echecs.push(nom + ' : ' + (nomDisque && nomDisque !== nom ? 'enregistré sous le nom « ' + nomDisque + ' »' : !h ? 'fichier absent du dossier après l\'écriture (antivirus ?)' : 'contenu différent après l\'écriture (antivirus ?)'));
+                  });
                 });
-              });
+              };
+              return essai(false);
             });
           }, Promise.resolve()).then(function () {
             discret(false);
