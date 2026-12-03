@@ -22,11 +22,15 @@ TYPES.push(
   { id: 'kcam', label: 'Kilomètres, camionnette (CAM)', unite: 'km', cas: 'veh', coef: true, pu: function (g, s) { return (g.cam || CAM_DEFAUT)[1] * g.coef[s]; } }
 );
 TYPES.push(
-  { id: 'mm', label: 'Monte-meubles', unite: 'j', cas: 'mm', pu: function (g) { return g.mm[0]; } },
-  { id: 'mmkm', label: 'Kilomètres, monte-meubles', unite: 'km', cas: 'mm', pu: function (g) { return g.mm[1]; } },
-  { id: 'mmp', label: 'Monte-meubles porteur', unite: 'j', cas: 'mm', pu: function (g) { return g.mmPorteur[0]; } },
-  { id: 'mmpkm', label: 'Kilomètres, monte-meubles porteur', unite: 'km', cas: 'mm', pu: function (g) { return g.mmPorteur[1]; } },
-  { id: 'mmext', label: 'Monte-meubles en location extérieure', unite: 'u', cas: 'mm', pu: function (g) { return g.mmExt; } },
+  // 03/12/2026, 12 h 01 (Guillaume) : « quand il y a un monte-meuble signalé dans la pré-planification, le coût du monte-meuble
+  // s'intègre dans la main-d'œuvre et non pas dans la ligne monte-meuble. Parce qu'il arrive des fois où on ne l'utilise pas et
+  // sinon les clients nous demandent un geste commercial. » → les cinq types monte-meubles vont au poste « Main d'oeuvre » (cas 'mo').
+  // Le panneau Forfait (location de monte-meubles vendue comme telle) garde sa case « Monte-meuble ».
+  { id: 'mm', label: 'Monte-meubles', unite: 'j', cas: 'mo', pu: function (g) { return g.mm[0]; } },
+  { id: 'mmkm', label: 'Kilomètres, monte-meubles', unite: 'km', cas: 'mo', pu: function (g) { return g.mm[1]; } },
+  { id: 'mmp', label: 'Monte-meubles porteur', unite: 'j', cas: 'mo', pu: function (g) { return g.mmPorteur[0]; } },
+  { id: 'mmpkm', label: 'Kilomètres, monte-meubles porteur', unite: 'km', cas: 'mo', pu: function (g) { return g.mmPorteur[1]; } },
+  { id: 'mmext', label: 'Monte-meubles en location extérieure', unite: 'u', cas: 'mo', pu: function (g) { return g.mmExt; } },
   { id: 'loc', label: 'Location de matériel', unite: 'm³', cas: 'loc', pu: function (g) { return g.location; } },
   { id: 'emb', label: 'Emballage perdu', unite: 'm³', cas: 'emb', pu: function (g) { return g.emballage; } },
   { id: 'nuit', label: 'Nuit', unite: 'u', cas: 'dep', pu: function (g) { return g.nuit; } },
