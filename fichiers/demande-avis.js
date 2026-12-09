@@ -287,7 +287,7 @@
     }
 
     // Toute modification oblige à refaire l'aperçu avant d'envoyer
-    racine.append(el('div', { class: 'voile', onclick: (e) => { if (e.target === e.currentTarget) fermer(); } },
+    racine.append(el('div', { class: 'voile' }  /* 09/12/2026 (Guillaume) : un clic à côté ne ferme plus la fenêtre ; seule la croix ✕ la ferme */,
       el('div', { class: 'fen', oninput: () => { bEnvoyer.disabled = true; }, onchange: () => { bEnvoyer.disabled = true; } },
         el('div', { class: 'tete' }, el('b', {}, 'DEMANDE D\'AVIS'), el('button', { class: 'x', onclick: fermer, title: 'Fermer' }, '✕')),
         el('div', { class: 'corps' },

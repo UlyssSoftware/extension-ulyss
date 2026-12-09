@@ -550,7 +550,7 @@
         el('div', { class: 'col' }, el('h4', {}, 'Aperçu'), cadre)),
       el('div', { class: 'pied' }, msg, bForcer, bLV, bApercu, bEnvoyer));
 
-    racine.append(el('div', { class: 'voile', onclick: (e) => { if (e.target === e.currentTarget) fermer(); } }, fenetre));
+    racine.append(el('div', { class: 'voile' }  /* 09/12/2026 (Guillaume) : un clic à côté ne ferme plus la fenêtre ; seule la croix ✕ la ferme */, fenetre));
     dessinerJours();
     dessinerEquipe();
     remplirDepuisPlanning();
