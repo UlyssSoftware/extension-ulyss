@@ -335,7 +335,7 @@
   function poserStyle() {
     if (document.getElementById(STYLE_ID)) return;
     const st = document.createElement('style'); st.id = STYLE_ID;
-    st.textContent = '#' + ID_BOUTON + '{order:99;margin-left:auto}#' + ID_BOUTON + ' button{color:#1f7a3f;font-weight:700;white-space:nowrap}' +
+    st.textContent = '#' + ID_BOUTON + '{order:99;margin-left:auto}#' + ID_BOUTON + ' button{color:#A9812F;font-weight:700;white-space:nowrap}' +
       '#' + ID_BOUTON + ' button .ext-etoile{margin-right:6px}#' + ID_BOUTON + '.attente button,#' + ID_BOUTON + '.non button{color:#a9afc4;font-weight:500;cursor:not-allowed}';
     document.head.appendChild(st);
   }
