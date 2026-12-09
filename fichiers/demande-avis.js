@@ -19,7 +19,7 @@
   const ROLES = ["Chef d'équipe", 'Déménageur', 'Conducteur'];
   const HOTES = /^(fraisseix\.staging\.unova\.fr|ulyss\.fr)$/;
   const CHEMIN = /^\/contracts\/(\d+)(?:\/|$)/;   // tout écran du dossier (l'onglet est dans la barre d'onglets)
-  const SOCIETES = ['F'];   // ajouter B, L quand leur modèle de demande d'avis existera
+  const SOCIETES = ['F', 'B', 'L'];   // 09/12/2026 : Bardon et LDL ouverts
   const CIVILITES = { male: 'Monsieur', female: 'Madame', both: 'Madame et Monsieur', other: '' };
   const EXT = (() => { try { return typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.id ? chrome.runtime : null; } catch (e) { return null; } })();
   function demander(msg) {
@@ -340,7 +340,7 @@
     const bandeau = doc.querySelector('#contract_header_banner');
     if (!bandeau) return window.__extUlyssRdvEssai ? { ok: true, raison: '' } : { ok: false, raison: 'En-tête du dossier illisible : recharger la page.' };
     const num = (bandeau.textContent.match(/DGT[CD][A-Z]\d{4}-\d{3}(?:_\d+)?/) || [''])[0];
-    if (SOCIETES.indexOf((num.match(/^DGT[CD]([A-Z])/) || [])[1]) < 0) return { ok: false, raison: 'Demande d\'avis disponible pour les dossiers Fraisseix seulement (modèle de mail LDL et Bardon à venir).' };
+    if (SOCIETES.indexOf((num.match(/^DGT[CD]([A-Z])/) || [])[1]) < 0) return { ok: false, raison: 'Demande d\'avis disponible pour les dossiers Fraisseix, Bardon et Les Déménageurs Limousins seulement.' };
     const b = bandeau.querySelector('.badge.embed') || bandeau.querySelector('.badge[class*="contract-"]');
     const etat = b ? b.textContent.replace(/\s+/g, ' ').trim().toLowerCase() : '';
     if (/^(réalisé|clôturé)$/.test(etat)) return { ok: true, raison: '' };

@@ -17,7 +17,7 @@
   const ROLES = ["Chef d'équipe", 'Déménageur', 'Conducteur'];
   const HOTES = /^(fraisseix\.staging\.unova\.fr|ulyss\.fr)$/;
   const CHEMIN = /^\/contracts\/(\d+)\/phases(?:\/(\d+))?/;
-  const SOCIETES = ['F'];   // lettre après C ou D dans le numéro ; ajouter B, L… quand leur modèle de rappel existera
+  const SOCIETES = ['F', 'B', 'L'];   // lettre après C ou D dans le numéro (09/12/2026 : Bardon et LDL ouverts)
   const CIVILITES = { male: 'Monsieur', female: 'Madame', both: 'Madame et Monsieur', other: '' };
   const EXT = (() => { try { return typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.id ? chrome.runtime : null; } catch (e) { return null; } })();
   function demander(msg) {

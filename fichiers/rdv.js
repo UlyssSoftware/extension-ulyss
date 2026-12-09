@@ -1,7 +1,7 @@
 // Extension Ulyss — confirmation de rendez-vous (visite technique) par e-mail, depuis la fiche dossier.
 // Le bouton lit le dossier, le client et le lieu dans Ulyss (lecture seule), laisse tout corriger, montre l'aperçu du mail,
 // puis demande l'envoi au script hébergé sur ulyss-software.com (par le service worker, qui détient la clé).
-// Rien n'est écrit dans Ulyss. Dossiers Fraisseix seulement (modèle de mail Fraisseix).
+// Rien n'est écrit dans Ulyss. Dossiers Fraisseix, Bardon et LDL (un modèle de mail par société, réglé côté serveur).
 (function () {
   if (window.__extUlyssRdv) return;
   window.__extUlyssRdv = true;
@@ -15,7 +15,7 @@
   // si tout va bien, Guillaume pourra le retirer (passer à false : envoi direct après enregistrement).
   var APERCU_AGENDA = true;
   var CHEMIN = /^\/contracts\/(\d+)\/?$/;
-  var SOCIETES = ['F'];   // lettre après C ou D dans le numéro : F Fraisseix (B Bardon, L LDL quand leur modèle existera)
+  var SOCIETES = ['F', 'B', 'L'];   // lettre après C ou D dans le numéro : F Fraisseix, B Bardon, L LDL (09/12/2026 : modèles B et L en place)
   var STAGING = location.hostname === 'fraisseix.staging.unova.fr';
   var MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
   var CIVILITES = { male: 'Monsieur', female: 'Madame', both: 'Monsieur et Madame', other: '' };
