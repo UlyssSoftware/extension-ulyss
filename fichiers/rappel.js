@@ -1,5 +1,5 @@
 /*
- * Extension Ulyss — bouton « Lettre de voiture » (ex-« Envoyer rappel déménagement » : génère la LV et envoie le rappel ; dossiers en Planning Ok seulement) (onglet Pré-planification d'Ulyss).
+ * Extension Ulyss — bouton « Lettre de voiture » (ex-« Envoyer rappel déménagement » : génère la LV et envoie le rappel ; dossiers en Planning Ok ou LV Ok — LV Ok depuis le 09/12/2026) (onglet Pré-planification d'Ulyss).
  * Repris le 25/11/2026 du cadrage fait dans un autre projet (bouton-rappel-demenagement.js), et intégré à l'extension :
  *   - l'appel passe par le service worker (message gc-rdv, cible « rappel ») : adresse et clé dans le fichier chiffré ;
  *   - bouton seulement sur ulyss.fr et le staging, pour les sociétés dont le modèle existe (Fraisseix) ;
@@ -127,7 +127,9 @@
   function dossierPlanningOk() {
     const bandeau = document.querySelector('#contract_header_banner');
     if (!bandeau) return !!window.__extUlyssRdvEssai;   // page d'essai sans en-tête
-    return [...bandeau.querySelectorAll('.badge')].some((b) => /^planning ok$/i.test(b.textContent.trim()));
+    // 09/12/2026, 15 h 21 (Guillaume) : « ok pour l'activer aussi pour dossier LV ok » — le bouton disparaissait dès que la lettre de
+    // voiture était générée (le dossier passe en « LV Ok »).
+    return [...bandeau.querySelectorAll('.badge')].some((b) => /^(planning ok|lv ok)$/i.test(b.textContent.trim()));
   }
 
   /** Client et dossier : numéro sur la page, client lu dans le formulaire de sa fiche (comme la confirmation de RDV). */
