@@ -380,6 +380,8 @@
       complement: texte(champ(form, 'agenda_item[address_attributes][complement]').value)
     };
     var dossierId = dossierOpt.value;
+    // 09/12/2026 : prévenir dès l'ouverture si un champ obligatoire d'Ulyss est vide (le mail ne partira pas sans).
+    champsManquants(form).forEach(function (m) { d.avertissements.push('« ' + m.nom + ' » est vide dans la fenêtre Ulyss : choisissez-le avant de confirmer, sinon Ulyss n\'enregistre pas le rendez-vous'); });
     var ancien = document.getElementById('gc-rdv'); if (ancien) ancien.remove();
     if (!document.getElementById('gc-rdv-style')) { var st = document.createElement('style'); st.id = 'gc-rdv-style'; st.textContent = STYLE; document.head.appendChild(st); }
     var f = document.createElement('div');
@@ -408,12 +410,23 @@
   function enregistrerAgenda(dossierId, debut) {
     var e = etatAgenda();
     if (!e) return Promise.reject(new Error('La fenêtre de l\'agenda a été fermée : rendez-vous non enregistré, mail non envoyé.'));
+    // 09/12/2026 : contrôle AVANT d'enregistrer — Ulyss refuse sans le dire un rendez-vous sans commercial (constaté sur un
+    // dossier LDL sans commercial : 12 s d'attente puis « n'apparaît pas »). On s'arrête tout de suite et on montre le champ.
+    var manque = champsManquants(e.form);
+    if (manque.length) {
+      manque.forEach(function (m) { if (m.el) { m.el.style.outline = '2px solid #d62828'; m.el.style.outlineOffset = '2px'; } });
+      return Promise.reject(new Error('À remplir d\'abord dans la fenêtre Ulyss « Nouveau rendez-vous » : ' + manque.map(function (m) { return m.nom; }).join(', ')
+        + '. Fermez cette fenêtre (×), choisissez-le dans Ulyss, puis cliquez de nouveau « Confirmer le RDV ». Rien n\'a été enregistré ni envoyé.'));
+    }
     var depart = Date.now();
     e.natif.click();
     var essais = 0;
     return new Promise(function (ok, ko) {
       var relire = function () {
         essais++;
+        // Refus affiché par Ulyss dans sa fenêtre : on s'arrête et on reprend son message.
+        var refus = erreursAgenda();
+        if (refus) { ko(new Error('Ulyss a refusé le rendez-vous : ' + refus + ' Mail non envoyé.')); return; }
         page('/agenda_items?date=' + debut.slice(0, 10)).then(function (doc) {
           var cal = doc.querySelector('[data-controller~=calendar]'), evs = [];
           try { evs = JSON.parse(cal.getAttribute('data-events') || '[]'); } catch (x) {}
@@ -428,6 +441,28 @@
       };
       setTimeout(relire, 1200);
     });
+  }
+
+  // Champs sans lesquels Ulyss n'enregistre pas le rendez-vous (contrôlés avant le clic sur son bouton).
+  function champsManquants(form) {
+    var liste = [['agenda_item[collaborator_id]', 'Commercial'], ['agenda_item[start_at]', 'Commence le'], ['agenda_item[contract_id]', 'Contrat']];
+    return liste.map(function (c) {
+      var el = form.querySelector('[name="' + c[0] + '"]');
+      var v = el ? String(el.value || '').trim() : '';
+      if (v) return null;
+      // Sélecteur enrichi (tom-select…) : on entoure la partie visible plutôt que le select caché.
+      var vis = el && el.offsetParent === null && el.nextElementSibling ? el.nextElementSibling : el;
+      return { nom: c[1], el: vis };
+    }).filter(Boolean);
+  }
+  // Message d'erreur montré par Ulyss dans la fenêtre de l'agenda après son « Valider », s'il y en a un.
+  function erreursAgenda() {
+    var m = document.getElementById('modal_agenda_item-js');
+    if (!m) return '';
+    var t = [].slice.call(m.querySelectorAll('.invalid-feedback, .is-invalid ~ .text-danger, .alert-danger, .field_with_errors + .text-danger, .text-danger.text-xs, .error'))
+      .filter(function (x) { return x.offsetParent !== null; })
+      .map(function (x) { return texte(x.textContent); }).filter(Boolean);
+    return t.length ? t.filter(function (x, i) { return t.indexOf(x) === i; }).join(' ; ') + '.' : '';
   }
 
   (window.__extUlyssSurveiller || ((f, o) => new MutationObserver(f).observe(document.documentElement, o && o.attributs ? { childList: true, subtree: true, attributes: true, attributeFilter: o.attributs } : { childList: true, subtree: true })))(function () { poserBouton(); poserBoutonAgenda(); });
