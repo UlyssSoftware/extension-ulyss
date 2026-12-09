@@ -1,5 +1,5 @@
 {
- "version": "1.8.104",
+ "version": "1.8.105",
  "date": "2026-12-09",
  "fichiers": [
   "LISEZMOI.txt",
@@ -37,7 +37,7 @@
   "commercial.js": "5fdea51c1a7f14c87d8839b34b189a467304f04d97ad498efed84f1a4329beae",
   "content.js": "859203cc0d6d1e647c80e22ec5c43950ffd4c5d6bd88d4ab759e1f9d72e54b47",
   "dashboard2.js": "fec74fe19609f03b3afeebf31219fc8b6434ca25293bdd10cfa0567822e71852",
-  "demande-avis.js": "b7753bcf41823ef983099f46b6619edc9eb0bda3ac49d1f8cfd6dc605e58fac7",
+  "demande-avis.js": "8364928fbf3e0a9a86d25c86fdd44beaa96e9ee2dccf4e6770db3e5428ef4c30",
   "deplacement.js": "4481dfd84e5ec5b331b6bd102bd3820c9b191e39e23bf61128e2ae06714f4328",
   "documents.js": "f78d896284ea869a6deefd5b179215687e33eb77a4945a42fa8b30086ccb3f1a",
   "engine.js": "ade0be953611a4eb27a34afbb6e775b8b2b18d8f69a5fa969d8fc8b1750de18a",
@@ -47,17 +47,17 @@
   "fichiers.js": "b4906cafcf6dace9dda918be3d2db6ae1662578c82c5395321f8e9e60a4669f4",
   "fond.js": "276899b684eb553f0051ce25d4a9d23e343018657ff5ea634c4aefdc7ef43c09",
   "logo.js": "29b5b1f414021dd1d1521fee148db822fbcfc614408f4d4521d7fc58aa366584",
-  "manifest.json": "a13ada2d37ad01e584081514c1524aea3ee6db691f235b52afd37949e4f9b5cb",
+  "manifest.json": "f7da7d3ad59570fb762d32705c878fc32e51cbd99ee0ad624e4fc3ca63b65cba",
   "maps-avis.js": "06f1c02959293be600442df1493d81e15404fdcf58c678e065b44b3b10902a63",
   "modules.js": "751aad7104895cb17e7ac8cea765b93015e55d865859e606775a3dc9a240adcd",
   "prix.js": "e1eee4004d226859782a760a3a8cad7b63014b1b07fb1431a846e373f5fa6b2d",
   "projet.js": "79dea6bdaeb2f021a2ce2814210a8ff05e8f7008f44b5ad1a2e5584a6b98cc10",
-  "rappel.js": "9c7c1ffd883cdc3837059a70f6f1b099ee7f90037e94571f30b0cd80f2077afa",
+  "rappel.js": "e079abd7f818d5c1e0cb963145febc1e61c50621b812ebc9099e6bdfb35ec333",
   "rdv.js": "7150cb450e36b250ccdcb11fc545a1f6f2bd602d9c939bf79ab7ab4014f2e236",
   "suivi.js": "f6f917bb8997ded91495dd266def9c18171ceea177ac3fa67964789ca88bbbfe",
   "tableau-de-bord.js": "39dda7531b45e788b51bf8397cec89416fb1985c64edfb5347e77f9e1455a0b8",
   "tarifs.json": "d52b3d2f8c784ae85e0c2dcf0c976190480e0c939c34073ad6c60924b01febbe",
   "voile.js": "73384220fbd768e26430d5654151523005a20b88e9f513c474513434c4a6ab07"
  },
- "reference": "ca10b58f140f303e76adaa71d623fdfd5c5c3ebb"
+ "reference": "d8b13a93e8535b3b8bc32644531c3584f2952d6e"
 }
