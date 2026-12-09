@@ -311,14 +311,14 @@
           var envoyer = function () { dire('Envoi en cours…'); appeler(o, fin); };
           if (!opts.avantEnvoi) { envoyer(); return; }
           occupe(true);
-          dire('Enregistrement du rendez-vous dans Ulyss…');
+          dire(opts.texteAttente || 'Enregistrement du rendez-vous dans Ulyss…');
           opts.avantEnvoi().then(function () { occupe(false); envoyer(); }, function (e) { occupe(false); dire((e && e.message) || String(e), 'ko'); });
         });
         var fin = function (k) {
             boutons.innerHTML = '';
             bouton('Fermer', 'p', function () { f.remove(); });
             var esp = k.espace && k.espace.raison !== 'désactivé' ? (k.espace.fait ? ' Espace client préparé.' : ' Espace client non préparé (' + k.espace.raison + ').') : '';
-            dire((opts.avantEnvoi ? 'Rendez-vous enregistré dans Ulyss. ' : '') + 'Confirmation envoyée à ' + (k.destinataire || o.client_email) + (k.copie_envoyes ? ' — copie rangée dans « ' + k.copie_envoyes + ' ».' : ' — pas de copie dans les « Envoyés ».') + esp, 'ok');
+            dire((opts.avantEnvoi ? (opts.texteFait || 'Rendez-vous enregistré dans Ulyss. ') : '') + 'Confirmation envoyée à ' + (k.destinataire || o.client_email) + (k.copie_envoyes ? ' — copie rangée dans « ' + k.copie_envoyes + ' ».' : ' — pas de copie dans les « Envoyés ».') + esp, 'ok');
         };
         if (opts.envoiDirect) boutons.querySelector('button.p').click();
       });
@@ -380,6 +380,7 @@
       complement: texte(champ(form, 'agenda_item[address_attributes][complement]').value)
     };
     var dossierId = dossierOpt.value;
+    var existant = /\/agenda_items\/\d+/.test(form.getAttribute('action') || '') || !!form.querySelector('input[name="_method"][value="patch"], input[name="_method"][value="put"]');
     // 09/12/2026 : prévenir dès l'ouverture si un champ obligatoire d'Ulyss est vide (le mail ne partira pas sans).
     champsManquants(form).forEach(function (m) { d.avertissements.push('« ' + m.nom + ' » est vide dans la fenêtre Ulyss : choisissez-le avant de confirmer, sinon Ulyss n\'enregistre pas le rendez-vous'); });
     var ancien = document.getElementById('gc-rdv'); if (ancien) ancien.remove();
@@ -401,6 +402,9 @@
       formulaire(f, dossierId, d, lieu, {
         rdvFige: true,
         envoiDirect: !APERCU_AGENDA,
+        // RDV déjà existant (fenêtre ouverte depuis un rendez-vous de l'agenda) : on parle de vérification, pas de création.
+        texteAttente: existant ? 'Vérification du rendez-vous dans l\'agenda d\'Ulyss…' : 'Enregistrement du rendez-vous dans Ulyss…',
+        texteFait: existant ? 'Rendez-vous présent dans l\'agenda d\'Ulyss. ' : 'Rendez-vous enregistré dans Ulyss. ',
         avantEnvoi: function () { return enregistrerAgenda(dossierId, debut); }
       });
     });
@@ -418,7 +422,6 @@
       return Promise.reject(new Error('À remplir d\'abord dans la fenêtre Ulyss « Nouveau rendez-vous » : ' + manque.map(function (m) { return m.nom; }).join(', ')
         + '. Fermez cette fenêtre (×), choisissez-le dans Ulyss, puis cliquez de nouveau « Confirmer le RDV ». Rien n\'a été enregistré ni envoyé.'));
     }
-    var depart = Date.now();
     e.natif.click();
     var essais = 0;
     return new Promise(function (ok, ko) {
@@ -431,8 +434,10 @@
           var cal = doc.querySelector('[data-controller~=calendar]'), evs = [];
           try { evs = JSON.parse(cal.getAttribute('data-events') || '[]'); } catch (x) {}
           var trouve = evs.filter(function (v) {
-            return String(v.contract_id) === String(dossierId) && String(v.agenda_type_id) === '1' && String(v.start_at || '').slice(0, 16) === debut.slice(0, 16)
-              && Date.parse(v.updated_at) >= depart - 120000;
+            // 09/12/2026 : plus de condition sur « updated_at ». Un rendez-vous DÉJÀ créé et revalidé sans changement garde son
+            // ancienne date de mise à jour (Ulyss n'écrit rien) : il était refusé à tort (DGTDL2612-013, n° 21684, 11/12 15 h).
+            // Ce qui compte pour le mail : un RDV de ce dossier existe dans Ulyss à cette date et cette heure.
+            return String(v.contract_id) === String(dossierId) && String(v.agenda_type_id) === '1' && String(v.start_at || '').slice(0, 16) === debut.slice(0, 16);
           })[0];
           if (trouve) { ok(trouve); return; }
           if (essais >= 8) { ko(new Error('Le rendez-vous n\'apparaît pas dans l\'agenda d\'Ulyss : vérifiez la fenêtre de l\'agenda (champ manquant ?). Mail non envoyé.')); return; }
