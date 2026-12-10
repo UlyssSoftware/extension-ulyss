@@ -17,8 +17,8 @@
   const JOURS_AFFICHES = 7;
   const FENETRE_JOURS = 75;          // le déménagement s'est terminé au plus 75 jours avant l'avis
   // Fiches Google (identifiants relevés sur Google Maps le 26/11/2026). FLS n'est pas suivi.
-  // 27/11/2026 (Guillaume) : Fraisseix seulement pour le moment. LDL et Bardon sont prêtes : les remettre dans SUIVIES.
-  const SUIVIES = ['F'];
+  // 27/11/2026 (Guillaume) : Fraisseix seulement. 10/12/2026 (Guillaume) : relevé aussi des fiches Bardon et LDL.
+  const SUIVIES = ['F', 'B', 'L'];
   const TOUTES = [
     { s: 'F', nom: 'Fraisseix Déménagements', couleur: '#1A2D4B', url: 'https://www.google.com/maps/place/Fraisseix+D%C3%A9m%C3%A9nagements/data=!4m2!3m1!1s0x47f9337a6af5a6bf:0xfe734386eca4b58a' },
     { s: 'L', nom: 'Les Déménageurs Limousins', couleur: '#2E7D5B', url: 'https://www.google.com/maps/place/Les+D%C3%A9m%C3%A9nageurs+Limousins/data=!4m2!3m1!1s0x47fecb819b7398b1:0x420bee76346672b7' },
