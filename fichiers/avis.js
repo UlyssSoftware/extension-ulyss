@@ -477,18 +477,18 @@
     .droite{display:flex;flex-direction:column;align-items:flex-end}
     .et{color:#B8901C} .et i{color:#DDD6C2;font-style:normal}
     .qui{color:#4A5568} .qui strong{color:#1A2D4B}
-    p{margin:0;font-family:'Cormorant Garamond','Cormorant Infant',Georgia,serif;font-weight:500;color:#1A2D4B;display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden}
+    p{margin:0;font-family:'Cormorant Garamond','Cormorant Infant',Georgia,serif;font-weight:500;color:#1A2D4B;display:block;overflow:hidden} p .defile{display:block}
     .equipe{display:flex} .m{display:flex;flex-direction:column;align-items:center} .m img{border-radius:50%;object-fit:cover;border-style:solid;border-color:#CAAE47;background:#24395C} .m span{font-weight:600}
     .sans{align-self:flex-start;border:1px dashed #CAAE47;border-radius:8px;color:#4A5568} .sans strong{color:#1A2D4B}
     .vide{flex:1}
     /* jusqu'à 3 avis : grand ; 4 à 6 : compact (6 avis tiennent dans la hauteur) */
     .grand article{padding:18px 24px;gap:14px} .grand .logo{font-size:19px;padding:6px 12px 5px} .grand .logo i{font-size:7px}
     .grand .et{font-size:23px;line-height:24px;letter-spacing:3px} .grand .qui{font-size:13.5px;line-height:17px} .grand .droite{gap:3px}
-    .grand p{font-size:23px;line-height:28px;-webkit-line-clamp:5} .grand .equipe{gap:6px} .grand .m{width:92px;gap:6px} .grand .m img{width:66px;height:66px;border-width:3px} .grand .m span{font-size:15px;line-height:18px}
+    .grand p{font-size:23px;line-height:28px;max-height:140px} .grand .equipe{gap:6px} .grand .m{width:92px;gap:6px} .grand .m img{width:66px;height:66px;border-width:3px} .grand .m span{font-size:15px;line-height:18px}
     .grand .sans{padding:9px 14px;font-size:13px;line-height:18px}
     .compact article{padding:8px 22px;gap:5px} .compact .logo{font-size:14px;padding:4px 9px 3px} .compact .logo i{font-size:5.5px}
     .compact .et{font-size:17px;line-height:18px;letter-spacing:2px} .compact .qui{font-size:11.5px;line-height:14px} .compact .droite{gap:2px}
-    .compact p{font-size:17px;line-height:20px;-webkit-line-clamp:2} .compact .equipe{gap:4px} .compact .m{width:62px;gap:3px} .compact .m img{width:38px;height:38px;border-width:2px} .compact .m span{font-size:11px;line-height:13px}
+    .compact p{font-size:17px;line-height:20px;max-height:40px} .compact .equipe{gap:4px} .compact .m{width:62px;gap:3px} .compact .m img{width:38px;height:38px;border-width:2px} .compact .m span{font-size:11px;line-height:13px}
     .compact .sans{padding:5px 10px;font-size:10.5px;line-height:14px}
     .fermer{position:fixed;top:18px;right:22px;background:#fff;border:0;border-radius:10px;padding:9px 14px;font-weight:600;font-size:13px;cursor:pointer;color:#1A2D4B;font-family:inherit}
     .legende{position:fixed;left:22px;bottom:18px;color:#C9D0DC;font-size:12px;max-width:340px;line-height:17px}
@@ -517,7 +517,7 @@
           el('div', { class: 'droite' },
             el('div', { class: 'et' }, '★'.repeat(a.note), el('i', {}, '★'.repeat(5 - a.note))),
             el('div', { class: 'qui' }, el('strong', {}, nomCourt(a.auteur)), d ? ` · déménagement du ${d.getDate()} ${MOIS_COURTS[d.getMonth()]}` : ''))),
-        a.texte ? el('p', {}, '« ' + a.texte + ' »') : '',
+        a.texte ? el('p', {}, el('span', { class: 'defile' }, '« ' + a.texte + ' »')) : '',
         equipe.length
           ? el('div', { class: 'equipe' }, equipe.slice(0, 5).map((m) => { const img = el('img', { alt: '', src: SILHOUETTE }); images.push([img, m.id]); return el('div', { class: 'm' }, img, el('span', {}, m.prenom)); }))
           : el('div', { class: 'sans' }, 'Équipe non identifiée.', el('br'), el('strong', {}, 'Vous reconnaissez ce déménagement ? Dites-le au bureau.'))));
@@ -529,8 +529,26 @@
     const legende = el('div', { class: 'legende' }, montres.length ? `${montres.length} avis affiché${montres.length > 1 ? 's' : ''} sur la bande (480 × 1080, un quart d'écran). Photos : fiches collaborateur d'Ulyss.` : 'Aucun avis de moins de 7 jours : la bande reste vide.');
     racine.append(el('div', { class: 'voile', onclick: (e) => { if (e.target === e.currentTarget) fermer(); } }, cadre, legende, el('button', { class: 'fermer', onclick: fermer }, 'Fermer ✕')));
     ajuster(); window.addEventListener('resize', ajuster);
+    (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(() => defilerAvis(bande));
     // photos lues une à une, après l'affichage
     (async () => { for (const [img, id] of images) { if (!hote.isConnected) return; const src = await photoFiche(id); if (src) img.src = src; } })();
+  }
+
+  function defilerAvis(racine) {
+    // 10/12/2026 (Guillaume) : un avis trop long pour sa case défile doucement (pause en haut, descente, pause, remontée).
+    [].forEach.call(racine.querySelectorAll('p > .defile'), function (s) {
+      var p = s.parentNode, d = s.scrollHeight - p.clientHeight;
+      if (d <= 2 || !s.animate) return;
+      p.style.webkitMaskImage = p.style.maskImage = 'linear-gradient(to bottom, #000 calc(100% - 16px), transparent)';
+      var t = d / 16, tot = 4 + t + 3 + 1.5;
+      s.animate([
+        { transform: 'translateY(0)', offset: 0 },
+        { transform: 'translateY(0)', offset: 4 / tot },
+        { transform: 'translateY(-' + d + 'px)', offset: (4 + t) / tot },
+        { transform: 'translateY(-' + d + 'px)', offset: (7 + t) / tot },
+        { transform: 'translateY(0)', offset: 1 }
+      ], { duration: tot * 1000, iterations: Infinity, easing: 'ease-in-out' });
+    });
   }
 
   /** Entrée de la barre latérale, bâtie comme les modules d'Ulyss, sous « Taux de charge » (ou sous le premier module). */
