@@ -38,6 +38,19 @@
   ];
   const ORDRE_ULYSS = new Set(['communication-requests', 'after_sales-requests']);
   const COURTS = { 'communication-requests': 'Échanges client', 'after_sales-requests': 'SAV', 'waiting_authorizations-parking_decrees': 'Autorisations à demander', 'authorizations_needed-parking_decrees': 'Arrêtés attendus', 'need_planning-contracts': 'Devis à planifier', 'external-needs': 'Besoins externes', 'validated_waiting-contracts': 'Validés en attente', 'late_payment-contracts': 'Règlements en retard', 'manual-invoices': 'Factures à envoyer', 'in-progress-figures': 'En cours', 'sales-figures': 'Chiffre d\'affaires', 'cumulative-sales-figures': 'CA cumulé', 'cumulative-self-stockage-figures': 'CA self-stockage', 'conversion-rate': 'Transformation', 'proposals-list': 'Devis acceptés', 'to_be_processed-contracts': 'Dossiers à traiter', 'follow_up-contracts': 'Dossiers à relancer', 'movings-to-plan': 'À planifier', 'movings-to-store': 'À placer au GM', 'validities': 'Validités', 'current-unavailabilities': 'Arrêts en cours', 'indisponibilities': 'Absences', 'temporary-workers': 'Intérim', 'furniture-storage-occupation-rates': 'Garde-meuble', 'self-storage-occupation-rates': 'Self-stockage' };
+  /**
+   * Société d'après un numéro de dossier ou de facture (11/12/2026, relevé des préfixes réels de production) :
+   *   FRA DGTFF DGTAF GMFF GMAF FLF · LDL DGTFL DGTAL GMFL FLL · BD DGTFB DGTAB GMFB FLB ALB · FLS SLFFF SLFAF FLF · LIM FLS.
+   * Les factures de self-stockage (SL…) sont FLS ; « FLS… » est la facture libre de Limo Dem ; « FLF » existe chez Fraisseix ET
+   * chez FLS : pas de badge plutôt qu'un badge faux. Avant : la lettre avant la date donnait Fraisseix aux factures SLFFF de FLS.
+   */
+  const steDuNumero = (t) => {
+    if (/^SL[A-Z]*\d{4}-\d{3}/.test(t)) return 'FLS';
+    if (/^FLS\d{4}-\d{3}/.test(t)) return 'LIM';
+    if (/^FLF\d{4}-\d{3}/.test(t)) return '';
+    const n = t.match(/^[A-Z]{2,5}?([FLB])\d{4}-\d{3}/);
+    return n ? LETTRES[n[1]] : '';
+  };
   const NOMS_STE = { 'fraisseix déménagements': 'FRA', 'les déménageurs limousins': 'LDL', 'bardon déménagements': 'BD', 'fraisseix libre stockage': 'FLS', 'sas limo dem': 'LIM' };
   const MOIS = ['Janv.', 'Févr.', 'Mars', 'Avr.', 'Mai', 'Juin', 'Juil.', 'Août', 'Sept.', 'Oct.', 'Nov.', 'Déc.'];
   const CLE_CHOIX = 'ext-ulyss-dashboard2';
@@ -97,7 +110,7 @@
         if (g === 'suivi') { l.cellules.push({ puces: [...td.querySelectorAll('.tooltip')].map((d) => { const t = d.querySelector('.tooltiptext'); return [propre([...d.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join('')), t ? propre(t.textContent) : '']; }).filter((p) => p[0]) }); return; }
         if (g === 'etat') { const b = td.querySelector('.badge'); l.cellules.push({ t: propre(td.textContent), ton: b && /new/.test(b.className) ? 'neuf' : b && /pending|waiting/.test(b.className) ? 'attente' : b && /done|closed|ended/.test(b.className) ? 'fini' : '' }); return; }
         l.cellules.push({ t: propre(td.textContent) });
-        if (g === 'numero' && !l.ste) { const n = propre(td.textContent).match(/^[A-Z]{2,5}?([FLB])\d{4}-\d{3}/); if (n) l.ste = LETTRES[n[1]]; }
+        if (g === 'numero' && !l.ste) l.ste = steDuNumero(propre(td.textContent));
       });
       if (!l.ste && l.dossier && STES[societes[l.dossier]]) l.ste = societes[l.dossier];
       return l;
