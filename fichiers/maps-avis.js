@@ -31,6 +31,12 @@
     recents.click();
     await attendre(() => { const p = document.querySelector('div.jftiEf'); return p && p !== avant ? p : null; }, 8000);
     await pause(1200);
+    // 10/12/2026 : le texte du CLIENT seulement. La réponse de l'entreprise (bloc .CDe7pd « Réponse du propriétaire ») a aussi
+    // un .wiI7pd ; quand le client n'a mis que des étoiles, c'était la réponse qui était prise pour l'avis (avis du 10/12).
+    const texteClient = (b) => {
+      const t = [...b.querySelectorAll('.wiI7pd')].find((x) => !x.closest('.CDe7pd'));
+      return t ? propre(t.textContent) : '';
+    };
     const blocs = [...document.querySelectorAll('div.jftiEf')].slice(0, 20);
     if (!blocs.length) return { ok: false, motif: 'aucun avis lisible (présentation de Google modifiée ?)' };
     blocs.forEach((b) => { const plus = b.querySelector('button.w8nwRe'); if (plus) plus.click(); });
@@ -38,7 +44,7 @@
     const avis = blocs.map((b) => {
       const etoiles = (b.querySelector('.kvMYJc') || { getAttribute: () => '' }).getAttribute('aria-label') || '';
       const age = propre((b.querySelector('.rsqaWe') || {}).textContent);
-      return { auteur: propre((b.querySelector('.d4r55') || {}).textContent), note: parseInt((etoiles.match(/\d/) || ['5'])[0], 10), texte: propre((b.querySelector('.wiI7pd') || {}).textContent), age, jours: jours(age) };
+      return { auteur: propre((b.querySelector('.d4r55') || {}).textContent), note: parseInt((etoiles.match(/\d/) || ['5'])[0], 10), texte: texteClient(b), age, jours: jours(age) };
     }).filter((a) => a.auteur);
     return { ok: true, nb: avis.length, avis: avis.filter((a) => a.jours <= 6) };
   }
