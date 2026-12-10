@@ -20,9 +20,12 @@
   // 27/11/2026 (Guillaume) : Fraisseix seulement. 10/12/2026 (Guillaume) : relevé aussi des fiches Bardon et LDL.
   const SUIVIES = ['F', 'B', 'L'];
   const TOUTES = [
-    { s: 'F', nom: 'Fraisseix Déménagements', couleur: '#1A2D4B', url: 'https://www.google.com/maps/place/Fraisseix+D%C3%A9m%C3%A9nagements/data=!4m2!3m1!1s0x47f9337a6af5a6bf:0xfe734386eca4b58a' },
-    { s: 'L', nom: 'Les Déménageurs Limousins', couleur: '#2E7D5B', url: 'https://www.google.com/maps/place/Les+D%C3%A9m%C3%A9nageurs+Limousins/data=!4m2!3m1!1s0x47fecb819b7398b1:0x420bee76346672b7' },
-    { s: 'B', nom: 'Bardon Déménagements', couleur: '#B4532A', url: 'https://www.google.com/maps/place/Bardon+D%C3%A9m%C3%A9nagements/data=!4m2!3m1!1s0x47f9358a7a91f44f:0xebc79946619759ca' },
+    { s: 'F', nom: 'Fraisseix Déménagements', couleur: '#1A2D4B', pastille: ['DÉMÉNAGEMENTS', 'FRAISSEIX', '#1A2D4B', '#CAAE47', '#CAAE47'],
+      url: 'https://www.google.com/maps/place/Fraisseix+D%C3%A9m%C3%A9nagements/data=!4m2!3m1!1s0x47f9337a6af5a6bf:0xfe734386eca4b58a' },
+    { s: 'L', nom: 'Les Déménageurs Limousins', couleur: '#DA291C', pastille: ['LES DÉMÉNAGEURS', 'LIMOUSINS', '#002554', '#DA291C', '#FFFFFF'],   // 10/12/2026 : couleurs des modèles LDL
+      url: 'https://www.google.com/maps/place/Les+D%C3%A9m%C3%A9nageurs+Limousins/data=!4m2!3m1!1s0x47fecb819b7398b1:0x420bee76346672b7' },
+    { s: 'B', nom: 'Bardon Déménagements', couleur: '#FF4A01', pastille: ['DÉMÉNAGEMENTS', 'BARDON', '#151E5F', '#FF4A01', '#FFFFFF'],   // 10/12/2026 : couleurs des modèles Bardon
+      url: 'https://www.google.com/maps/place/Bardon+D%C3%A9m%C3%A9nagements/data=!4m2!3m1!1s0x47f9358a7a91f44f:0xebc79946619759ca' },
   ];
   const FICHES = TOUTES.filter((f) => SUIVIES.includes(f.s));
   const ETATS_FAITS = /^(réalisé|lv ok|planning ok|clôturé)$/i;
@@ -510,7 +513,7 @@
       const equipe = a.equipe || [];
       bande.append(el('article', {},
         el('div', { class: 'haut' },
-          el('div', { class: 'logo', title: f.nom }, el('i', {}, 'DÉMÉNAGEMENTS'), mots),
+          el('div', { class: 'logo', title: f.nom, style: f.pastille ? 'background:' + f.pastille[2] + ';border-bottom-color:' + f.pastille[3] + ';color:' + f.pastille[4] : '' }, el('i', {}, f.pastille ? f.pastille[0] : 'DÉMÉNAGEMENTS'), f.pastille ? f.pastille[1] : mots),
           el('div', { class: 'droite' },
             el('div', { class: 'et' }, '★'.repeat(a.note), el('i', {}, '★'.repeat(5 - a.note))),
             el('div', { class: 'qui' }, el('strong', {}, nomCourt(a.auteur)), d ? ` · déménagement du ${d.getDate()} ${MOIS_COURTS[d.getMonth()]}` : ''))),
