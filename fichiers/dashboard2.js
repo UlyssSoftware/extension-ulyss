@@ -1814,6 +1814,42 @@
         (transfert ? aIn : message).focus();
         if (!transfert) message.setSelectionRange(9, 9);
       };
+      /* Pièces jointes visibles et ouvrables dans la fiche du mail (11/12/2026, 17 h 58, Guillaume : « il faudrait vraiment
+         qu'on reçoive les pièces jointes dans cet outil »). Liste relue dans le .eml conservé (action « pieces ») : elle profite
+         des corrections d'analyse même pour un mail relevé avant. Clic : PDF, images et texte s'ouvrent dans un onglet, le reste
+         se télécharge. Les images du corps (logos de signature) sont repliées à part. */
+      const ouvrirPiece = async (m, p, lien) => {
+        const avant = lien.textContent; lien.textContent = 'Ouverture…';
+        try {
+          const r = await serveurMails({ action: 'piece', id: m.id, n: p.n });
+          const bin = atob(r.base64); const oct = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) oct[i] = bin.charCodeAt(i);
+          const type = r.type || p.type || 'application/octet-stream';
+          const url = URL.createObjectURL(new Blob([oct], { type }));
+          const lisible = /^(application\/pdf|image\/(png|jpe?g|gif|webp)|text\/plain)$/i.test(type);
+          const a = document.createElement('a'); a.href = url; if (lisible) a.target = '_blank'; else a.download = r.nom || p.nom;
+          document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 120000);
+          lien.textContent = avant;
+        } catch (e) { lien.textContent = avant + ' — ' + e.message; lien.style.color = '#b91c1c'; }
+      };
+      const piecesDuMail = (m, x) => {
+        const zone = el('div', { style: 'margin-top:8px;font-size:12.5px;color:#64748b' }, (x.pieces || []).length ? 'Lecture des pièces jointes…' : '');
+        serveurMails({ action: 'pieces', id: m.id }).then((r) => {
+          const l = r.pieces || [];
+          const vraies = l.filter((p) => !p.integree || /pdf/i.test(p.type)), corps = l.filter((p) => !vraies.includes(p));
+          const taille = (t) => t / 1024 > 1024 ? (t / 1048576).toFixed(1) + ' Mo' : Math.max(1, Math.round(t / 1024)) + ' ko';
+          const puce = (p) => { const a = el('a', { href: '#', style: 'display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#1e293b;text-decoration:none;font-size:12.5px;max-width:100%', title: 'Ouvrir ' + p.nom },
+            '📎 ', el('span', { style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600' }, p.nom), el('span', { style: 'color:#64748b;white-space:nowrap' }, taille(p.taille)));
+            a.onclick = (e) => { e.preventDefault(); ouvrirPiece(m, p, a.querySelector('span')); }; return a; };
+          if (!l.length) { zone.replaceChildren(el('span', {}, 'Aucune pièce jointe dans ce mail.')); return; }
+          zone.replaceChildren(
+            el('div', { style: 'font-weight:700;color:#334155;margin-bottom:5px' }, 'Pièces jointes (' + vraies.length + ')'),
+            el('div', { style: 'display:flex;flex-wrap:wrap;gap:6px' }, ...vraies.map(puce)),
+            corps.length ? el('details', { style: 'margin-top:6px' }, el('summary', { style: 'cursor:pointer' }, corps.length + ' image(s) intégrée(s) au mail (logos, signature…)'), el('div', { style: 'display:flex;flex-wrap:wrap;gap:6px;margin-top:5px' }, ...corps.map(puce))) : '');
+        }).catch((e) => {
+          zone.replaceChildren(el('span', { style: 'color:#b45309' }, (x.pieces || []).length ? '📎 ' + x.pieces.map((p) => p.nom).join(', ') + ' — ' : '', 'pièces jointes non lisibles : ' + e.message + (/inconnue|Action/i.test(e.message) ? ' (déposez le dernier paquet serveur)' : '')));
+        });
+        return zone;
+      };
       const detail = (m, cible) => {
         cible.replaceChildren(el('div', { style: 'font-size:12px;color:#64748b;padding:8px 0' }, 'Lecture du mail…'));
         cible.dataset.mail = m.id;
@@ -1827,7 +1863,7 @@
             el('div', {},
               el('div', { style: 'font-size:12px;color:#64748b;margin-bottom:6px' }, 'De : ' + x.de + (x.cc ? ' · Cc : ' + x.cc : '') + ' — reçu sur ' + x.boite),
               el('div', { style: 'white-space:pre-wrap;font-size:13px;line-height:1.45;max-height:calc(90vh - 190px);overflow:auto;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px' }, x.texte || '(mail sans texte)'),
-              (x.pieces || []).length ? el('div', { style: 'font-size:12px;color:#475569;margin-top:6px' }, '📎 ' + x.pieces.map((p) => p.nom).join(', ')) : ''),
+              piecesDuMail(m, x)),
             el('div', {},
               a.resume ? el('div', { style: 'font-size:13px;font-weight:600;margin-bottom:6px' }, a.resume) : el('div', { style: 'font-size:12.5px;color:#64748b' }, 'Pas encore d\'analyse.'),
               ligne('À faire', a.action), ligne('Société', a.societe), ligne('Dossier cité', a.reference_dossier),
