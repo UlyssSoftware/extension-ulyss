@@ -28,7 +28,7 @@
   // Thèmes : [titre, couleur, identifiants des blocs d'Ulyss dans l'ordre d'affichage]
   const THEMES = [
     ['Chiffres', '#111a66', ['in-progress-figures', 'sales-figures', 'cumulative-sales-figures', 'cumulative-self-stockage-figures', 'conversion-rate']],
-    ['Relation client', '#1d4fd7', ['communication-requests', 'after_sales-requests']],
+    ['Relation client', '#1d4fd7', ['x-mails', 'communication-requests', 'after_sales-requests']],
     ['Devis et dossiers', '#be185d', ['proposals-list', 'to_be_processed-contracts', 'follow_up-contracts']],
     ['Stationnement', '#7c3aed', ['waiting_authorizations-parking_decrees', 'authorizations_needed-parking_decrees']],
     ['Exploitation', '#0f766e', ['need_planning-contracts', 'movings-to-plan', 'movings-to-store', 'external-needs', 'validated_waiting-contracts', 'validities', 'x-maintenances', 'x-charge']],
@@ -836,10 +836,11 @@
   const NOMS_PROFILS = { assistant: 'Assistante', direction: 'Direction', commercial: 'Commercial', exploitation: 'Exploitation', comptability: 'Comptabilité', stockage: 'Stockage' };
   const TITRES_LONGS = { 'communication-requests': 'Échanges client', 'after_sales-requests': 'Demandes de SAV', 'waiting_authorizations-parking_decrees': 'Demandes d\'autorisation à effectuer', 'authorizations_needed-parking_decrees': 'Arrêtés en attente de réception', 'external-needs': 'Besoins externes < 90 j', 'validated_waiting-contracts': 'Dossiers validés mais en attente', 'late_payment-contracts': 'Règlements en attente depuis plus de 30 jours', 'need_planning-contracts': 'Devis à mettre au planning', 'manual-invoices': 'Factures non envoyées', 'in-progress-figures': 'En cours (encours, paiements)', 'sales-figures': 'Chiffre d\'affaires', 'cumulative-sales-figures': 'Chiffre d\'affaires cumulé', 'cumulative-self-stockage-figures': 'Chiffre d\'affaires cumulé self-stockage', 'temporary-workers': 'Journées d\'intérim', 'proposals-list': 'Devis acceptés', 'to_be_processed-contracts': 'Dossiers à traiter', 'follow_up-contracts': 'Dossiers à relancer (Ulyss)', 'conversion-rate': 'Taux de transformation (calcul Limo Dem)', 'movings-to-plan': 'Déménagements à planifier', 'movings-to-store': 'Déménagements à placer au garde-meuble', 'validities': 'Validités', 'current-unavailabilities': 'Arrêts en cours', 'indisponibilities': 'Journées d\'absence', 'furniture-storage-occupation-rates': 'Taux d\'occupation garde-meuble', 'self-storage-occupation-rates': 'Taux d\'occupation self-stockage',
     'x-relances': 'Devis à relancer (15 à 60 jours)', 'x-activite': 'Activité commerciale du mois', 'x-niveau-prix': 'Niveau de prix (écart à la grille)', 'x-maintenances': 'Maintenances prévues', 'x-impayes': 'Factures impayées depuis plus de 30 jours' };
-  const EXTENSION = ['x-relances', 'x-activite', 'x-niveau-prix', 'x-maintenances', 'x-impayes', 'x-charge'];
+  const EXTENSION = ['x-relances', 'x-activite', 'x-niveau-prix', 'x-maintenances', 'x-impayes', 'x-charge', 'x-mails'];
+  TITRES_LONGS['x-mails'] = 'Mails des boîtes contact';
   TITRES_LONGS['x-charge'] = 'Taux de charge — déménageurs libres (8 semaines)';
-  Object.assign(COURTS, { 'x-charge': 'Taux de charge', 'x-impayes': 'Impayés + 30 j', 'x-maintenances': 'Maintenances', 'x-relances': 'À relancer', 'x-activite': 'Activité du mois', 'x-niveau-prix': 'Niveau de prix' });
-  Object.assign(ICONES, { 'x-charge': '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M7 13h2M11 13h2M15 13h2M7 17h2M11 17h2"/>', 'x-impayes': '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>', 'x-maintenances': '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>', 'x-relances': '<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/><path d="M12 8v4l3 2"/>', 'x-activite': '<path d="M4 19V5M4 19h16M8 15v-3M12 15V8M16 15v-5"/>', 'x-niveau-prix': '<path d="M12 3v18M7 8h7.5a3 3 0 0 1 0 6H8"/>' });
+  Object.assign(COURTS, { 'x-mails': 'Mails', 'x-charge': 'Taux de charge', 'x-impayes': 'Impayés + 30 j', 'x-maintenances': 'Maintenances', 'x-relances': 'À relancer', 'x-activite': 'Activité du mois', 'x-niveau-prix': 'Niveau de prix' });
+  Object.assign(ICONES, { 'x-mails': '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>', 'x-charge': '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M7 13h2M11 13h2M15 13h2M7 17h2M11 17h2"/>', 'x-impayes': '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>', 'x-maintenances': '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>', 'x-relances': '<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/><path d="M12 8v4l3 2"/>', 'x-activite': '<path d="M4 19V5M4 19h16M8 15v-3M12 15V8M16 15v-5"/>', 'x-niveau-prix': '<path d="M12 3v18M7 8h7.5a3 3 0 0 1 0 6H8"/>' });
   const cleNom = (n) => String(n || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
   let tableau = null, preuveAdmin = '';
   async function serveurTableaux(donnees) {
@@ -968,6 +969,125 @@
    * dans Ulyss : les jours viennent du serveur « charge », rempli chaque matin par le premier poste (8 semaines) et par les
    * ouvertures du module. Un clic sur une case ou sur le lien ouvre le module complet.
    */
+
+  /*
+   * Bloc « Mails des boîtes contact » (11/12/2026, Guillaume : ne plus consulter les boîtes contact dans Outlook, tout faire
+   * depuis l'outil). Le serveur « mails » lit les boîtes en lecture seule et des tâches Claude analysent chaque mail ; ce bloc
+   * liste les mails, montre le texte et l'analyse, et permet de les classer. Il n'écrit RIEN dans Ulyss.
+   */
+  const VERDICTS_MAIL = {
+    nouveau_dossier: ['Nouveau devis', '#0f766e', '#ccfbf1'], prise_rdv: ['Prise de RDV', '#6b21a8', '#f3e8ff'],
+    echange_client: ['Échange client', '#1d4ed8', '#dbeafe'], sav: ['SAV', '#b91c1c', '#fee2e2'],
+    sans_dossier: ['Sans dossier', '#92400e', '#fef3c7'], demarchage: ['Démarchage', '#475569', '#e2e8f0'],
+  };
+  let filtreMails = 'a_traiter';
+  async function serveurMails(donnees) {
+    const r = await demander({ type: 'gc-rdv', cible: 'mails', donnees });
+    if (!r || !r.ok) throw new Error((r && r.motif) || 'pas de réponse de l\'extension');
+    if (!r.corps || !r.corps.ok) throw new Error((r.corps && r.corps.erreur) || 'réponse illisible du serveur des mails');
+    return r.corps;
+  }
+  async function blocMails() {
+    let d;
+    try { d = await serveurMails({ action: 'liste' }); } catch (e) { return blocVide('x-mails', { erreur: e.message }); }
+    const n = d.compteurs || {};
+    const noeud = () => {
+      const zone = el('div', { style: 'padding:0 16px 12px' });
+      let donnees = d, ouvert = '';
+      const quand = (iso) => { const t = new Date(iso); if (isNaN(t)) return ''; const auj = new Date(); const memeJour = t.toDateString() === auj.toDateString(); return memeJour ? ('0' + t.getHours()).slice(-2) + ' h ' + ('0' + t.getMinutes()).slice(-2) : ('0' + t.getDate()).slice(-2) + '/' + ('0' + (t.getMonth() + 1)).slice(-2); };
+      const nomDe = (de) => (String(de).match(/^\s*"?([^"<]+?)"?\s*</) || [])[1] || String(de).replace(/[<>]/g, '');
+      const pastille = (m) => {
+        if (m.etat === 'a_analyser' || m.etat === 'en_analyse') return el('span', { style: 'font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:#f1f5f9;color:#64748b;white-space:nowrap' }, m.etat === 'en_analyse' ? 'Analyse en cours' : 'En attente d\'analyse');
+        if (m.etat === 'erreur') return el('span', { style: 'font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:#fee2e2;color:#b91c1c' }, 'Analyse impossible');
+        const v = VERDICTS_MAIL[(m.analyse || {}).verdict] || ['?', '#475569', '#e2e8f0'];
+        return el('span', { style: 'font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap;color:' + v[1] + ';background:' + v[2] }, v[0]);
+      };
+      const garde = (m) => filtreMails === 'tous' ? true : filtreMails === 'a_traiter' ? m.suivi === 'a_traiter' && (m.analyse || {}).verdict !== 'demarchage'
+        : filtreMails === 'demarchage' ? (m.analyse || {}).verdict === 'demarchage' || m.suivi === 'ignore' : m.suivi === 'traite';
+      const changerSuivi = async (m, suivi, extra) => {
+        try { const r = await serveurMails(Object.assign({ action: 'suivre', id: m.id, suivi }, extra || {})); Object.assign(m, r.mail); rendre(); }
+        catch (e) { alert('Mail non mis à jour : ' + e.message); }
+      };
+      const ouvrirDossier = async (ref, bouton) => {
+        bouton.textContent = 'Recherche…';
+        try {
+          const doc = new DOMParser().parseFromString(await (await fetch('/contracts/filter?filter_contract%5Bsearch%5D=' + encodeURIComponent(ref), { credentials: 'same-origin' })).text(), 'text/html');
+          const tr = [...doc.querySelectorAll('tbody tr')].find((x) => propre(x.cells[1] ? x.cells[1].textContent : '').toUpperCase() === ref.toUpperCase());
+          const id = tr && (tr.innerHTML.match(/\/contracts\/(\d+)/) || [])[1];
+          if (id) { window.open('/contracts/' + id, '_blank'); bouton.textContent = 'Ouvrir le dossier ' + ref; }
+          else bouton.textContent = 'Dossier ' + ref + ' introuvable dans Ulyss';
+        } catch (e) { bouton.textContent = 'Recherche impossible'; }
+      };
+      const telecharger = async (m, bouton) => {
+        try { const r = await serveurMails({ action: 'eml', id: m.id }); const a = document.createElement('a'); a.href = 'data:message/rfc822;base64,' + r.base64; a.download = r.nom; document.body.appendChild(a); a.click(); a.remove(); }
+        catch (e) { bouton.textContent = 'Téléchargement impossible'; }
+      };
+      const detail = (m, cible) => {
+        cible.replaceChildren(el('div', { style: 'font-size:12px;color:#64748b;padding:8px 0' }, 'Lecture du mail…'));
+        serveurMails({ action: 'lire', id: m.id }).then((r) => {
+          const x = r.mail, a = x.analyse || {}, cl = a.client || {}, ech = a.echange || {};
+          const ligne = (lib, val) => val ? el('div', { style: 'font-size:12.5px;margin:2px 0' }, el('b', { style: 'color:#334155' }, lib + ' : '), String(val)) : '';
+          const btn = (t, f, fort) => el('button', { type: 'button', class: 'btn', style: fort ? 'background:#111a66;color:#fff;border-color:#111a66' : '', onclick: (e) => { e.stopPropagation(); f(e.currentTarget); } }, t);
+          const ref = a.reference_dossier || (x.dossier && x.dossier.ref) || '';
+          cible.replaceChildren(el('div', { style: 'border-top:1px solid #e2e8f0;padding:10px 0 4px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px' },
+            el('div', {},
+              el('div', { style: 'font-size:12px;color:#64748b;margin-bottom:6px' }, 'De : ' + x.de + (x.cc ? ' · Cc : ' + x.cc : '') + ' — reçu sur ' + x.boite),
+              el('div', { style: 'white-space:pre-wrap;font-size:13px;line-height:1.45;max-height:260px;overflow:auto;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px' }, x.texte || '(mail sans texte)'),
+              (x.pieces || []).length ? el('div', { style: 'font-size:12px;color:#475569;margin-top:6px' }, '📎 ' + x.pieces.map((p) => p.nom).join(', ')) : ''),
+            el('div', {},
+              a.resume ? el('div', { style: 'font-size:13px;font-weight:600;margin-bottom:6px' }, a.resume) : el('div', { style: 'font-size:12.5px;color:#64748b' }, 'Pas encore d\'analyse.'),
+              ligne('À faire', a.action), ligne('Société', a.societe), ligne('Dossier cité', a.reference_dossier),
+              ligne('Client', [cl.civilite, cl.nom, cl.prenom].filter(Boolean).join(' ') + (cl.entreprise ? ' (' + cl.entreprise + ')' : '')),
+              ligne('Téléphone', cl.telephone), ligne('Opération', a.dossier && a.dossier.nom_operation),
+              ligne('Période', a.dossier && [a.dossier.periode_debut, a.dossier.periode_fin].filter(Boolean).join(' → ')),
+              ligne('Lieux', (a.lieux || []).map((l) => l.id + ' ' + [l.code_postal, l.ville].filter(Boolean).join(' ')).join(' · ')),
+              ligne('Inventaire', (a.inventaire || []).length ? a.inventaire.length + ' ligne(s) : ' + a.inventaire.slice(0, 6).map((i) => i.quantite + ' × ' + i.designation).join(', ') + (a.inventaire.length > 6 ? '…' : '') : ''),
+              ligne('Visite', a.rdv && a.rdv.a_planifier ? 'à planifier' + (a.rdv.disponibilites ? ' — ' + a.rdv.disponibilites : '') : ''),
+              ligne('Sujet de l\'échange', ech.sujet), ligne('Suivi proposé', (a.suivi || []).join(', ')),
+              (a.doutes || []).length ? el('div', { style: 'margin-top:6px;padding:6px 8px;border-radius:7px;background:#fef3c7;color:#92400e;font-size:12.5px' }, '❓ ' + a.doutes.map((q) => q.question).join(' · ')) : '',
+              x.note ? ligne('Note', x.note) : '',
+              el('div', { style: 'display:flex;flex-wrap:wrap;gap:6px;margin-top:10px' },
+                ref ? btn('Ouvrir le dossier ' + ref, (b) => ouvrirDossier(ref, b), true) : '',
+                x.suivi !== 'traite' ? btn('Marquer traité', () => changerSuivi(m, 'traite', ref ? { dossier: { ref } } : null), !ref) : btn('Remettre à traiter', () => changerSuivi(m, 'a_traiter')),
+                x.suivi !== 'ignore' ? btn('Démarchage / à ignorer', () => changerSuivi(m, 'ignore')) : btn('Ce n\'est pas du démarchage', () => changerSuivi(m, 'a_traiter')),
+                btn('Télécharger le mail (.eml)', (b) => telecharger(m, b)),
+                x.etat === 'analyse' || x.etat === 'erreur' ? btn('Réanalyser', async (b) => { try { await serveurMails({ action: 'reanalyser', id: m.id }); m.etat = 'a_analyser'; rendre(); } catch (e) { b.textContent = e.message; } }) : ''))));
+        }).catch((e) => cible.replaceChildren(el('div', { class: 'rien err' }, e.message)));
+      };
+      const rendre = () => {
+        const mails = (donnees.mails || []).filter(garde);
+        const compter = (f) => (donnees.mails || []).filter(f).length;
+        const puces = [['a_traiter', 'À traiter', compter((m) => m.suivi === 'a_traiter' && (m.analyse || {}).verdict !== 'demarchage')], ['traite', 'Traités', compter((m) => m.suivi === 'traite')], ['demarchage', 'Démarchage', compter((m) => (m.analyse || {}).verdict === 'demarchage' || m.suivi === 'ignore')], ['tous', 'Tous', (donnees.mails || []).length]]
+          .map(([k, t, c]) => el('button', { type: 'button', style: 'font:inherit;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;cursor:pointer;border:1px solid ' + (filtreMails === k ? '#111a66;background:#111a66;color:#fff' : '#cbd5e1;background:#fff;color:#334155'), onclick: () => { filtreMails = k; ouvert = ''; rendre(); } }, t + ' ' + c));
+        const etatBoites = Object.entries(donnees.boites || {}).filter(([, b]) => b.erreur).map(([adr, b]) => adr + ' : ' + b.erreur);
+        const comptes = Object.entries(donnees.comptes || {}).map(([c, x]) => c + ' ' + quand(new Date(x.dernier * 1000).toISOString())).join(' · ');
+        const releve = donnees.releve && donnees.releve.dernier ? 'Boîtes relevées à ' + quand(new Date(donnees.releve.dernier * 1000).toISOString()) : 'Boîtes jamais relevées';
+        const btnReleve = el('button', { type: 'button', class: 'btn', onclick: async (e) => { const b = e.currentTarget; b.textContent = 'Relevé…'; b.disabled = true; try { await serveurMails({ action: 'relever' }); donnees = await serveurMails({ action: 'liste' }); rendre(); } catch (x) { b.textContent = x.message; } } }, 'Relever les boîtes');
+        const tete = el('div', { style: 'display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:2px 0 8px' }, ...puces,
+          el('span', { style: 'margin-left:auto;font-size:11.5px;color:#64748b', title: comptes ? 'Derniers passages des comptes d\'analyse : ' + comptes : 'Aucun compte d\'analyse n\'est encore passé' },
+            releve + ((donnees.compteurs || {}).a_analyser ? ' · ' + donnees.compteurs.a_analyser + ' en attente d\'analyse' : '')), btnReleve);
+        const alerte = etatBoites.length ? el('div', { style: 'font-size:12px;color:#b91c1c;margin-bottom:6px' }, '⚠ ' + etatBoites.join(' · ')) : '';
+        const liste = el('div', {}, mails.length ? mails.map((m) => {
+          const ste = (m.analyse && m.analyse.societe && STES[m.analyse.societe]) ? m.analyse.societe : m.societe;
+          const coul = STES[ste] ? STES[ste].c || STES[ste] : '#56608a';
+          const ligneM = el('div', { style: 'display:grid;grid-template-columns:44px 52px minmax(0,1.1fr) minmax(0,2fr) auto;gap:10px;align-items:center;padding:7px 4px;border-top:1px solid #eef2f7;cursor:pointer;' + (ouvert === m.id ? 'background:#f8fafc' : ''), onclick: () => { ouvert = ouvert === m.id ? '' : m.id; rendre(); } },
+            el('span', { style: 'font-size:10.5px;font-weight:700;color:#fff;text-align:center;border-radius:5px;padding:2px 0;background:' + (typeof coul === 'string' ? coul : '#56608a') }, ste || '—'),
+            el('span', { style: 'font-size:12px;color:#64748b;font-variant-numeric:tabular-nums' }, quand(m.recu)),
+            el('span', { style: 'font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', title: m.de }, nomDe(m.de)),
+            el('span', { style: 'font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', title: m.objet }, el('span', { style: 'color:#0f172a' }, m.objet || '(sans objet)'), el('span', { style: 'color:#94a3b8' }, ' — ' + ((m.analyse && m.analyse.resume) || m.extrait || ''))),
+            pastille(m));
+          const box = el('div');
+          const bloc = el('div', {}, ligneM, box);
+          if (ouvert === m.id) detail(m, box);
+          return bloc;
+        }) : el('div', { style: 'font-size:13px;color:#64748b;padding:14px 4px' }, filtreMails === 'a_traiter' ? 'Aucun mail à traiter.' : 'Aucun mail ici.'));
+        zone.replaceChildren(tete, alerte, liste);
+      };
+      rendre();
+      return zone;
+    };
+    return blocVide('x-mails', { titre: TITRES_LONGS['x-mails'], figure: false, gros: String(n.a_traiter || 0), note: '', noeud });
+  }
   const SEUILS_CHARGE = [
     { max: -1, nom: 'Il manque du monde', fond: '#f3e8ff', texte: '#6b21a8', trait: '#9333ea' },
     { max: 2, nom: 'Plein ou presque', fond: '#e3f6ea', texte: '#166534', trait: '#22a35a' },
@@ -1160,7 +1280,7 @@
       info: lignes.length ? fr(lignes.length) + ' devis chiffrés à la grille depuis le ' + String(px.depuis || '').split('-').reverse().join('/') + ', écart moyen ' + (moy >= 0 ? '+' : '−') + fr(Math.abs(moy * 100), 1) + ' %' + (id ? ', suivis par ' + personne : '') + '. Les plus en dessous de la grille sont listés.' : 'Aucun devis chiffré à la grille depuis la mise en service du module' + (px.depuis ? ' (' + String(px.depuis).split('-').reverse().join('/') + ')' : '') + '.',
     });
   }
-  function blocExtension(id, personne) { if (id === 'x-charge') return blocCharge(); if (id === 'x-impayes') return blocImpayes(); if (id === 'x-maintenances') return blocMaintenances(); return id === 'x-relances' ? blocRelances(personne) : id === 'x-activite' ? blocActivite(personne) : id === 'x-niveau-prix' ? blocNiveauPrix(personne) : Promise.resolve(blocVide(id, { erreur: 'bloc inconnu' })); }
+  function blocExtension(id, personne) { if (id === 'x-mails') return blocMails(); if (id === 'x-charge') return blocCharge(); if (id === 'x-impayes') return blocImpayes(); if (id === 'x-maintenances') return blocMaintenances(); return id === 'x-relances' ? blocRelances(personne) : id === 'x-activite' ? blocActivite(personne) : id === 'x-niveau-prix' ? blocNiveauPrix(personne) : Promise.resolve(blocVide(id, { erreur: 'bloc inconnu' })); }
   // --- composition (Guillaume, avec le code d'accès) ---
   function ouvrirComposeur() {
     const racine = ecran && ecran.shadowRoot; if (!racine || racine.querySelector('.compo-voile')) return;
@@ -1293,6 +1413,8 @@
       // 03/12/2026 : bloc « Factures impayées + 30 jours » ajouté aux profils Comptabilité et Assistante (ceux qui portent le
       // bloc « Règlement en attente » d'Ulyss).
       let cadresProfil = p.scope === 'exploitation' && !p.cadres.some((c) => c.id === 'x-maintenances') ? p.cadres.concat([{ id: 'x-maintenances', src: '', large: false }]) : p.cadres;
+      // 11/12/2026 : bloc « Mails des boîtes contact » en tête du profil Assistante (le bureau traite les mails).
+      if (p.scope === 'assistant' && !cadresProfil.some((c) => c.id === 'x-mails')) cadresProfil = [{ id: 'x-mails', src: '', large: true }].concat(cadresProfil);
       if (p.scope === 'exploitation' && !cadresProfil.some((c) => c.id === 'x-charge')) cadresProfil = cadresProfil.concat([{ id: 'x-charge', src: '', large: false }]);
       if ((p.scope === 'comptability' || p.scope === 'assistant') && !cadresProfil.some((c) => c.id === 'x-impayes')) cadresProfil = cadresProfil.concat([{ id: 'x-impayes', src: '', large: false }]);
       const liste = profil.scope === 'perso' ? tableau.blocs.map((x) => ({ id: x.id, src: CATALOGUE[x.id] ? sid(CATALOGUE[x.id]) : '', large: x.t === 'plein', perso: true })) : cadresProfil, lus = new Array(liste.length); let i = 0;
