@@ -981,7 +981,10 @@
     sans_dossier: ['Sans dossier', '#92400e', '#fef3c7'], demarchage: ['Démarchage', '#475569', '#e2e8f0'],
   };
   let filtreMails = 'a_traiter';
+  /* Profil Ulyss connecté (menu en haut à droite d'Ulyss) : noté sur chaque mail traité ou envoyé (11/12/2026, Guillaume). */
+  const profilConnecte = () => propre((document.querySelector('.dropdown > a.btn.btn-white') || {}).textContent || '');
   async function serveurMails(donnees) {
+    if ((donnees.action === 'suivre' || donnees.action === 'envoyer') && !donnees.par) donnees = Object.assign({}, donnees, { par: profilConnecte() });
     const r = await demander({ type: 'gc-rdv', cible: 'mails', donnees });
     if (!r || !r.ok) throw new Error((r && r.motif) || 'pas de réponse de l\'extension');
     if (!r.corps || !r.corps.ok) throw new Error((r.corps && r.corps.erreur) || 'réponse illisible du serveur des mails');
@@ -998,6 +1001,13 @@
       const zone = el('div', { style: 'padding:0 16px 12px' });
       let donnees = d, ouvert = '';
       const quand = (iso) => { const t = new Date(iso); if (isNaN(t)) return ''; const auj = new Date(); const memeJour = t.toDateString() === auj.toDateString(); return memeJour ? ('0' + t.getHours()).slice(-2) + ' h ' + ('0' + t.getMinutes()).slice(-2) : ('0' + t.getDate()).slice(-2) + '/' + ('0' + (t.getMonth() + 1)).slice(-2); };
+      const traiteLe = (m) => {
+        if (m.suivi !== 'traite' && m.suivi !== 'ignore') return '';
+        const t = new Date((m.suivi_le || 0) * 1000), j = isNaN(t) || !m.suivi_le ? '' : t.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) + ' à ' + ('0' + t.getHours()).slice(-2) + ' h ' + ('0' + t.getMinutes()).slice(-2);
+        const qui = m.suivi_par === 'ailleurs' ? 'hors de l\'outil (Outlook…)' : m.suivi_par ? 'par ' + m.suivi_par : (m.analyse && m.analyse.source === 'filtre' ? 'par le tri automatique' : '');
+        return (m.suivi === 'ignore' ? 'Classé démarchage' : 'Traité') + (j ? ' le ' + j : '') + (qui ? ' ' + qui : '');
+      };
+      const aDesPieces = (m) => (m.pieces || []).filter((p) => !p.integree || /pdf/i.test(p.type || '')).length;
       const nomDe = (de) => (String(de).match(/^\s*"?([^"<]+?)"?\s*</) || [])[1] || String(de).replace(/[<>]/g, '');
       const pastille = (m) => {
         if (m.etat === 'a_analyser' || m.etat === 'en_analyse') return el('span', { style: 'font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:#f1f5f9;color:#64748b;white-space:nowrap' }, m.etat === 'en_analyse' ? 'Analyse en cours' : 'En attente d\'analyse');
@@ -1825,33 +1835,63 @@
          qu'on reçoive les pièces jointes dans cet outil »). Liste relue dans le .eml conservé (action « pieces ») : elle profite
          des corrections d'analyse même pour un mail relevé avant. Clic : PDF, images et texte s'ouvrent dans un onglet, le reste
          se télécharge. Les images du corps (logos de signature) sont repliées à part. */
-      const ouvrirPiece = async (m, p, lien) => {
-        const avant = lien.textContent; lien.textContent = 'Ouverture…';
-        try {
-          const r = await serveurMails({ action: 'piece', id: m.id, n: p.n });
-          const bin = atob(r.base64); const oct = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) oct[i] = bin.charCodeAt(i);
-          const type = r.type || p.type || 'application/octet-stream';
-          const url = URL.createObjectURL(new Blob([oct], { type }));
-          const lisible = /^(application\/pdf|image\/(png|jpe?g|gif|webp)|text\/plain)$/i.test(type);
-          const a = document.createElement('a'); a.href = url; if (lisible) a.target = '_blank'; else a.download = r.nom || p.nom;
-          document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 120000);
-          lien.textContent = avant;
-        } catch (e) { lien.textContent = avant + ' — ' + e.message; lien.style.color = '#b91c1c'; }
+      /* Aperçu des pièces jointes dans la fenêtre du mail (11/12/2026, 18 h 16, Guillaume : « un aperçu très visible… qu'on
+         puisse lire le contenu du document sans avoir à l'ouvrir en pleine page »). Une carte par pièce : PDF lisible dans la
+         carte (lecteur de Chrome), image affichée, texte affiché ; Word, Excel et autres : carte reconnaissable + Télécharger. */
+      const genrePiece = (p) => {
+        const n = String(p.nom || '').toLowerCase(), t = String(p.type || '').toLowerCase();
+        if (/pdf/.test(t) || /\.pdf$/.test(n)) return { lib: 'PDF', c: '#dc2626', f: '#fef2f2', vue: 'pdf' };
+        if (/^image\/(png|jpe?g|gif|webp)/.test(t) || /\.(png|jpe?g|gif|webp)$/.test(n)) return { lib: (n.match(/\.(\w+)$/) || [, 'IMG'])[1].toUpperCase(), c: '#7c3aed', f: '#f5f3ff', vue: 'image' };
+        if (/heic/.test(t + n)) return { lib: 'HEIC', c: '#7c3aed', f: '#f5f3ff', vue: '' };
+        if (/word|\.docx?$/.test(t + ' ' + n)) return { lib: 'WORD', c: '#2563eb', f: '#eff6ff', vue: '' };
+        if (/excel|spreadsheet|\.xlsx?$|\.csv$/.test(t + ' ' + n)) return { lib: 'EXCEL', c: '#16a34a', f: '#f0fdf4', vue: '' };
+        if (/^text\/plain/.test(t) || /\.txt$/.test(n)) return { lib: 'TXT', c: '#475569', f: '#f8fafc', vue: 'texte' };
+        if (/calendar|\.ics$/.test(t + ' ' + n)) return { lib: 'AGENDA', c: '#0891b2', f: '#ecfeff', vue: 'texte' };
+        return { lib: ((n.match(/\.(\w{1,5})$/) || [, 'FICHIER'])[1]).toUpperCase(), c: '#475569', f: '#f8fafc', vue: '' };
+      };
+      const lirePiece = async (m, p) => {
+        const r = await serveurMails({ action: 'piece', id: m.id, n: p.n });
+        const bin = atob(r.base64); const oct = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) oct[i] = bin.charCodeAt(i);
+        const type = /pdf/i.test(genrePiece(p).lib) ? 'application/pdf' : (r.type || p.type || 'application/octet-stream');
+        return { oct, type, url: URL.createObjectURL(new Blob([oct], { type })), nom: r.nom || p.nom };
       };
       const piecesDuMail = (m, x) => {
-        const zone = el('div', { style: 'margin-top:8px;font-size:12.5px;color:#64748b' }, (x.pieces || []).length ? 'Lecture des pièces jointes…' : '');
+        const zone = el('div', { style: 'margin-top:12px;font-size:12.5px;color:#64748b' }, (x.pieces || []).length ? 'Lecture des pièces jointes…' : '');
+        const taille = (t) => t / 1024 > 1024 ? (t / 1048576).toFixed(1) + ' Mo' : Math.max(1, Math.round(t / 1024)) + ' ko';
+        const bouton = (t, f, fort) => el('button', { type: 'button', style: 'font:inherit;font-size:12px;font-weight:600;padding:4px 10px;border-radius:7px;cursor:pointer;border:1px solid ' + (fort ? '#111a66;background:#111a66;color:#fff' : '#cbd5e1;background:#fff;color:#1e293b'), onclick: (e) => { e.stopPropagation(); f(e.currentTarget); } }, t);
+        const carte = (p, seule) => {
+          const g = genrePiece(p);
+          let donnee = null;
+          const charger = async () => { donnee = donnee || await lirePiece(m, p); return donnee; };
+          const ouvrir = async (b) => { const t = b.textContent; b.textContent = '…'; try { const d = await charger(); const a = document.createElement('a'); a.href = d.url; if (g.vue) a.target = '_blank'; else a.download = d.nom; document.body.appendChild(a); a.click(); a.remove(); } catch (e) { b.title = e.message; } b.textContent = t; };
+          const telecharger = async (b) => { const t = b.textContent; b.textContent = '…'; try { const d = await charger(); const a = document.createElement('a'); a.href = d.url; a.download = d.nom; document.body.appendChild(a); a.click(); a.remove(); } catch (e) { b.title = e.message; } b.textContent = t; };
+          const vue = el('div', { style: 'position:relative;background:' + g.f + ';display:flex;align-items:center;justify-content:center;' + (g.vue === 'pdf' ? 'height:' + (seule ? '62vh' : '460px') : g.vue ? 'min-height:220px;max-height:' + (seule ? '62vh' : '460px') : 'height:150px') },
+            el('div', { style: 'display:flex;flex-direction:column;align-items:center;gap:8px;color:' + g.c },
+              el('div', { style: 'width:58px;height:72px;border-radius:8px;background:#fff;border:2px solid ' + g.c + ';display:flex;align-items:flex-end;justify-content:center;padding-bottom:8px;box-sizing:border-box;font-size:12px;font-weight:800;letter-spacing:.5px;box-shadow:0 4px 10px rgba(15,23,42,.08)' }, g.lib),
+              el('div', { style: 'font-size:12px;color:#64748b' }, g.vue ? 'Chargement de l\'aperçu…' : 'Pas d\'aperçu pour ce format — téléchargez le fichier pour le lire')));
+          const c = el('div', { style: 'border:1px solid #e2e8f0;border-radius:12px;overflow:hidden;background:#fff;box-shadow:0 2px 8px rgba(15,23,42,.06);display:flex;flex-direction:column;' + (seule ? 'grid-column:1/-1' : '') },
+            el('div', { style: 'display:flex;align-items:center;gap:10px;padding:9px 12px;border-bottom:1px solid #eef2f7' },
+              el('span', { style: 'font-size:10.5px;font-weight:800;color:#fff;background:' + g.c + ';border-radius:5px;padding:3px 7px;letter-spacing:.4px' }, g.lib),
+              el('div', { style: 'flex:1;min-width:0' }, el('div', { style: 'font-size:13px;font-weight:700;color:#0f172a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', title: p.nom }, p.nom), el('div', { style: 'font-size:11.5px;color:#64748b' }, taille(p.taille))),
+              g.vue ? bouton('Ouvrir en grand', ouvrir) : '', bouton('Télécharger', telecharger, !g.vue)),
+            vue);
+          if (g.vue && p.taille < 15 * 1048576) charger().then((d) => {
+            if (g.vue === 'pdf') vue.replaceChildren(el('iframe', { src: d.url + '#view=FitH&toolbar=1&navpanes=0', title: p.nom, style: 'width:100%;height:100%;border:0;background:#fff' }));
+            else if (g.vue === 'image') vue.replaceChildren(el('img', { src: d.url, alt: p.nom, style: 'max-width:100%;max-height:' + (seule ? '62vh' : '460px') + ';object-fit:contain;display:block;cursor:zoom-in', onclick: (e) => ouvrir(e.currentTarget) }));
+            else { const txt = new TextDecoder('utf-8').decode(d.oct.slice(0, 20000)); vue.style.alignItems = 'stretch'; vue.replaceChildren(el('pre', { style: 'margin:0;padding:12px;width:100%;overflow:auto;white-space:pre-wrap;font-size:12px;color:#1e293b;max-height:460px' }, txt)); }
+          }).catch((e) => { vue.lastChild && (vue.firstChild.lastChild.textContent = 'Aperçu impossible : ' + e.message); });
+          return c;
+        };
         serveurMails({ action: 'pieces', id: m.id }).then((r) => {
           const l = r.pieces || [];
           const vraies = l.filter((p) => !p.integree || /pdf/i.test(p.type)), corps = l.filter((p) => !vraies.includes(p));
-          const taille = (t) => t / 1024 > 1024 ? (t / 1048576).toFixed(1) + ' Mo' : Math.max(1, Math.round(t / 1024)) + ' ko';
-          const puce = (p) => { const a = el('a', { href: '#', style: 'display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#1e293b;text-decoration:none;font-size:12.5px;max-width:100%', title: 'Ouvrir ' + p.nom },
-            '📎 ', el('span', { style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600' }, p.nom), el('span', { style: 'color:#64748b;white-space:nowrap' }, taille(p.taille)));
-            a.onclick = (e) => { e.preventDefault(); ouvrirPiece(m, p, a.querySelector('span')); }; return a; };
-          if (!l.length) { zone.replaceChildren(el('span', {}, 'Aucune pièce jointe dans ce mail.')); return; }
+          if (!l.length) { zone.replaceChildren(); return; }
+          if (vraies.length && zone.previousElementSibling) zone.previousElementSibling.style.maxHeight = '30vh';
           zone.replaceChildren(
-            el('div', { style: 'font-weight:700;color:#334155;margin-bottom:5px' }, 'Pièces jointes (' + vraies.length + ')'),
-            el('div', { style: 'display:flex;flex-wrap:wrap;gap:6px' }, ...vraies.map(puce)),
-            corps.length ? el('details', { style: 'margin-top:6px' }, el('summary', { style: 'cursor:pointer' }, corps.length + ' image(s) intégrée(s) au mail (logos, signature…)'), el('div', { style: 'display:flex;flex-wrap:wrap;gap:6px;margin-top:5px' }, ...corps.map(puce))) : '');
+            vraies.length ? el('div', { style: 'display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;color:#0f172a;margin-bottom:8px' }, '📎 ' + vraies.length + ' pièce' + (vraies.length > 1 ? 's' : '') + ' jointe' + (vraies.length > 1 ? 's' : '')) : '',
+            vraies.length ? el('div', { style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px' }, ...vraies.map((p) => carte(p, vraies.length === 1))) : '',
+            corps.length ? el('details', { style: 'margin-top:8px' }, el('summary', { style: 'cursor:pointer' }, corps.length + ' image(s) intégrée(s) au mail (logos, signature…)'),
+              el('div', { style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin-top:6px' }, ...corps.map((p) => carte(p, false)))) : '');
         }).catch((e) => {
           zone.replaceChildren(el('span', { style: 'color:#b45309' }, (x.pieces || []).length ? '📎 ' + x.pieces.map((p) => p.nom).join(', ') + ' — ' : '', 'pièces jointes non lisibles : ' + e.message + (/inconnue|Action/i.test(e.message) ? ' (déposez le dernier paquet serveur)' : '')));
         });
@@ -1936,7 +1976,8 @@
             modale.tete.replaceChildren(
               el('span', { style: 'font-size:11px;font-weight:700;color:#fff;border-radius:5px;padding:3px 8px;background:' + (typeof coul === 'string' ? coul : '#56608a') }, ste || '—'),
               el('div', { style: 'flex:1;min-width:0' }, el('div', { style: 'font-size:16px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, mm.objet || '(sans objet)'),
-                el('div', { style: 'font-size:12.5px;color:#64748b' }, nomDe(mm.de) + ' · ' + (() => { const t = new Date(mm.recu); return isNaN(t) ? '' : t.toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' }); })())),
+                el('div', { style: 'font-size:12.5px;color:#64748b' }, nomDe(mm.de) + ' · ' + (() => { const t = new Date(mm.recu); return isNaN(t) ? '' : t.toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' }); })(),
+                  traiteLe(mm) ? el('span', { style: 'margin-left:8px;color:' + (mm.suivi_par === 'ailleurs' ? '#9a3412' : '#166534') + ';font-weight:600' }, '✔ ' + traiteLe(mm)) : '')),
               pastille(mm),
               i >= 0 ? el('span', { style: 'font-size:12px;color:#64748b;white-space:nowrap' }, (i + 1) + ' / ' + l.length) : '',
               nav('‹', -1, i > 0), nav('›', 1, i >= 0 && i < l.length - 1),
@@ -1966,14 +2007,19 @@
         const liste = el('div', {}, mails.length ? mails.map((m) => {
           const ste = (m.analyse && m.analyse.societe && STES[m.analyse.societe]) ? m.analyse.societe : m.societe;
           const coul = STES[ste] ? STES[ste].c || STES[ste] : '#56608a';
-          const ligneM = el('div', { style: 'display:grid;grid-template-columns:44px 52px minmax(0,1.1fr) minmax(0,2fr) auto;gap:10px;align-items:center;padding:7px 4px;border-top:1px solid #eef2f7;cursor:pointer;' + (ouvert === m.id ? 'background:#f8fafc' : ''), onclick: () => ouvrirModale(m) },
+          const ligneM = el('div', { style: 'display:grid;grid-template-columns:44px 52px minmax(0,1.1fr) minmax(0,2fr) auto;gap:10px;align-items:center;cursor:pointer' },
             el('span', { style: 'font-size:10.5px;font-weight:700;color:#fff;text-align:center;border-radius:5px;padding:2px 0;background:' + (typeof coul === 'string' ? coul : '#56608a') }, ste || '—'),
             el('span', { style: 'font-size:12px;color:#64748b;font-variant-numeric:tabular-nums' }, quand(m.recu)),
             el('span', { style: 'font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', title: m.de }, nomDe(m.de)),
-            el('span', { style: 'font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', title: m.objet }, el('span', { style: 'color:#0f172a' }, m.objet || '(sans objet)'), el('span', { style: 'color:#94a3b8' }, ' — ' + ((m.analyse && m.analyse.resume) || m.extrait || ''))),
+            el('span', { style: 'font-size:13px;font-weight:600;color:#0f172a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', title: m.objet }, aDesPieces(m) ? el('span', { title: aDesPieces(m) + ' pièce(s) jointe(s)', style: 'margin-right:5px' }, '📎') : '', m.objet || '(sans objet)'),
             el('span', { style: 'display:flex;gap:4px;align-items:center;justify-content:flex-end' }, m.suivi_par === 'ailleurs' && m.suivi === 'traite'
               ? el('span', { title: (m.note || '') , style: 'font-size:11px;font-weight:600;padding:2px 7px;border-radius:999px;background:#fff7ed;color:#9a3412;border:1px solid #fed7aa;white-space:nowrap' }, 'Traité hors outil') : '', pastille(m)));
-          return ligneM;
+          // 2ᵉ ligne (11/12/2026, Guillaume) : le résumé de l'analyse, plus long (2 lignes), et qui a traité le mail, quand.
+          const tl = traiteLe(m);
+          const resume = el('div', { style: 'margin:3px 0 0 116px;display:flex;gap:10px;align-items:flex-start' },
+            el('div', { style: 'flex:1;min-width:0;font-size:12.5px;line-height:1.4;color:#64748b;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden' }, (m.analyse && m.analyse.resume) || m.extrait || ''),
+            tl ? el('div', { style: 'font-size:11.5px;color:' + (m.suivi_par === 'ailleurs' ? '#9a3412' : '#166534') + ';white-space:nowrap' }, '✔ ' + tl) : '');
+          return el('div', { style: 'padding:8px 4px;border-top:1px solid #eef2f7;cursor:pointer;' + (ouvert === m.id ? 'background:#f8fafc' : ''), onclick: () => ouvrirModale(m) }, ligneM, resume);
         }) : el('div', { style: 'font-size:13px;color:#64748b;padding:14px 4px' }, filtreMails === 'a_traiter' ? 'Aucun mail à traiter.' : 'Aucun mail ici.'));
         zone.replaceChildren(tete, alerte, bandeau || '', liste);
       };
