@@ -523,5 +523,139 @@
   const poser = () => { if (window.__extUlyssActif && !window.__extUlyssActif('charge')) return; insererBouton(); insererRaccourci(); };
   document.addEventListener('turbo:load', poser);
   (window.__extUlyssSurveiller || ((f, o) => new MutationObserver(f).observe(document.documentElement, o && o.attributs ? { childList: true, subtree: true, attributes: true, attributeFilter: o.attributs } : { childList: true, subtree: true })))(poser);
+  // ---------------------------------------------------------------------------
+  // Calendrier de charge dans la fenêtre « Valider l'organisation » (11/12/2026, Guillaume)
+  // ---------------------------------------------------------------------------
+  // La fenêtre d'Ulyss (turbo-frame #new_exploitation) ne contient qu'un champ input[type=date][name=date] et « Valider ».
+  // On AJOUTE au-dessus du champ un calendrier façon taux de charge (moyens du groupe, 8 semaines, chiffres du serveur
+  // « charge », aucune lecture d'Ulyss) ; un clic sur un jour remplit SEULEMENT le champ date — jamais d'envoi : c'est
+  // toujours l'utilisateur qui clique « Valider ». Besoin du dossier : data-events de la pré-planification (déménageurs par
+  // jour relatif, 1970-01-01 = jour 1). Jours 2, 3… = jours ouvrés suivants (Guillaume : « Ulyss saute les week-ends »).
+  const ID_VALID = 'ext-ulyss-charge-valider';
+  function besoinDossier() {
+    let ev = [];
+    try { ev = JSON.parse((document.querySelector('[data-events]') || {}).getAttribute?.('data-events') || '[]'); } catch (e) { ev = []; }
+    const parJour = {};
+    for (const e of ev) {
+      const m = String(e.start || '').match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/), f = String(e.end || '').match(/T(\d{2}):(\d{2})/);
+      if (!m) continue;
+      const n = parseInt(e.nbEmp, 10) || 0;
+      // Dates relatives (1970-01-01 = jour 1) avant la mise au planning ; sinon rang du jour dans la phase.
+      const cle = m[1] + '-' + m[2] + '-' + m[3];
+      const j = parJour[cle] || (parJour[cle] = { hommes: 0, debut: 24, fin: 0 });
+      if (n > 0) { j.hommes = Math.max(j.hommes, n); j.debut = Math.min(j.debut, +m[4] + m[5] / 60); if (f) j.fin = Math.max(j.fin, +f[1] + f[2] / 60); }
+    }
+    return Object.keys(parJour).sort().map((k) => parJour[k]);   // un jour sans déménageur (trajet seul) reste un jour du chantier
+  }
+  // Libres utilisables pour un jour, selon la demi-journée occupée par le chantier ce jour-là.
+  function libresPour(c, b, sans) {
+    let base = sans && typeof c.i === 'number' ? c.j - c.i : c.j;
+    if (b && b.hommes && b.fin && b.fin <= 13.01) base += c.m || 0;            // chantier du matin seulement
+    else if (b && b.hommes && b.debut >= 12.99 && b.debut < 24) base += c.a || 0; // chantier de l'après-midi seulement
+    return base;
+  }
+  function joursOuvresDepuis(d, n) { const l = []; for (let x = d, k = 0; l.length < n && k < 60; x = plus(x, 1), k++) if (ouvre(x)) l.push(x); return l; }
+  async function panneauValider(champ) {
+    if (document.getElementById(ID_VALID) || !champ.isConnected) return;
+    const zone = el('div', { id: ID_VALID, style: 'margin:0 0 12px;font:13px/1.35 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:#1e293b' },
+      el('div', { style: 'font-size:12px;color:#64748b' }, 'Taux de charge : lecture…'));
+    (champ.closest('div') || champ).insertAdjacentElement('beforebegin', zone);
+    let jours = {};
+    try { jours = (await serveur({ action: 'lire' }, true)).jours || {}; }
+    catch (e) { zone.replaceChildren(el('div', { style: 'font-size:12px;color:#94a3b8' }, 'Taux de charge indisponible (' + e.message + ') — le calendrier ci-dessous fonctionne comme d\'habitude.')); return; }
+    const besoin = besoinDossier(), nb = Math.max(1, besoin.length);
+    let sans = true; try { sans = localStorage.getItem('ext-ulyss-charge-mode-v3') !== 'brut'; } catch (e) {}
+    const auj = aujourdhui(), lundi0 = lundi(auj);
+    let survol = '', choix = /^\d{4}-\d{2}-\d{2}$/.test(champ.value) ? champ.value : '';
+    const dm = (d) => d.slice(8, 10) + '/' + d.slice(5, 7);
+    const verdict = (depart) => {
+      const js = joursOuvresDepuis(depart, nb);
+      return js.map((d, k) => {
+        const c = jours[d], b = besoin[k] || { hommes: 0 };
+        if (!c || typeof c.j !== 'number') return { d, b: b.hommes, libres: null, reste: null, approx: false };
+        const libres = libresPour(c, b, sans);
+        return { d, b: b.hommes, libres, reste: libres - b.hommes, approx: sans && typeof c.i !== 'number' };
+      });
+    };
+    const cases = {};   // jour → { boite, sous, ombre } : le survol ne reconstruit rien (sinon la case quitte la page sous la souris)
+    let ligneVerdict = null;
+    const majSelection = () => {
+      const actif = survol || choix, sel = actif ? verdict(actif) : [];
+      for (const [d, k] of Object.entries(cases)) {
+        const v = sel.find((x) => x.d === d);
+        k.boite.style.boxShadow = k.ombre + (v ? ',0 0 0 2px ' + (v.reste !== null && v.reste < 0 ? '#dc2626' : '#111a66') : '');
+        if (k.sous) k.sous.textContent = v && v.b ? 'besoin ' + v.b : '';
+      }
+      let txt, coul = '#475569';
+      if (!actif) txt = 'Survolez ou cliquez un jour de départ : les ' + nb + ' jour' + (nb > 1 ? 's' : '') + ' du déménagement (besoin ' + besoin.map((b) => b.hommes).join(' / ') + ' déménageur' + (Math.max(0, ...besoin.map((b) => b.hommes)) > 1 ? 's' : '') + ') s\'affichent, week-ends sautés.';
+      else {
+        const inconnus = sel.filter((x) => x.reste === null), manques = sel.filter((x) => x.reste !== null && x.reste < 0), approx = sel.some((x) => x.approx);
+        txt = (survol && survol !== choix ? 'Départ le ' + dm(actif) + ' : ' : 'Départ choisi le ' + dm(actif) + ' : ')
+          + (manques.length ? '✖ Il manque ' + manques.map((x) => (-x.reste) + ' personne' + (-x.reste > 1 ? 's' : '') + ' le ' + dm(x.d)).join(', ')
+            : inconnus.length ? '… Pas de chiffre pour ' + inconnus.map((x) => dm(x.d)).join(', ') + ' (au-delà du relevé)'
+              : '✔ Faisable sur ' + (nb > 1 ? 'les ' + nb + ' jours' : 'la journée') + ' (reste ' + sel.map((x) => x.reste).join(' / ') + ')')
+          + (approx ? ' — chiffre provisoire (intérimaires pas encore lus)' : '');
+        coul = manques.length ? '#b91c1c' : inconnus.length ? '#64748b' : '#166534';
+      }
+      if (ligneVerdict) { ligneVerdict.textContent = txt; ligneVerdict.style.color = coul; ligneVerdict.style.fontWeight = actif ? '600' : '400'; }
+    };
+    const rendre = () => {
+      for (const k of Object.keys(cases)) delete cases[k];
+      const g = el('div', { style: 'display:grid;grid-template-columns:30px repeat(5,1fr);gap:3px' },
+        el('div'), ...['Lun', 'Mar', 'Mer', 'Jeu', 'Ven'].map((j) => el('div', { style: 'font-size:10.5px;font-weight:600;color:#64748b;text-align:center' }, j)));
+      const brancher = (boite, d) => { boite.addEventListener('mouseenter', () => { survol = d; majSelection(); }); boite.addEventListener('mouseleave', () => { if (survol === d) { survol = ''; majSelection(); } }); boite.addEventListener('click', () => poserDate(d)); };
+      for (let w = 0; w < SEMAINES; w++) {
+        const l = plus(lundi0, w * 7);
+        g.append(el('div', { style: 'font-size:10.5px;font-weight:700;color:#64748b;align-self:center' }, 'S' + numSemaine(l)));
+        for (let i = 0; i < 5; i++) {
+          const d = plus(l, i), c = jours[d];
+          const base = 'position:relative;border-radius:7px;min-height:34px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:9px 2px 2px;';
+          const date = el('span', { style: 'position:absolute;top:1px;left:4px;font-size:9px;opacity:.75' }, dm(d));
+          if (d < auj) { g.append(el('div', { style: base + 'background:#f1f5f9;color:#cbd5e1' }, date)); continue; }
+          let boite, sous = null, ombre;
+          if (!c || typeof c.j !== 'number') {
+            ombre = 'none';
+            boite = el('div', { style: base + 'border:1px dashed #cbd5e1;color:#94a3b8;cursor:pointer', title: dm(d) + ' — pas encore lu par le taux de charge' }, date);
+          } else {
+            const n = sans && typeof c.i === 'number' ? c.j - c.i : c.j, s = seuil(n);
+            ombre = 'inset 3px 0 0 ' + s.trait; sous = el('span', { style: 'font-size:9px;font-weight:600;min-height:11px' }, '');
+            boite = el('div', {
+              style: base + 'cursor:pointer;background:' + s.fond + ';color:' + s.texte + ';box-shadow:' + ombre,
+              title: dm(d) + ' — ' + s.nom + ' : ' + n + ' libre(s) la journée' + (sans ? (typeof c.i === 'number' ? ', intérimaires retirés' : ', intérimaires pas encore lus') : ', intérimaires compris') + (c.m ? '\nMatin : +' + c.m : '') + (c.a ? '\nAprès-midi : +' + c.a : '') + '\nClic : choisir comme premier jour'
+            }, date, el('b', { style: 'font-size:15px;line-height:1' }, String(n) + (sans && typeof c.i !== 'number' ? '?' : '')), sous);
+          }
+          brancher(boite, d); cases[d] = { boite, sous, ombre }; g.append(boite);
+        }
+      }
+      ligneVerdict = el('div', { style: 'font-size:12.5px' });
+      const bascule = el('div', { style: 'display:inline-flex' }, [[true, 'Sans intérim.'], [false, 'Avec intérim.']].map(([v, t], k) => el('button', {
+        type: 'button', style: 'font:inherit;font-size:11px;font-weight:600;padding:2px 8px;cursor:pointer;border:1px solid #cbd5e1;' + (k ? 'border-radius:0 6px 6px 0;border-left:0;' : 'border-radius:6px 0 0 6px;') + (sans === v ? 'background:#111a66;color:#fff;border-color:#111a66' : 'background:#fff;color:#334155'),
+        onclick: (e) => { e.preventDefault(); if (sans === v) return; sans = v; try { localStorage.setItem('ext-ulyss-charge-mode-v3', v ? 'sans' : 'brut'); } catch (x) {} rendre(); }
+      }, t)));
+      zone.replaceChildren(
+        el('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px' }, el('b', { style: 'font-size:12.5px;color:#111a66' }, 'Taux de charge du groupe — déménageurs libres'), bascule),
+        g, el('div', { style: 'margin-top:7px' }, ligneVerdict),
+        el('div', { style: 'font-size:10.5px;color:#94a3b8;margin-top:3px' }, 'Clic sur un jour = date reportée dans le champ ci-dessous. Rien n\'est envoyé : validez avec « Valider ».'));
+      majSelection();
+    };
+    const poserDate = (d) => {
+      choix = d; survol = '';
+      champ.value = d;                                          // remplit le champ d'Ulyss, sans envoyer le formulaire
+      champ.dispatchEvent(new Event('input', { bubbles: true })); champ.dispatchEvent(new Event('change', { bubbles: true }));
+      majSelection();
+    };
+    champ.addEventListener('input', () => { if (/^\d{4}-\d{2}-\d{2}$/.test(champ.value) && champ.value !== choix) { choix = champ.value; majSelection(); } });
+    rendre();
+  }
+  function guetterValider() {
+    if (window.__extUlyssActif && !window.__extUlyssActif('charge')) return;
+    const champ = document.querySelector('turbo-frame#new_exploitation form input[type="date"][name="date"], form[action*="/exploitation_requirements"] input[type="date"][name="date"]');
+    if (!champ) return;
+    const f = champ.form, chemin = f ? new URL(f.getAttribute('action') || '', location.href).pathname : '';
+    if (!/\/phases\/\d+\/exploitation_requirements\/?$/.test(chemin)) return;
+    panneauValider(champ);
+  }
+  (window.__extUlyssSurveiller || ((fn) => new MutationObserver(fn).observe(document.documentElement, { childList: true, subtree: true })))(guetterValider);
+
   poser();
 })();
