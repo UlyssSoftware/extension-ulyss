@@ -1001,10 +1001,11 @@
       const zone = el('div', { style: 'padding:0 16px 12px' });
       let donnees = d, ouvert = '';
       const quand = (iso) => { const t = new Date(iso); if (isNaN(t)) return ''; const auj = new Date(); const memeJour = t.toDateString() === auj.toDateString(); return memeJour ? ('0' + t.getHours()).slice(-2) + ' h ' + ('0' + t.getMinutes()).slice(-2) : ('0' + t.getDate()).slice(-2) + '/' + ('0' + (t.getMonth() + 1)).slice(-2); };
-      const traiteLe = (m) => {
+      const traiteLe = (m, avecNom = true) => {
         if (m.suivi !== 'traite' && m.suivi !== 'ignore') return '';
         const t = new Date((m.suivi_le || 0) * 1000), j = isNaN(t) || !m.suivi_le ? '' : t.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit' }) + ' à ' + ('0' + t.getHours()).slice(-2) + ' h ' + ('0' + t.getMinutes()).slice(-2);
-        const qui = m.suivi_par === 'ailleurs' ? 'hors de l\'outil (Outlook…)' : m.suivi_par ? 'par ' + m.suivi_par : (m.analyse && m.analyse.source === 'filtre' ? 'par le tri automatique' : '');
+        const qui = m.suivi_par === 'ailleurs' ? 'hors de l\'outil (Outlook…)' : !avecNom ? '' : m.suivi_par ? 'par ' + m.suivi_par
+          : (m.analyse && m.analyse.source === 'filtre' ? 'par le tri automatique' : 'par une personne non notée (avant le 11/12 à 18 h 30)');
         return (m.suivi === 'ignore' ? 'Classé démarchage' : 'Traité') + (j ? ' le ' + j : '') + (qui ? ' ' + qui : '');
       };
       const aDesPieces = (m) => (m.pieces || []).filter((p) => !p.integree || /pdf/i.test(p.type || '')).length;
@@ -2007,19 +2008,22 @@
         const liste = el('div', {}, mails.length ? mails.map((m) => {
           const ste = (m.analyse && m.analyse.societe && STES[m.analyse.societe]) ? m.analyse.societe : m.societe;
           const coul = STES[ste] ? STES[ste].c || STES[ste] : '#56608a';
-          const ligneM = el('div', { style: 'display:grid;grid-template-columns:44px 52px minmax(0,1.1fr) minmax(0,2fr) auto;gap:10px;align-items:center;cursor:pointer' },
+          // Ligne d'un mail (11/12/2026, 18 h 29, Guillaume : « aligner les sujets », résumé « sous le début du titre ») : une seule
+          // grille à colonnes fixes, 2 rangées. Rangée 1 : société, heure, expéditeur, objet, pastilles. Rangée 2 : le résumé
+          // démarre sous l'objet ; « traité le … » à droite (le nom de la personne n'est montré que dans la fenêtre du mail).
+          const tl = traiteLe(m, false);
+          const cell = (txt, st, titre) => el('span', { style: 'min-width:0;text-align:left;justify-self:stretch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;' + st, title: titre || '' }, txt);
+          return el('div', { style: 'display:grid;grid-template-columns:44px 56px 210px minmax(0,1fr) 260px;column-gap:12px;row-gap:3px;align-items:center;padding:8px 4px;border-top:1px solid #eef2f7;cursor:pointer;' + (ouvert === m.id ? 'background:#f8fafc' : ''), onclick: () => ouvrirModale(m) },
             el('span', { style: 'font-size:10.5px;font-weight:700;color:#fff;text-align:center;border-radius:5px;padding:2px 0;background:' + (typeof coul === 'string' ? coul : '#56608a') }, ste || '—'),
-            el('span', { style: 'font-size:12px;color:#64748b;font-variant-numeric:tabular-nums' }, quand(m.recu)),
-            el('span', { style: 'font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', title: m.de }, nomDe(m.de)),
-            el('span', { style: 'font-size:13px;font-weight:600;color:#0f172a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', title: m.objet }, aDesPieces(m) ? el('span', { title: aDesPieces(m) + ' pièce(s) jointe(s)', style: 'margin-right:5px' }, '📎') : '', m.objet || '(sans objet)'),
-            el('span', { style: 'display:flex;gap:4px;align-items:center;justify-content:flex-end' }, m.suivi_par === 'ailleurs' && m.suivi === 'traite'
-              ? el('span', { title: (m.note || '') , style: 'font-size:11px;font-weight:600;padding:2px 7px;border-radius:999px;background:#fff7ed;color:#9a3412;border:1px solid #fed7aa;white-space:nowrap' }, 'Traité hors outil') : '', pastille(m)));
-          // 2ᵉ ligne (11/12/2026, Guillaume) : le résumé de l'analyse, plus long (2 lignes), et qui a traité le mail, quand.
-          const tl = traiteLe(m);
-          const resume = el('div', { style: 'margin:3px 0 0 116px;display:flex;gap:10px;align-items:flex-start' },
-            el('div', { style: 'flex:1;min-width:0;font-size:12.5px;line-height:1.4;color:#64748b;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden' }, (m.analyse && m.analyse.resume) || m.extrait || ''),
-            tl ? el('div', { style: 'font-size:11.5px;color:' + (m.suivi_par === 'ailleurs' ? '#9a3412' : '#166534') + ';white-space:nowrap' }, '✔ ' + tl) : '');
-          return el('div', { style: 'padding:8px 4px;border-top:1px solid #eef2f7;cursor:pointer;' + (ouvert === m.id ? 'background:#f8fafc' : ''), onclick: () => ouvrirModale(m) }, ligneM, resume);
+            cell(quand(m.recu), 'font-size:12px;color:#64748b;font-variant-numeric:tabular-nums'),
+            cell(nomDe(m.de), 'font-size:13px;font-weight:600;color:#0f172a', m.de),
+            el('span', { style: 'min-width:0;display:flex;align-items:center;gap:5px;text-align:left;font-size:13px;font-weight:600;color:#0f172a', title: m.objet },
+              aDesPieces(m) ? el('span', { title: aDesPieces(m) + ' pièce(s) jointe(s)', style: 'flex:none' }, '📎') : '',
+              el('span', { style: 'min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, m.objet || '(sans objet)')),
+            el('span', { style: 'display:flex;gap:4px;align-items:center;justify-content:flex-end;min-width:0' }, m.suivi_par === 'ailleurs' && m.suivi === 'traite'
+              ? el('span', { title: (m.note || ''), style: 'font-size:11px;font-weight:600;padding:2px 7px;border-radius:999px;background:#fff7ed;color:#9a3412;border:1px solid #fed7aa;white-space:nowrap' }, 'Traité hors outil') : '', pastille(m)),
+            el('div', { style: 'grid-column:4;align-self:start;min-width:0;text-align:left;font-size:12.5px;line-height:1.4;color:#64748b;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden' }, (m.analyse && m.analyse.resume) || m.extrait || ''),
+            el('div', { style: 'grid-column:5;align-self:start;text-align:right;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:' + (m.suivi_par === 'ailleurs' ? '#9a3412' : '#166534') }, tl ? '✔ ' + tl : ''));
         }) : el('div', { style: 'font-size:13px;color:#64748b;padding:14px 4px' }, filtreMails === 'a_traiter' ? 'Aucun mail à traiter.' : 'Aucun mail ici.'));
         zone.replaceChildren(tete, alerte, bandeau || '', liste);
       };
