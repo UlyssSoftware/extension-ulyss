@@ -1144,6 +1144,10 @@
         if (t.length > limite) t = t.slice(0, limite - 60).replace(/\n[^\n]*$/, '') + '\n[…tronqué : le mail complet est dans la pièce jointe]';
         return t;
       };
+      /* Retire des actions « consigner / noter / verser l'échange (ou le mail) dans le dossier » : l'échange client est lui-même
+         cette trace (Guillaume, 11/12). « Noter l'échange et prévoir une relance » devient « Prévoir une relance ». */
+      const actionsUtiles = (actions) => (actions || []).map((z) => String(z || '').replace(/^\s*(consign|not|enregistr|vers|archiv|trac|rattach|ajout|reporter|classer)\S*\s+(l['’]\s*|le |cet |ce )?(échange|mail|message|courriel)\b[^,;]*?((\s+(et|puis)\s+)|[,;]\s*|$)/i, '').trim())
+        .filter((z) => z && !/^(dans|au) (le )?dossier/i.test(z)).map((z) => z[0].toUpperCase() + z.slice(1));
       const enteteMail = (x, date) => ['De : ' + (x.de || '').replace(/\s+/g, ' ').trim(), 'Reçu le : ' + date + (x.boite ? ' sur ' + x.boite : ''), 'Objet : ' + (x.objet || '')];
       const STRUCT_ID = { FRA: '1', LDL: '2', BD: '3', FLS: '4' };
       const COMMERCIAL_DEF = { FRA: 'Sylvain CHALARD', LDL: 'Geoffrey JACQUET', BD: 'Geoffrey JACQUET' };
@@ -1515,7 +1519,8 @@
         const date = (() => { const t = new Date(x.recu || m.recu); return isNaN(t) ? '' : t.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }); })();
         const corps = messageUlyss([
           { titre: 'Résumé', lignes: [ech.message || a.resume || ''] },
-          { titre: 'À faire', lignes: (ech.actions || []).map((z) => '• ' + z) },
+          // L'échange client est lui-même la trace dans le dossier : pas d'action « consigner l'échange » (Guillaume, 11/12).
+          { titre: 'À faire', lignes: actionsUtiles(ech.actions).map((z) => '• ' + z) },
           { titre: 'Mail d\'origine', separateur: true, lignes: enteteMail(x, date).concat(['']).concat(nettoyerMail(x.texte)) },
         ]);
         const champ = 'width:100%;box-sizing:border-box;font:inherit;font-size:13px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px';
