@@ -1008,7 +1008,9 @@
       const garde = (m) => filtreMails === 'tous' ? true : filtreMails === 'a_traiter' ? m.suivi === 'a_traiter' && (m.analyse || {}).verdict !== 'demarchage'
         : filtreMails === 'demarchage' ? (m.analyse || {}).verdict === 'demarchage' || m.suivi === 'ignore' : m.suivi === 'traite';
       const changerSuivi = async (m, suivi, extra) => {
-        try { const r = await serveurMails(Object.assign({ action: 'suivre', id: m.id, suivi }, extra || {})); Object.assign(m, r.mail); rendre(); if (modale && modale.m === m) modale.afficher(m); }
+        try { const r = await serveurMails(Object.assign({ action: 'suivre', id: m.id, suivi }, extra || {})); Object.assign(m, r.mail);
+          if (modale && modale.m === m && (suivi === 'traite' || suivi === 'ignore')) { await terminer(suivi === 'traite' ? '✔ Mail marqué « Traité » : ' + (m.objet || '') : '✔ Mail classé « Démarchage / à ignorer » : ' + (m.objet || '')); return; }
+          rendre(); if (modale && modale.m === m) modale.afficher(m); }
         catch (e) { alert('Mail non mis à jour : ' + e.message); }
       };
       const ouvrirDossier = async (ref, bouton) => {
@@ -1463,6 +1465,7 @@
             await serveurMails({ action: 'suivre', id: m.id, suivi: avert ? 'a_traiter' : 'traite', dossier: { ref: ref || String(did), id: Number(did) }, note: (avert ? 'À VÉRIFIER (voir le dossier) — ' : '') + 'Dossier ' + (ref || did) + ' créé le ' + new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) + ' : ' + fait.join(', ') + ' (' + location.origin + '/contracts/' + did + ')' }).then((r2) => Object.assign(m, r2.mail)).catch(() => {});
             noter(avert ? 'av' : 'ok', avert ? 'Mail laissé « À traiter » : points à vérifier ci-dessus.' : 'Mail classé « Traité ».');
             lancer.textContent = 'Terminé';
+            if (!avert) await terminer('✔ Dossier ' + (ref || did) + ' créé dans Ulyss (' + fait.join(', ') + ') — mail passé en « Traité »', '/contracts/' + did);
           } catch (e) {
             noter('ko', 'Arrêt : ' + e.message + (fait.length ? '. Déjà créé dans Ulyss : ' + fait.join(', ') + ' — à compléter à la main, ne pas relancer.' : '. Rien n\'a été créé.'));
             if (!fait.length) { lancer.disabled = false; lancer.textContent = 'Créer dans Ulyss'; lancer.style.background = lancer.style.borderColor = '#111a66'; } else lancer.textContent = 'Arrêté';
@@ -1610,6 +1613,7 @@
               note: (manque.length ? 'À VÉRIFIER : ' + manque.join(', ') + ' — ' : '') + quoi + ' le ' + new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) + ' (' + location.origin + url + ')' }).then((r) => Object.assign(m, r.mail)).catch(() => {});
             retour.replaceChildren(el('span', { style: 'color:' + (manque.length ? '#b45309' : '#166534') + ';font-weight:600' }, (manque.length ? '⚠ ' + quoi + ', à vérifier : ' + manque.join(', ') : '✔ ' + quoi + (nomEml ? ', mail joint' + (res.attendus > 1 ? ' + ' + (res.attendus - 1) + ' pièce(s)' : '') : '')) + ' — '), el('a', { href: url, target: '_blank', style: 'color:#1d4ed8' }, 'ouvrir dans Ulyss'));
             envoyer.textContent = 'Envoyé';
+            if (!manque.length) await terminer('✔ ' + quoi + (nomEml ? ', mail joint' + (res.attendus > 1 ? ' + ' + (res.attendus - 1) + ' pièce(s)' : '') : '') + ' — mail passé en « Traité »', url);
           } catch (e) {
             retour.textContent = '✖ Rien de confirmé dans Ulyss : ' + e.message + '. Vérifiez le dossier avant de réessayer.'; retour.style.color = '#b91c1c';
             envoyer.disabled = false; envoyer.textContent = 'Envoyer dans Ulyss'; envoyer.style.background = envoyer.style.borderColor = '#111a66';
@@ -1776,7 +1780,9 @@
             r.mail.suivi === 'traite' ? 'mail marqué traité' + (r.mail.rangement === 'fait' ? ' et rangé' : r.mail.rangement === 'a_faire' ? ' (rangement au prochain relevé)' : '') : ''].filter(Boolean);
           retour.replaceChildren(el('div', { style: 'color:#166534;font-weight:600' }, bilan.join(' · ')));
           envoyer.textContent = 'Envoyé';
-          if (!(ref && verserCase.checked)) return;
+          const alertes = bilan.filter((z) => /^⚠/.test(z));
+          const resume = (transfert ? '✔ Transféré à ' : '✔ Réponse envoyée à ') + ev.a.concat(ev.cc || []).join(', ') + (ev.cci && ev.cci.length ? ' (+ ' + ev.cci.length + ' en Cci)' : '') + (r.mail.suivi === 'traite' ? ' — mail passé en « Traité »' : '');
+          if (!(ref && verserCase.checked)) { await terminer(resume + (alertes.length ? ' · ' + alertes.join(' · ') : ''), '', alertes.length ? 'av' : ''); return; }
           const ligneU = el('div', { style: 'color:#64748b' }, 'Versement dans Ulyss…');
           retour.appendChild(ligneU);
           try {
@@ -1797,7 +1803,8 @@
               url = res.url;
             }
             ligneU.replaceChildren(el('span', { style: 'color:#166534;font-weight:600' }, '✔ Versé dans Ulyss (' + ref + ') — '), el('a', { href: url, target: '_blank', style: 'color:#1d4ed8' }, 'ouvrir'));
-            serveurMails({ action: 'suivre', id: m.id, suivi: m.suivi, note: (x.note ? x.note + ' · ' : '') + temoin + ', versé dans Ulyss (' + location.origin + url + ')' }).then((z) => Object.assign(m, z.mail)).catch(() => {});
+            await serveurMails({ action: 'suivre', id: m.id, suivi: m.suivi, note: (x.note ? x.note + ' · ' : '') + temoin + ', versé dans Ulyss (' + location.origin + url + ')' }).then((z) => Object.assign(m, z.mail)).catch(() => {});
+            await terminer(resume + ', versé dans Ulyss (' + ref + ')' + (alertes.length ? ' · ' + alertes.join(' · ') : ''), url, alertes.length ? 'av' : '');
           } catch (e) {
             ligneU.textContent = '⚠ Le mail est bien parti, mais rien n\'est confirmé dans Ulyss : ' + e.message + '. Ajoutez-le à la main dans ' + ref + '.'; ligneU.style.color = '#b45309';
           }
@@ -1892,6 +1899,19 @@
       /* Mail ouvert dans une fenêtre sur 90 % de l'écran (11/12/2026, Guillaume) au lieu d'un dépliement dans la liste.
          Échap ou clic hors de la fenêtre pour fermer ; ← → (ou les flèches de l'en-tête) pour passer au mail voisin de la liste. */
       let modale = null;
+      /* Action réussie (11/12/2026, 18 h 03, Guillaume) : la fenêtre se ferme d'elle-même, la liste est relue (le mail traité
+         quitte « À traiter ») et un bandeau dit ce qui a été fait, avec le lien Ulyss. Si un point est à vérifier, la fenêtre reste
+         ouverte avec l'avertissement. */
+      let bandeau = null, minuteBandeau = 0;
+      const terminer = async (texte, url, ton) => {
+        try { donnees = await serveurMails({ action: 'liste' }); } catch (e) { /* liste gardée */ }
+        const coul = ton === 'av' ? ['#92400e', '#fef3c7', '#fcd34d'] : ['#166534', '#dcfce7', '#86efac'];
+        bandeau = el('div', { style: 'display:flex;align-items:center;gap:8px;margin:0 0 8px;padding:8px 12px;border-radius:9px;font-size:13px;font-weight:600;color:' + coul[0] + ';background:' + coul[1] + ';border:1px solid ' + coul[2] },
+          el('span', { style: 'flex:1' }, texte), url ? el('a', { href: url, target: '_blank', style: 'color:#1d4ed8;white-space:nowrap' }, 'ouvrir dans Ulyss') : '',
+          el('button', { type: 'button', style: 'border:0;background:none;cursor:pointer;color:inherit;font-size:14px', onclick: () => { bandeau = null; rendre(); } }, '✕'));
+        clearTimeout(minuteBandeau); minuteBandeau = setTimeout(() => { bandeau = null; rendre(); }, 15000);
+        if (modale) fermerModale(); else rendre();
+      };
       const fermerModale = () => { if (!modale) return; modale.fond.remove(); document.removeEventListener('keydown', modale.touches, true); modale = null; ouvert = ''; rendre(); };
       const ouvrirModale = (m) => {
         if (!modale) {
@@ -1954,7 +1974,7 @@
             pastille(m));
           return ligneM;
         }) : el('div', { style: 'font-size:13px;color:#64748b;padding:14px 4px' }, filtreMails === 'a_traiter' ? 'Aucun mail à traiter.' : 'Aucun mail ici.'));
-        zone.replaceChildren(tete, alerte, liste);
+        zone.replaceChildren(tete, alerte, bandeau || '', liste);
       };
       rendre();
       return zone;
