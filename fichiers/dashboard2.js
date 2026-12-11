@@ -1288,8 +1288,9 @@
             const iso = (v) => v ? v.split('-').reverse().join('/') : '';
             if (fDeb.value || fFin.value) {
               await patcher('edit_period_date', (fd) => { fixer(fd, 'contract[contractable_attributes][period_start]', fDeb.value || fFin.value); fixer(fd, 'contract[contractable_attributes][period_end]', fFin.value || fDeb.value); });
-              const t = await lirePage('/contracts/' + did);
-              if (t.indexOf(iso(fDeb.value || fFin.value)) < 0 && t.indexOf(fDeb.value || fFin.value) < 0) noter('av', 'Période envoyée mais non retrouvée à la relecture'); else noter('ok', 'Période du ' + iso(fDeb.value || fFin.value) + ' au ' + iso(fFin.value || fDeb.value));
+              const fp = enDoc(await lirePage('/contracts/' + did + '/edit_period_date'));
+              const lu = (n) => ((fp.querySelector('[name="contract[contractable_attributes][' + n + ']"]') || {}).value || '');
+              if (lu('period_start') !== (fDeb.value || fFin.value) || lu('period_end') !== (fFin.value || fDeb.value)) noter('av', 'Période envoyée mais Ulyss affiche ' + (iso(lu('period_start')) || '—') + ' → ' + (iso(lu('period_end')) || '—')); else noter('ok', 'Période du ' + iso(fDeb.value || fFin.value) + ' au ' + iso(fFin.value || fDeb.value));
             }
             if (propre(fInstr.value)) {
               await patcher('edit_instructions', (fd) => fixer(fd, 'contract[contractable_attributes][instructions]', fInstr.value));
@@ -1341,12 +1342,26 @@
                   await posterForm(z1.f.getAttribute('action').replace(/^https?:\/\/[^/]+/, ''), fd);
                   const doc2 = enDoc(await lirePage(rUrl)); const z2 = zoneDe(doc2); const nv = z2 ? items(z2.c).filter((z) => !avantI.includes(z.id)) : [];
                   if (nv.length !== 1 || sansAccent(nv[0].txt).indexOf(sansAccent(o.des.value)) < 0) throw new Error('meuble non retrouvé après ajout');
-                  const it = nv[0], base = it.action.replace(/^https?:\/\/[^/]+/, '');
-                  const tok = (z1.f.querySelector('[name="authenticity_token"]') || {}).value || (doc2.querySelector('meta[name="csrf-token"]') || {}).content;
-                  const patchIt = async (pairs) => { const fd3 = new FormData(); fd3.append('authenticity_token', tok); fd3.append('_method', 'patch'); pairs.forEach(([k3, v3]) => fd3.append(k3, v3)); await posterForm(base, fd3); };
-                  if (Number(o.q.value) > 1) await patchIt([['inventory_item[quantity]', String(Number(o.q.value))]]);
-                  if (o.dd.checked || o.rr.checked) await patchIt([['inventory_item[disassembly]', '0']].concat(o.dd.checked ? [['inventory_item[disassembly]', '1']] : []).concat([['inventory_item[assembly]', '0']]).concat(o.rr.checked ? [['inventory_item[assembly]', '1']] : []));
-                  if (Number(o.q.value) > 1) { const doc3 = enDoc(await lirePage(rUrl)); const z3 = zoneDe(doc3); const f4 = z3 && [...z3.c.querySelectorAll('form[action*="/inventory_items/' + it.id + '"] [name="inventory_item[quantity]"]')][0]; if (!f4 || String(f4.value) !== String(Number(o.q.value))) throw new Error('quantité non confirmée (' + (f4 ? f4.value : '?') + ')'); }
+                  // Chaque formulaire d'Ulyss a son propre jeton : on reprend le formulaire de la ligne (quantité, D/R) tel quel.
+                  const it = nv[0];
+                  const formDe = (doc, champ) => { const z = zoneDe(doc); const f5 = z && [...z.c.querySelectorAll('form[action*="/inventory_items/' + it.id + '"]')].find((f6) => f6.querySelector('[name="' + champ + '"]')); return f5; };
+                  if (Number(o.q.value) > 1) {
+                    const fq = formDe(doc2, 'inventory_item[quantity]'); if (!fq) throw new Error('champ quantité introuvable');
+                    const fd3 = new FormData(fq); fixer(fd3, 'inventory_item[quantity]', String(Number(o.q.value))); await posterForm(fq.getAttribute('action').replace(/^https?:\/\/[^/]+/, ''), fd3);
+                  }
+                  if (o.dd.checked || o.rr.checked) {
+                    const doc4 = Number(o.q.value) > 1 ? enDoc(await lirePage(rUrl)) : doc2;
+                    const fr = formDe(doc4, 'inventory_item[assembly]'); if (!fr) throw new Error('cases D/R introuvables');
+                    const fd4 = new FormData(fr); cocher(fd4, 'inventory_item[disassembly]', o.dd.checked); cocher(fd4, 'inventory_item[assembly]', o.rr.checked); await posterForm(fr.getAttribute('action').replace(/^https?:\/\/[^/]+/, ''), fd4);
+                  }
+                  if (Number(o.q.value) > 1 || o.dd.checked || o.rr.checked) {
+                    const doc5 = enDoc(await lirePage(rUrl));
+                    const q5 = formDe(doc5, 'inventory_item[quantity]'), r5 = formDe(doc5, 'inventory_item[assembly]');
+                    const qLu = q5 ? q5.querySelector('[name="inventory_item[quantity]"]').value : '?';
+                    if (String(qLu) !== String(Math.max(1, Number(o.q.value)))) throw new Error('quantité non confirmée (Ulyss affiche ' + qLu + ')');
+                    const dLu = r5 && r5.querySelector('input[type=checkbox][name="inventory_item[disassembly]"]'), rLu = r5 && r5.querySelector('input[type=checkbox][name="inventory_item[assembly]"]');
+                    if ((o.dd.checked && !(dLu && dLu.checked)) || (o.rr.checked && !(rLu && rLu.checked))) throw new Error('D/R non confirmés');
+                  }
                   okL++;
                 } catch (e) { ko.push(lib + ' : ' + e.message); }
               }
