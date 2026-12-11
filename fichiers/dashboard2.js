@@ -1048,6 +1048,352 @@
         const re = new RegExp('/contracts/' + id + '/' + chemin + '/(\\d+)', 'g');
         return [...new Set([...h.matchAll(re)].map((x) => x[1]))];
       };
+      /* Crée un échange client ou une demande de SAV et le relit. Renvoie { url, id, sujetOk, docOk, nomEml }. */
+      const creerDemande = async (dossierId, chemin, sujetTxt, collabIds, messageTxt, mailId, etape) => {
+        const page = enDoc(await lirePage('/contracts/' + dossierId + '/' + chemin + '/new'));
+        const form = page.querySelector('form[action$="/' + chemin + '"]');
+        const jeton = (form && (form.querySelector('[name="authenticity_token"]') || {}).value) || ((page.querySelector('meta[name="csrf-token"]') || {}).content) || ((document.querySelector('meta[name="csrf-token"]') || {}).content);
+        if (!form || !jeton) throw new Error('formulaire Ulyss introuvable');
+        const avant = await idsDemandes(dossierId, chemin);
+        const fd = new FormData();
+        fd.append('authenticity_token', jeton);
+        fd.append('service_request[subject]', propre(sujetTxt));
+        fd.append('service_request[collaborator_ids][]', '');
+        collabIds.forEach((v) => fd.append('service_request[collaborator_ids][]', v));
+        fd.append('service_request[team_collaborator_ids][]', '');
+        fd.append('service_request[service_request_items_attributes][0][message]', messageTxt);
+        let nomEml = '';
+        if (mailId) {
+          if (etape) etape('Récupération du mail d\'origine…');
+          const e = await serveurMails({ action: 'eml', id: mailId });
+          const bin = atob(e.base64); const oct = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) oct[i] = bin.charCodeAt(i);
+          nomEml = e.nom || 'mail.eml';
+          fd.append('service_request[service_request_items_attributes][0][documents_attributes][0][file]', new File([oct], nomEml, { type: 'message/rfc822' }));
+        }
+        if (etape) etape('Enregistrement de ' + (chemin === 'after_sales_requests' ? 'la demande de SAV' : 'l\'échange client') + '…');
+        const rep = await fetch(form.getAttribute('action'), { method: 'POST', body: fd, credentials: 'same-origin', headers: { Accept: 'text/vnd.turbo-stream.html, text/html, application/xhtml+xml' } });
+        if (etape) etape('Relecture dans Ulyss…');
+        const apres = await idsDemandes(dossierId, chemin);
+        const nouveaux = apres.filter((v) => !avant.includes(v));
+        if (nouveaux.length !== 1) throw new Error(nouveaux.length ? 'plusieurs nouvelles demandes trouvées, à vérifier dans le dossier' : 'Ulyss n\'a rien enregistré (réponse ' + rep.status + ')');
+        const url = '/contracts/' + dossierId + '/' + chemin + '/' + nouveaux[0];
+        const dDet = enDoc(await lirePage(url)); const det = dDet.body.textContent.replace(/\s+/g, ' ');
+        const aDoc = [...dDet.body.querySelectorAll('*')].some((e) => /^[1-9]\d* documents?$/i.test(propre(e.textContent))) || det.indexOf(nomEml) >= 0;
+        return { url, id: nouveaux[0], nomEml, sujetOk: det.indexOf(propre(sujetTxt).slice(0, 60)) >= 0, docOk: !nomEml || aDoc };
+      };
+      /*
+       * Création complète d'un dossier depuis un mail « Nouveau devis » / « Prise de RDV » (11/12/2026, feu vert de Guillaume) :
+       * client (ou client existant), dossier déménagement avec ses deux premiers lieux, lieux suivants, période, instructions,
+       * commercial, inventaire (libellés exacts du catalogue Meubles, volume jamais touché), puis échange client « Demande devis
+       * <trajet> » avec le mail joint. Chaque étape est relue dans Ulyss ; à la première étape non confirmée, tout s'arrête et le
+       * journal dit ce qui a déjà été créé. Rien n'est jamais supprimé.
+       */
+      const STRUCT_ID = { FRA: '1', LDL: '2', BD: '3', FLS: '4' };
+      const COMMERCIAL_DEF = { FRA: 'Sylvain CHALARD', LDL: 'Geoffrey JACQUET', BD: 'Geoffrey JACQUET' };
+      const CIV = { 'M.': 'male', 'Mme.': 'female', 'Me.': 'other', 'M. et Mme.': 'both' };
+      const PIECES_U = ['Entrée/Couloirs', 'Cuisine', 'Buanderie', 'Salon', 'Salle à manger', 'Chambre 1', 'Chambre 2', 'Chambre 3', 'Chambre 4', 'Bureau', 'Salle de bain 1', 'Salle de bain 2', 'WC', 'Cave', 'Grenier', 'Garage', 'Extérieur'];
+      const CASES = [['panneaux', 'sign', 'Panneaux'], ['passage_fenetre', 'window', 'Passage fenêtre'], ['ascenseur', 'ascenseur', 'Ascenseur'], ['vehicule_spe', 'special_vehicule', 'Véhicule spé.'], ['dem_stationnement', 'park_agreement', 'Dem. de stationnement'], ['monte_meubles', 'elevator', 'Monte-meubles']];
+      const sansAccent = (t) => propre(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
+      const oui = (v) => v === true || /^(oui|true|yes|1)$/i.test(String(v == null ? '' : v));
+      const telUlyss = (t) => {
+        let d = String(t || '').replace(/\D/g, '');
+        if (/^(33|0033)/.test(d) && d.length >= 11) d = '0' + d.replace(/^(0033|33)/, '');
+        if (d.length > 10) d = '0' + d.slice(-9);
+        return d.length === 10 && d[0] === '0' ? d.replace(/(\d\d)(?=\d)/g, '$1 ') : '';
+      };
+      const enIso = (t) => { const m2 = String(t || '').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/); return m2 ? m2[3] + '-' + ('0' + m2[2]).slice(-2) + '-' + ('0' + m2[1]).slice(-2) : (/^\d{4}-\d{2}-\d{2}$/.test(t || '') ? t : ''); };
+      const posterForm = async (action, fd) => { const r = await fetch(action, { method: 'POST', body: fd, credentials: 'same-origin', headers: { Accept: 'text/vnd.turbo-stream.html, text/html, application/xhtml+xml' } }); return { r, h: await r.text() }; };
+      const erreursUlyss = (h) => { const d = enDoc(String(h).replace(/<\/?template>/g, '')); return [...d.querySelectorAll('.field_with_errors + *, .error, .text-red, .invalid-feedback, [id^="flash"] .alert, .alert-danger')].map((e) => propre(e.textContent)).filter((t) => t && t.length < 200).slice(0, 4).join(' · '); };
+      const fixer = (fd, nom, val) => { fd.delete(nom); fd.append(nom, val == null ? '' : String(val)); };
+      const cocher = (fd, nom, on) => { fd.delete(nom); fd.append(nom, '0'); if (on) fd.append(nom, '1'); };
+      const dernierDossier = async () => (( await lirePage('/contracts')).match(/\/contracts\/(\d+)/) || [])[1] || '';
+      const creer = (m, x, a, cible) => {
+        const d0 = a.dossier || {}, cl = a.client || {};
+        const champ = 'box-sizing:border-box;font:inherit;font-size:12.5px;padding:4px 6px;border:1px solid #cbd5e1;border-radius:6px';
+        const inp = (v, w, ph) => el('input', { type: 'text', value: v == null ? '' : String(v), placeholder: ph || '', style: champ + ';width:' + (w || '100%') });
+        const sel = (opts, v, w) => { const s2 = el('select', { style: champ + (w ? ';width:' + w : '') }, ...opts.map((o) => Array.isArray(o) ? el('option', { value: o[0] }, o[1]) : el('option', { value: o }, o))); s2.value = v == null ? '' : v; return s2; };
+        const coche = (on) => { const c = el('input', { type: 'checkbox' }); c.checked = !!on; return c; };
+        const titre = (t) => el('div', { style: 'font-size:12.5px;font-weight:700;color:#111a66;margin:10px 0 4px;text-transform:uppercase;letter-spacing:.03em' }, t);
+        const ligneF = (lib, ...enf) => el('div', { style: 'display:grid;grid-template-columns:120px minmax(0,1fr);gap:8px;align-items:center;margin:3px 0' }, el('div', { style: 'font-size:12px;font-weight:600;color:#334155' }, lib), el('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;align-items:center' }, ...enf));
+        const ste = STRUCT_ID[a.societe] ? a.societe : (STRUCT_ID[m.societe] ? m.societe : 'FRA');
+        // --- Client
+        const fSte = sel([['FRA', 'FRA · Fraisseix'], ['LDL', 'LDL · Déménageurs Limousins'], ['BD', 'BD · Bardon']], ste, '210px');
+        const fCiv = sel([['', '—'], 'M.', 'Mme.', 'Me.', 'M. et Mme.'], cl.civilite || '', '110px');
+        const fNom = inp(String(cl.nom || '').toUpperCase(), '180px', 'NOM');
+        const fPre = inp(cl.prenom || '', '160px', 'Prénom');
+        const fMail = inp(cl.email || (a.expediteur || {}).email || '', '240px', 'e-mail');
+        const telOk = telUlyss(cl.telephone);
+        const fTel = inp(telOk || '06 00 00 00 00', '140px', '06 12 34 56 78');
+        const avisTel = el('span', { style: 'font-size:11.5px;color:#b45309' }, telOk ? '' : 'téléphone absent du mail : numéro provisoire');
+        const zoneDoublon = el('div', { style: 'font-size:12px;margin:4px 0 0 128px' });
+        let clientExistant = '';
+        // --- Dossier
+        const lieuxA = (a.lieux || []).map((l) => Object.assign({}, l));
+        const dep = (l) => String(l.code_postal || '').slice(0, 2);
+        const trajetDe = () => { const t = []; lieux.filter((l) => !l.dechet.checked && l.sens.value === 'departure').concat(lieux.filter((l) => !l.dechet.checked && l.sens.value === 'arrival')).forEach((l) => { const v = String(l.cp.value || '').slice(0, 2); if (v && t[t.length - 1] !== v) t.push(v); }); if (fGm.checked && t.length > 1) t.splice(t.length - 1, 0, 'GM'); return t.length === 1 ? t[0] + '>' + t[0] : t.join('>'); };
+        const fNomOp = inp(d0.nom_operation || '', '160px', '87>33');
+        const fType = sel([['special', 'Spécial'], ['grouping', 'Groupage'], ['without_mileage', 'Urbain']], /group/i.test(d0.type_demenagement || '') ? 'grouping' : /urbain/i.test(d0.type_demenagement || '') ? 'without_mileage' : 'special', '120px');
+        const fGm = coche(oui(d0.garde_meuble));
+        const fDeb = el('input', { type: 'date', value: enIso(d0.periode_debut), style: champ });
+        const fFin = el('input', { type: 'date', value: enIso(d0.periode_fin || d0.periode_debut), style: champ });
+        const fCom = inp(COMMERCIAL_DEF[ste] || '', '200px', 'Prénom NOM');
+        fSte.onchange = () => { fCom.value = COMMERCIAL_DEF[fSte.value] || fCom.value; };
+        const rdv = a.rdv || {};
+        const fInstr = el('textarea', { rows: 2, style: champ + ';width:100%;resize:vertical' });
+        fInstr.value = ['[Saisie Tri mails ' + new Date().toLocaleDateString('fr-FR') + ']', rdv.a_planifier ? 'VISITE À PLANIFIER — l\'accueil rappelle le client pour fixer le RDV' + (rdv.motif === 'devis_local' ? ' (demande de prix, déménagement local)' : rdv.motif === 'demande_explicite' ? ' (visite demandée par le client)' : '') + '.' + (rdv.disponibilites ? ' Disponibilités : ' + rdv.disponibilites + '.' : '') : ''].filter(Boolean).join('\n');
+        const typeDossier = /self/i.test(d0.type_dossier || '') ? 'self' : /garde/i.test(d0.type_dossier || '') ? 'gm' : 'dem';
+        // --- Lieux
+        const nomLieu = (l, i) => l.dechet.checked ? 'Déchetterie' : ((l.sens.value === 'departure' ? 'Chargement ' : 'Livraison ') + i + (propre(l.cpl.value) ? ' · ' + propre(l.cpl.value) : propre(l.ville.value) ? ' · ' + propre(l.ville.value) : ''));
+        const lieux = [];
+        const zoneLieux = el('div');
+        const ajouterLieu = (l) => {
+          const o = { code: l.id || '', sens: sel([['departure', 'Chargement'], ['arrival', 'Livraison']], l.sens === 'livraison' || l.sens === 'arrival' || l.dechetterie ? 'arrival' : 'departure', '110px'),
+            rue: inp(l.rue || ((l.ville || l.code_postal) ? 'à préciser' : ''), '200px', 'Rue'), cpl: inp(l.complement || '', '150px', 'Complément'), cp: inp(l.code_postal || '', '64px', 'CP'), ville: inp(l.ville || '', '130px', 'Ville'),
+            etage: inp(l.etage == null ? '' : l.etage, '60px', 'Étage'), com: inp(l.commentaire || '', '220px', 'Commentaire'), dechet: coche(!!l.dechetterie), cases: {} };
+          CASES.forEach(([k]) => { o.cases[k] = coche(oui(l[k])); });
+          o.ligne = el('div', { style: 'border:1px solid #e2e8f0;border-radius:8px;padding:6px 8px;margin:4px 0;background:#fff' },
+            el('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;align-items:center' }, el('b', { style: 'font-size:12px;min-width:26px' }, o.code || '+'), o.sens, o.rue, o.cpl, o.cp, o.ville, o.etage),
+            el('div', { style: 'display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:4px;font-size:11.5px;color:#334155' }, o.com, ...CASES.map(([k, , lib]) => el('label', { style: 'display:flex;gap:3px;align-items:center' }, o.cases[k], lib)), el('label', { style: 'display:flex;gap:3px;align-items:center' }, o.dechet, 'Déchetterie'),
+              el('button', { type: 'button', class: 'btn', style: 'font-size:11px;padding:1px 7px', onclick: () => { lieux.splice(lieux.indexOf(o), 1); o.ligne.remove(); } }, 'Retirer')));
+          lieux.push(o); zoneLieux.appendChild(o.ligne); return o;
+        };
+        lieuxA.forEach(ajouterLieu);
+        if (!lieux.some((l) => l.sens.value === 'departure')) ajouterLieu({ id: 'C1', sens: 'chargement' });
+        if (!lieux.some((l) => l.sens.value === 'arrival')) ajouterLieu({ id: 'L1', sens: 'livraison' });
+        const btnLieu = (t, l) => el('button', { type: 'button', class: 'btn', style: 'font-size:11.5px', onclick: () => ajouterLieu(l) }, t);
+        // --- Inventaire
+        const inv = [];
+        const zoneInv = el('div');
+        const codesLieux = () => lieux.map((l, i) => l.code || ('#' + (i + 1)));
+        (a.inventaire || []).forEach((it) => {
+          const o = { pris: coche(!it.hors_catalogue), dep: inp(it.depart || 'C1', '44px'), arr: inp(it.arrivee || 'L1', '44px'), piece: sel(PIECES_U, PIECES_U.includes(it.piece) ? it.piece : 'Entrée/Couloirs', '130px'),
+            des: inp(it.designation || '', '200px'), q: el('input', { type: 'number', min: 1, value: it.quantite || 1, style: champ + ';width:56px' }), dd: coche(oui(it.D != null ? it.D : it.d)), rr: coche(oui(it.R != null ? it.R : it.r)), rem: it.remarque || '' };
+          o.ligne = el('div', { style: 'display:flex;gap:6px;align-items:center;flex-wrap:wrap;font-size:12px;margin:2px 0' }, o.pris, o.dep, '→', o.arr, o.piece, o.des, 'Qté', o.q, el('label', {}, o.dd, 'D'), el('label', {}, o.rr, 'R'), o.rem ? el('span', { style: 'color:#64748b' }, o.rem) : '', it.hors_catalogue ? el('span', { style: 'color:#b45309' }, 'hors catalogue') : '');
+          inv.push(o); zoneInv.appendChild(o.ligne);
+        });
+        // --- Échange client
+        const verbe = a.verdict === 'prise_rdv' ? 'Demande RDV' : 'Demande devis';
+        const fSujet = inp('', '100%');
+        const majSujet = () => { if (!fSujet.dataset.touche) fSujet.value = verbe + ' ' + (propre(fNomOp.value) || trajetDe()); };
+        fSujet.oninput = () => { fSujet.dataset.touche = '1'; };
+        const fSuivi = inp([...new Set([COMMERCIAL_DEF[ste]].concat(a.suivi || []).filter(Boolean))].join(', '), '100%', 'Prénom NOM, Prénom NOM');
+        const date = (() => { const t = new Date(x.recu || m.recu); return isNaN(t) ? '' : t.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }); })();
+        const fMsg = el('textarea', { rows: 8, style: champ + ';width:100%;resize:vertical;line-height:1.4' });
+        const remarques = (a.inventaire || []).filter((i) => i.remarque).map((i) => i.designation + ' : ' + i.remarque);
+        let corps = [d0.instructions ? 'SYNTHÈSE\n' + d0.instructions : (a.resume || ''), fGm.checked ? 'PASSAGE EN GARDE-MEUBLE' + (d0.relivraison_debut ? '\nRelivraison : ' + d0.relivraison_debut + (d0.relivraison_fin && d0.relivraison_fin !== d0.relivraison_debut ? ' → ' + d0.relivraison_fin : '') : '') + (d0.duree_gm ? '\nDurée annoncée : ' + d0.duree_gm : '') : '',
+          remarques.length ? 'REMARQUES INVENTAIRE\n' + remarques.join('\n') : '', !telOk ? 'Téléphone absent du mail : 06 00 00 00 00 saisi provisoirement.' : '',
+          'MAIL D\'ORIGINE — reçu le ' + date + ' sur ' + (x.boite || '') + ' de ' + (x.de || '') + '\nObjet : ' + (x.objet || '') + '\n\n' + (x.texte || '')].filter(Boolean).join('\n\n');
+        if (corps.length > 6000) corps = corps.slice(0, 5990) + '\n[…tronqué]';
+        fMsg.value = corps;
+        const fJoindre = coche(true);
+        // --- Boutons et journal
+        const journal = el('div', { style: 'font-size:12.5px;margin-top:8px;line-height:1.5' });
+        const noter = (etat, t, lien) => { const l = el('div', { style: 'color:' + (etat === 'ok' ? '#166534' : etat === 'ko' ? '#b91c1c' : etat === 'av' ? '#b45309' : '#475569') }, (etat === 'ok' ? '✔ ' : etat === 'ko' ? '✖ ' : etat === 'av' ? '⚠ ' : '… ') + t); if (lien) l.append(' — ', el('a', { href: lien, target: '_blank', style: 'color:#1d4ed8' }, 'ouvrir')); journal.appendChild(l); return l; };
+        const lancer = el('button', { type: 'button', class: 'btn', style: 'background:#111a66;color:#fff;border-color:#111a66' }, 'Créer dans Ulyss');
+        const fermer = el('button', { type: 'button', class: 'btn', onclick: () => panneau.remove() }, 'Fermer');
+        let arme = false, enCours = false;
+        const chercherDoublons = async () => {
+          zoneDoublon.replaceChildren('Recherche d\'un client existant…');
+          const cles = [telUlyss(fTel.value) !== '06 00 00 00 00' ? telUlyss(fTel.value) : '', propre(fMail.value), propre(fNom.value)].filter(Boolean);
+          const vus = new Map();
+          for (const k of cles) {
+            try {
+              const doc = enDoc(await lirePage('/customers/filter?filter_customer%5Bsearch%5D=' + encodeURIComponent(k)));
+              [...doc.querySelectorAll('tbody tr')].forEach((tr) => { const id = (tr.innerHTML.match(/\/customers\/(\d+)/) || [])[1]; if (id && !vus.has(id)) vus.set(id, [...tr.cells].map((c) => propre(c.textContent)).filter(Boolean).join(' · ').slice(0, 120) + ' (trouvé par ' + (k === propre(fNom.value) ? 'le nom' : k.indexOf('@') > 0 ? 'l\'e-mail' : 'le téléphone') + ')'); });
+            } catch (e) { /* recherche suivante */ }
+          }
+          const radios = [el('label', { style: 'display:block' }, el('input', { type: 'radio', name: 'cli-' + m.id, value: '', checked: true, onchange: () => { clientExistant = ''; } }), ' Créer un nouveau client')];
+          vus.forEach((t, id) => radios.push(el('label', { style: 'display:block' }, el('input', { type: 'radio', name: 'cli-' + m.id, value: id, onchange: () => { clientExistant = id; } }), ' Utiliser le client existant : ' + t, ' ', el('a', { href: '/customers/' + id, target: '_blank', style: 'color:#1d4ed8' }, 'voir'))));
+          clientExistant = '';
+          zoneDoublon.replaceChildren(vus.size ? el('div', { style: 'color:#b45309;font-weight:600' }, vus.size + ' client(s) existant(s) possible(s) :') : el('div', { style: 'color:#166534' }, 'Aucun client existant trouvé (téléphone, e-mail, nom).'), ...radios);
+        };
+        const executer = async () => {
+          enCours = true; lancer.disabled = true; lancer.textContent = 'Création en cours…'; journal.replaceChildren();
+          const fait = [];
+          try {
+            const steCode = fSte.value;
+            if (typeDossier !== 'dem') throw new Error((typeDossier === 'self' ? 'Self-Stockage' : 'Garde-Meuble seul') + ' : création pas encore prise en charge par l\'outil, à saisir à la main');
+            const tel = telUlyss(fTel.value); if (!tel) throw new Error('téléphone invalide (format 06 12 34 56 78)');
+            if (!propre(fNom.value)) throw new Error('nom du client manquant');
+            const L = lieux.slice(); const ch = L.filter((l) => l.sens.value === 'departure' && !l.dechet.checked), lv = L.filter((l) => l.sens.value === 'arrival' && !l.dechet.checked).concat(L.filter((l) => l.dechet.checked));
+            if (!ch.length || !lv.length) throw new Error('il faut au moins un lieu de chargement et un lieu de livraison');
+            L.forEach((l, i) => { l.nom = nomLieu(l, (l.sens.value === 'departure' ? ch : lv).indexOf(l) + 1); if (l.dechet.checked) { l.rue.value = l.rue.value || 'Déchetterie'; l.cp.value = l.cp.value || '87000'; l.ville.value = l.ville.value || 'LIMOGES'; } if (!propre(l.cp.value)) { l.rue.value = l.rue.value || 'à préciser'; l.cp.value = '87000'; l.ville.value = l.ville.value || 'LIMOGES'; } if (!propre(l.rue.value)) l.rue.value = 'à préciser'; });
+            // 1. Client
+            let cid = clientExistant;
+            if (cid) { noter('ok', 'Client existant utilisé', '/customers/' + cid); }
+            else {
+              const etp = noter('', 'Création du client…');
+              const page = enDoc(await lirePage('/customers/new'));
+              const form = page.querySelector('form[action="/customers"]');
+              if (!form) throw new Error('formulaire client introuvable');
+              const fd = new FormData(form);
+              const c1 = ch[0];
+              fixer(fd, 'customer[profile_attributes][structure_id]', STRUCT_ID[steCode]); fixer(fd, 'customer[civility]', CIV[fCiv.value] || '');
+              fixer(fd, 'customer[profile_attributes][lastname]', propre(fNom.value).toUpperCase()); fixer(fd, 'customer[profile_attributes][firstname]', propre(fPre.value).replace(/(^|[\s-])(\p{L})/gu, (z, s1, l1) => s1 + l1.toUpperCase()));
+              fixer(fd, 'customer[profile_attributes][account_attributes][email]', propre(fMail.value)); fixer(fd, 'customer[phone]', tel);
+              cocher(fd, 'customer[same_addresses]', true);
+              [0, 1].forEach((k) => { const b = 'customer[sites_attributes][' + k + ']'; fixer(fd, b + '[name]', k ? 'Facturation' : 'Domicile'); fixer(fd, b + '[address_attributes][street]', propre(c1.rue.value)); fixer(fd, b + '[address_attributes][complement]', propre(c1.cpl.value)); fixer(fd, b + '[address_attributes][zip_code]', propre(c1.cp.value)); fixer(fd, b + '[address_attributes][city]', propre(c1.ville.value).toUpperCase()); fixer(fd, b + '[address_attributes][stage]', propre(c1.etage.value)); fixer(fd, b + '[address_attributes][country]', 'France'); });
+              const { r, h } = await posterForm('/customers', fd);
+              cid = (r.url.match(/\/customers\/(\d+)/) || [])[1];
+              if (!cid) { const doc = enDoc(await lirePage('/customers/filter?filter_customer%5Bsearch%5D=' + encodeURIComponent(tel))); const tr = [...doc.querySelectorAll('tbody tr')].find((t2) => sansAccent(t2.textContent).indexOf(sansAccent(fNom.value)) >= 0); cid = tr && (tr.innerHTML.match(/\/customers\/(\d+)/) || [])[1]; }
+              if (!cid) throw new Error('client non créé' + (erreursUlyss(h) ? ' : ' + erreursUlyss(h) : ' (réponse ' + r.status + ')'));
+              const fiche = await lirePage('/customers/' + cid);
+              if (sansAccent(fiche).indexOf(sansAccent(fNom.value)) < 0) throw new Error('client créé mais introuvable à la relecture');
+              etp.remove(); noter('ok', 'Client créé', '/customers/' + cid); fait.push('client');
+            }
+            // 2. Dossier (brouillon puis envoi final)
+            let etp = noter('', 'Création du dossier…');
+            const avant = await dernierDossier();
+            const p1 = enDoc(await lirePage('/contracts/new?contract%5Bcustomer_id%5D=' + cid));
+            const f1 = p1.querySelector('form[action="/contracts"]'); if (!f1) throw new Error('formulaire de dossier introuvable');
+            const fd1 = new FormData(f1); fixer(fd1, 'contract[contractable_type]', 'MovingContract'); fixer(fd1, 'contract[name]', propre(fNomOp.value) || trajetDe());
+            const b1 = await posterForm('/contracts', fd1);
+            const f2 = enDoc(b1.h.replace(/<\/?template>/g, '')).querySelector('form[action="/contracts"]');
+            if (!f2 || !f2.querySelector('[name^="contract[contractable_attributes][places_attributes]"]')) throw new Error('2ᵉ écran du dossier introuvable');
+            const fd2 = new FormData(f2);
+            fixer(fd2, 'contract[contractable_type]', 'MovingContract'); fixer(fd2, 'contract[name]', propre(fNomOp.value) || trajetDe());
+            fixer(fd2, 'contract[contractable_attributes][additional_type]', fType.value); cocher(fd2, 'contract[contractable_attributes][has_furniture_storage]', fGm.checked);
+            [ch[0], lv[0]].forEach((l, k) => { const b = 'contract[contractable_attributes][places_attributes][' + k + ']'; fixer(fd2, b + '[site_id]', ''); fixer(fd2, b + '[name]', l.nom); fixer(fd2, b + '[address_attributes][street]', propre(l.rue.value)); fixer(fd2, b + '[address_attributes][complement]', propre(l.cpl.value)); fixer(fd2, b + '[address_attributes][zip_code]', propre(l.cp.value)); fixer(fd2, b + '[address_attributes][city]', propre(l.ville.value).toUpperCase()); fixer(fd2, b + '[address_attributes][stage]', propre(l.etage.value)); fixer(fd2, b + '[address_attributes][country]', 'France'); fixer(fd2, b + '[comment]', propre(l.com.value)); CASES.forEach(([k2, nom]) => cocher(fd2, b + '[' + nom + ']', l.cases[k2].checked)); cocher(fd2, b + '[tsb]', false); });
+            fd2.delete('draft');
+            const b2 = await posterForm('/contracts', fd2);
+            let did = (b2.r.url.match(/\/contracts\/(\d+)/) || [])[1];
+            const apres = await dernierDossier();
+            if (!did && apres && apres !== avant) did = apres;
+            if (!did || did === avant) throw new Error('dossier non créé' + (erreursUlyss(b2.h) ? ' : ' + erreursUlyss(b2.h) : ' (réponse ' + b2.r.status + ')'));
+            const pageD = await lirePage('/contracts/' + did);
+            const ref = (pageD.match(/DGT[CD][FLB]\d{4}-\d{3}(?:_\d+)?/) || [])[0] || '';
+            if (pageD.indexOf('/customers/' + cid) < 0 && sansAccent(pageD).indexOf(sansAccent(fNom.value)) < 0) throw new Error('dossier ' + did + ' créé mais le client n\'y apparaît pas');
+            etp.remove(); noter('ok', 'Dossier ' + (ref || did) + ' créé', '/contracts/' + did); fait.push('dossier ' + (ref || did));
+            // 3. Lieux suivants
+            const autres = ch.slice(1).concat(lv.slice(1));
+            for (const l of autres) {
+              etp = noter('', 'Ajout du lieu « ' + l.nom + ' »…');
+              const pf = enDoc(await lirePage('/contracts/' + did + '/places/new')).querySelector('form[action$="/places"]');
+              if (!pf) throw new Error('formulaire de lieu introuvable');
+              const fd = new FormData(pf); fd.delete('place[draft]');
+              fixer(fd, 'place[sens]', l.sens.value); fixer(fd, 'place[site_id]', ''); fixer(fd, 'place[name]', l.nom); fixer(fd, 'place[address_attributes][street]', propre(l.rue.value)); fixer(fd, 'place[address_attributes][complement]', propre(l.cpl.value)); fixer(fd, 'place[address_attributes][zip_code]', propre(l.cp.value)); fixer(fd, 'place[address_attributes][city]', propre(l.ville.value).toUpperCase()); fixer(fd, 'place[address_attributes][stage]', propre(l.etage.value)); fixer(fd, 'place[comment]', propre(l.com.value));
+              CASES.forEach(([k2, nom]) => cocher(fd, 'place[' + nom + ']', l.cases[k2].checked)); cocher(fd, 'place[tsb]', false);
+              const avantL = (await lirePage('/contracts/' + did + '/places')).split('edit-place-').length;
+              const rl = await posterForm(pf.getAttribute('action'), fd);
+              const apresL = (await lirePage('/contracts/' + did + '/places')).split('edit-place-').length;
+              const listeL = await lirePage('/contracts/' + did);
+              if (listeL.indexOf(l.nom) < 0 && apresL <= avantL) throw new Error('lieu « ' + l.nom + ' » non créé' + (erreursUlyss(rl.h) ? ' : ' + erreursUlyss(rl.h) : ''));
+              etp.remove(); noter('ok', 'Lieu « ' + l.nom + ' » ajouté'); fait.push('lieu ' + l.nom);
+            }
+            // 4. Période et instructions
+            const patcher = async (chemin, f) => { const pg2 = enDoc(await lirePage('/contracts/' + did + '/' + chemin)); const fm = [...pg2.querySelectorAll('form')].find((z) => /\/contracts\/\d+(\/[a-z_]+)?$/.test(z.getAttribute('action') || '') && z.querySelector('[name="_method"]')); if (!fm) throw new Error('formulaire ' + chemin + ' introuvable'); const fd = new FormData(fm); f(fd); return posterForm(fm.getAttribute('action'), fd); };
+            const iso = (v) => v ? v.split('-').reverse().join('/') : '';
+            if (fDeb.value || fFin.value) {
+              await patcher('edit_period_date', (fd) => { fixer(fd, 'contract[contractable_attributes][period_start]', fDeb.value || fFin.value); fixer(fd, 'contract[contractable_attributes][period_end]', fFin.value || fDeb.value); });
+              const t = await lirePage('/contracts/' + did);
+              if (t.indexOf(iso(fDeb.value || fFin.value)) < 0 && t.indexOf(fDeb.value || fFin.value) < 0) noter('av', 'Période envoyée mais non retrouvée à la relecture'); else noter('ok', 'Période du ' + iso(fDeb.value || fFin.value) + ' au ' + iso(fFin.value || fDeb.value));
+            }
+            if (propre(fInstr.value)) {
+              await patcher('edit_instructions', (fd) => fixer(fd, 'contract[contractable_attributes][instructions]', fInstr.value));
+              const t = enDoc(await lirePage('/contracts/' + did)).body.textContent.replace(/\s+/g, ' ');
+              if (t.indexOf(propre(fInstr.value).slice(0, 30)) < 0) noter('av', 'Instructions envoyées mais non retrouvées à la relecture'); else noter('ok', 'Instructions enregistrées');
+            }
+            // 5. Commercial
+            if (propre(fCom.value)) {
+              const pe = enDoc(await lirePage('/contracts/' + did + '/edit'));
+              const fe = [...pe.querySelectorAll('form')].find((z) => z.getAttribute('action') === '/contracts/' + did && z.querySelector('[name="contract[collaborator_id]"]'));
+              const opt = fe && [...fe.querySelector('[name="contract[collaborator_id]"]').options].find((o) => sansAccent(o.textContent) === sansAccent(fCom.value));
+              if (!opt) noter('av', 'Commercial « ' + propre(fCom.value) + ' » introuvable dans la liste d\'Ulyss : à choisir à la main');
+              else {
+                const fd = new FormData(fe); fixer(fd, 'contract[collaborator_id]', opt.value); await posterForm(fe.getAttribute('action'), fd);
+                const dc = enDoc(await lirePage('/contracts/' + did)); const lab = [...dc.querySelectorAll('.text-secondary-title')].find((e) => propre(e.textContent) === 'Commercial');
+                const lu = lab ? propre(lab.parentElement.textContent.replace(lab.textContent, '')) : '';
+                if (sansAccent(lu) === sansAccent(opt.textContent)) noter('ok', 'Commercial : ' + lu); else noter('av', 'Commercial envoyé mais Ulyss affiche « ' + (lu || '—') + ' »');
+              }
+            }
+            // 6. Inventaire
+            const lignes = inv.filter((o) => o.pris.checked && propre(o.des.value));
+            if (lignes.length && fGm.checked) noter('av', 'Passage en garde-meuble : inventaire (' + lignes.length + ' lignes) à saisir à la main en deux temps, l\'outil ne le fait pas encore');
+            else if (lignes.length) {
+              etp = noter('', 'Inventaire : lecture des lieux…');
+              const listeP = await lirePage('/contracts/' + did + '/places');
+              const pids = [...new Set([...listeP.matchAll(new RegExp('/contracts/' + did + '/places/(\\d+)(?=["\'])', 'g'))].map((z) => z[1]))];
+              const placeDe = {};
+              for (const pid of pids) { const fe = enDoc(await lirePage('/contracts/' + did + '/places/' + pid + '/edit')); const n = (fe.querySelector('[name="place[name]"]') || {}).value; if (n) placeDe[propre(n)] = pid; }
+              const parCode = {}; L.forEach((l, i) => { parCode[(l.code || ('#' + (i + 1))).toUpperCase()] = l; });
+              const meubles = {};
+              let okL = 0; const ko = [];
+              for (const o of lignes) {
+                const ld = parCode[propre(o.dep.value).toUpperCase()] || ch[0], la = parCode[propre(o.arr.value).toUpperCase()] || lv[0];
+                const lib = propre(o.des.value) + ' × ' + o.q.value;
+                etp.textContent = '… Inventaire : ' + lib + ' (' + (okL + ko.length + 1) + '/' + lignes.length + ')';
+                try {
+                  const pid = placeDe[ld.nom]; if (!pid) throw new Error('lieu de départ introuvable');
+                  if (!meubles[o.des.value]) { const fl = enDoc((await lirePage('/contracts/' + did + '/furnitures/filter?filter_furniture%5Bsearch%5D=' + encodeURIComponent(propre(o.des.value)))).replace(/<\/?template>/g, '')); const e2 = [...fl.querySelectorAll('[id^="furniture-"]')].find((z) => /^furniture-\d+$/.test(z.id) && sansAccent(z.getAttribute('title') || z.textContent) === sansAccent(o.des.value)); meubles[o.des.value] = e2 ? e2.id.slice(10) : ''; }
+                  const fid = meubles[o.des.value]; if (!fid) throw new Error('libellé absent du catalogue Meubles');
+                  const pp = enDoc(await lirePage('/contracts/' + did + '/places/' + pid));
+                  const room = [...pp.querySelectorAll('[id^="room_"]')].find((z) => /^room_\d+$/.test(z.id) && sansAccent(z.textContent).indexOf(sansAccent(o.piece.value)) === 0);
+                  if (!room) throw new Error('pièce « ' + o.piece.value + ' » introuvable');
+                  const rUrl = '/contracts/' + did + '/places/' + pid + '/rooms/' + room.id.slice(5);
+                  const zoneDe = (doc) => { const fs = [...doc.querySelectorAll('form')].filter((z) => /\/inventories(\/\d+)?$/.test(z.getAttribute('action') || '')); return fs.map((f3) => { let c = f3; while (c.parentElement && [...c.parentElement.querySelectorAll('form')].filter((z) => /\/inventories(\/\d+)?$/.test(z.getAttribute('action') || '')).length === 1) c = c.parentElement; return { f: f3, c }; }).find((z) => propre(z.c.textContent).indexOf(la.nom) === 0 || sansAccent(z.c.textContent).indexOf(sansAccent(la.nom)) >= 0); };
+                  const items = (c) => [...c.querySelectorAll('form[action*="/inventory_items/"]')].filter((z) => z.querySelector('[name="inventory_item[quantity]"]')).map((z) => { let l2 = z; while (l2.parentElement && l2.parentElement.querySelectorAll('[name="inventory_item[quantity]"]').length === 1) l2 = l2.parentElement; return { id: (z.getAttribute('action').match(/inventory_items\/(\d+)/) || [])[1], action: z.getAttribute('action'), txt: propre(l2.textContent), bloc: l2 }; });
+                  const doc1 = enDoc(await lirePage(rUrl)); const z1 = zoneDe(doc1); if (!z1) throw new Error('zone « ' + la.nom + ' » introuvable dans la pièce');
+                  const avantI = items(z1.c).map((z) => z.id);
+                  const fd = new FormData(z1.f); fixer(fd, 'inventory[inventory_items_attributes][0][furniture_id]', fid);
+                  await posterForm(z1.f.getAttribute('action').replace(/^https?:\/\/[^/]+/, ''), fd);
+                  const doc2 = enDoc(await lirePage(rUrl)); const z2 = zoneDe(doc2); const nv = z2 ? items(z2.c).filter((z) => !avantI.includes(z.id)) : [];
+                  if (nv.length !== 1 || sansAccent(nv[0].txt).indexOf(sansAccent(o.des.value)) < 0) throw new Error('meuble non retrouvé après ajout');
+                  const it = nv[0], base = it.action.replace(/^https?:\/\/[^/]+/, '');
+                  const tok = (z1.f.querySelector('[name="authenticity_token"]') || {}).value || (doc2.querySelector('meta[name="csrf-token"]') || {}).content;
+                  const patchIt = async (pairs) => { const fd3 = new FormData(); fd3.append('authenticity_token', tok); fd3.append('_method', 'patch'); pairs.forEach(([k3, v3]) => fd3.append(k3, v3)); await posterForm(base, fd3); };
+                  if (Number(o.q.value) > 1) await patchIt([['inventory_item[quantity]', String(Number(o.q.value))]]);
+                  if (o.dd.checked || o.rr.checked) await patchIt([['inventory_item[disassembly]', '0']].concat(o.dd.checked ? [['inventory_item[disassembly]', '1']] : []).concat([['inventory_item[assembly]', '0']]).concat(o.rr.checked ? [['inventory_item[assembly]', '1']] : []));
+                  if (Number(o.q.value) > 1) { const doc3 = enDoc(await lirePage(rUrl)); const z3 = zoneDe(doc3); const f4 = z3 && [...z3.c.querySelectorAll('form[action*="/inventory_items/' + it.id + '"] [name="inventory_item[quantity]"]')][0]; if (!f4 || String(f4.value) !== String(Number(o.q.value))) throw new Error('quantité non confirmée (' + (f4 ? f4.value : '?') + ')'); }
+                  okL++;
+                } catch (e) { ko.push(lib + ' : ' + e.message); }
+              }
+              etp.remove();
+              noter(ko.length ? 'av' : 'ok', 'Inventaire : ' + okL + '/' + lignes.length + ' ligne(s) saisie(s)' + (ko.length ? ' — à reprendre à la main : ' + ko.join(' ; ') : ''), '/contracts/' + did + '/places');
+              if (okL) fait.push(okL + ' ligne(s) d\'inventaire');
+            }
+            // 7. Échange client avec le mail joint
+            const collabs = [];
+            if (propre(fSuivi.value)) {
+              const fn = enDoc(await lirePage('/contracts/' + did + '/communication_requests/new')).querySelector('select[name="service_request[collaborator_ids][]"]');
+              const opts = fn ? [...fn.options].map((o) => ({ v: o.value, n: propre(o.textContent) })) : [];
+              fSuivi.value.split(',').map(propre).filter(Boolean).forEach((nom) => { const o = opts.find((z) => sansAccent(z.n) === sansAccent(nom)); if (o) collabs.push(o.v); else noter('av', 'Collaborateur « ' + nom + ' » introuvable : non ajouté au suivi'); });
+            }
+            etp = noter('', 'Échange client…');
+            const res = await creerDemande(did, 'communication_requests', fSujet.value, collabs, fMsg.value, fJoindre.checked ? m.id : '', (t) => { etp.textContent = '… ' + t; });
+            etp.remove();
+            const manque = [!res.sujetOk ? 'sujet non retrouvé' : '', !res.docOk ? 'mail joint non retrouvé' : ''].filter(Boolean);
+            noter(manque.length ? 'av' : 'ok', 'Échange client « ' + propre(fSujet.value) + ' » créé' + (res.nomEml ? ', mail joint' : '') + (manque.length ? ' — à vérifier : ' + manque.join(', ') : ''), res.url);
+            fait.push('échange client');
+            const avert = journal.querySelectorAll('div').length && [...journal.children].some((z) => /^⚠/.test(z.textContent));
+            await serveurMails({ action: 'suivre', id: m.id, suivi: avert ? 'a_traiter' : 'traite', dossier: { ref: ref || String(did), id: Number(did) }, note: (avert ? 'À VÉRIFIER (voir le dossier) — ' : '') + 'Dossier ' + (ref || did) + ' créé le ' + new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) + ' : ' + fait.join(', ') + ' (' + location.origin + '/contracts/' + did + ')' }).then((r2) => Object.assign(m, r2.mail)).catch(() => {});
+            noter(avert ? 'av' : 'ok', avert ? 'Mail laissé « À traiter » : points à vérifier ci-dessus.' : 'Mail classé « Traité ».');
+            lancer.textContent = 'Terminé';
+          } catch (e) {
+            noter('ko', 'Arrêt : ' + e.message + (fait.length ? '. Déjà créé dans Ulyss : ' + fait.join(', ') + ' — à compléter à la main, ne pas relancer.' : '. Rien n\'a été créé.'));
+            if (!fait.length) { lancer.disabled = false; lancer.textContent = 'Créer dans Ulyss'; lancer.style.background = lancer.style.borderColor = '#111a66'; } else lancer.textContent = 'Arrêté';
+          }
+          enCours = false;
+        };
+        lancer.onclick = () => {
+          if (enCours) return;
+          majSujet();
+          if (!arme) { arme = true; lancer.textContent = 'Confirmer : créer ' + (clientExistant ? 'le dossier' : 'le client et le dossier') + ' dans Ulyss'; lancer.style.background = lancer.style.borderColor = '#b45309'; setTimeout(() => { if (arme && !enCours) { arme = false; lancer.textContent = 'Créer dans Ulyss'; lancer.style.background = lancer.style.borderColor = '#111a66'; } }, 8000); return; }
+          arme = false; executer();
+        };
+        [fNomOp].forEach((z) => z.addEventListener('input', majSujet));
+        const panneau = el('div', { style: 'margin-top:10px;padding:10px 12px;border:1px solid #99f6e4;border-radius:10px;background:#f7fffd' },
+          el('div', { style: 'font-size:13px;font-weight:700;color:#0f766e' }, 'Créer le dossier dans Ulyss'),
+          typeDossier !== 'dem' ? el('div', { style: 'font-size:12.5px;color:#b45309;margin:4px 0' }, (typeDossier === 'self' ? 'Self-Stockage' : 'Garde-Meuble seul') + ' : l\'outil ne crée pas encore ce type de dossier, à saisir à la main.') : '',
+          titre('Client'), ligneF('Société', fSte), ligneF('Identité', fCiv, fNom, fPre), ligneF('Contact', fTel, avisTel, fMail), zoneDoublon,
+          titre('Dossier'), ligneF('Intitulé', fNomOp, fType, el('label', { style: 'font-size:12px;display:flex;gap:4px;align-items:center' }, fGm, 'Passage en garde-meuble')), ligneF('Période', fDeb, '→', fFin), ligneF('Commercial', fCom), ligneF('Instructions', fInstr),
+          titre('Lieux'), zoneLieux, el('div', { style: 'display:flex;gap:6px;margin:4px 0' }, btnLieu('+ Chargement', { sens: 'chargement' }), btnLieu('+ Livraison', { sens: 'livraison' }), btnLieu('+ Déchetterie', { sens: 'livraison', dechetterie: true, rue: 'Déchetterie', code_postal: '87000', ville: 'LIMOGES' })),
+          titre('Inventaire (libellés exacts du catalogue Meubles)'), inv.length ? zoneInv : el('div', { style: 'font-size:12px;color:#64748b' }, 'Aucun meuble dans l\'analyse.'),
+          titre('Échange client'), ligneF('Sujet', fSujet), ligneF('Suivi', fSuivi), ligneF('Message', fMsg), ligneF('Pièce jointe', el('label', { style: 'font-size:12px;display:flex;gap:4px;align-items:center' }, fJoindre, 'Joindre le mail d\'origine (.eml)')),
+          el('div', { style: 'display:flex;gap:6px;margin-top:10px' }, lancer, fermer), journal);
+        majSujet();
+        cible.appendChild(panneau);
+        chercherDoublons();
+      };
       const verser = (m, x, a, cible) => {
         const ech = a.echange || {};
         const estSav = a.verdict === 'sav';
@@ -1101,36 +1447,8 @@
           arme = false; envoyer.disabled = true; envoyer.textContent = 'Envoi dans Ulyss…'; retour.style.color = '#64748b'; retour.textContent = 'Préparation…';
           const chemin = type.value;
           try {
-            const page = enDoc(await lirePage('/contracts/' + dossier.id + '/' + chemin + '/new'));
-            const form = page.querySelector('form[action$="/' + chemin + '"]');
-            const jeton = (form && (form.querySelector('[name="authenticity_token"]') || {}).value) || ((page.querySelector('meta[name="csrf-token"]') || {}).content) || ((document.querySelector('meta[name="csrf-token"]') || {}).content);
-            if (!form || !jeton) throw new Error('formulaire Ulyss introuvable');
-            const avant = await idsDemandes(dossier.id, chemin);
-            const fd = new FormData();
-            fd.append('authenticity_token', jeton);
-            fd.append('service_request[subject]', propre(sujet.value));
-            fd.append('service_request[collaborator_ids][]', '');
-            [...choisis.keys()].forEach((v) => fd.append('service_request[collaborator_ids][]', v));
-            fd.append('service_request[team_collaborator_ids][]', '');
-            fd.append('service_request[service_request_items_attributes][0][message]', message.value);
-            let nomEml = '';
-            if (joindre.checked) {
-              retour.textContent = 'Récupération du mail d\'origine…';
-              const e = await serveurMails({ action: 'eml', id: m.id });
-              const bin = atob(e.base64); const oct = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) oct[i] = bin.charCodeAt(i);
-              nomEml = e.nom || 'mail.eml';
-              fd.append('service_request[service_request_items_attributes][0][documents_attributes][0][file]', new File([oct], nomEml, { type: 'message/rfc822' }));
-            }
-            retour.textContent = 'Enregistrement dans Ulyss…';
-            const rep = await fetch(form.getAttribute('action'), { method: 'POST', body: fd, credentials: 'same-origin', headers: { Accept: 'text/vnd.turbo-stream.html, text/html, application/xhtml+xml' } });
-            retour.textContent = 'Relecture dans Ulyss…';
-            const apres = await idsDemandes(dossier.id, chemin);
-            const nouveaux = apres.filter((v) => !avant.includes(v));
-            if (nouveaux.length !== 1) throw new Error(nouveaux.length ? 'plusieurs nouvelles demandes trouvées, à vérifier dans le dossier' : 'Ulyss n\'a rien enregistré (réponse ' + rep.status + ')');
-            const url = '/contracts/' + dossier.id + '/' + chemin + '/' + nouveaux[0];
-            const det = enDoc(await lirePage(url)).body.textContent.replace(/\s+/g, ' ');
-            const sujetOk = det.indexOf(propre(sujet.value).slice(0, 60)) >= 0;
-            const docOk = !nomEml || /\b1 document/.test(det) || det.indexOf(nomEml) >= 0;
+            const res = await creerDemande(dossier.id, chemin, sujet.value, [...choisis.keys()], message.value, joindre.checked ? m.id : '', (t) => { retour.textContent = t; });
+            const url = res.url, nomEml = res.nomEml, sujetOk = res.sujetOk, docOk = res.docOk;
             const quoi = (chemin === 'after_sales_requests' ? 'Demande de SAV' : 'Échange client') + ' créé' + (chemin === 'after_sales_requests' ? 'e' : '') + ' dans ' + dossier.ref;
             const manque = [!sujetOk ? 'sujet non retrouvé à la relecture' : '', !docOk ? 'mail joint non retrouvé' : ''].filter(Boolean);
             await serveurMails({ action: 'suivre', id: m.id, suivi: manque.length ? 'a_traiter' : 'traite', dossier: { ref: dossier.ref, id: Number(dossier.id) },
@@ -1179,6 +1497,7 @@
               x.note ? ligne('Note', x.note) : '',
               el('div', { style: 'display:flex;flex-wrap:wrap;gap:6px;margin-top:10px' },
                 ref ? btn('Ouvrir le dossier ' + ref, (b) => ouvrirDossier(ref, b), true) : '',
+                ['nouveau_dossier', 'prise_rdv'].includes(a.verdict) ? btn('Créer le dossier dans Ulyss…', (b) => { b.disabled = true; creer(m, x, a, b.closest('div').parentElement); }, true) : '',
                 ['echange_client', 'sav'].includes(a.verdict) || ref ? btn(a.verdict === 'sav' ? 'Créer le SAV dans Ulyss…' : 'Verser en échange client…', (b) => { b.disabled = true; verser(m, x, a, b.closest('div').parentElement); }, true) : '',
                 x.suivi !== 'traite' ? btn('Marquer traité', () => changerSuivi(m, 'traite', ref ? { dossier: { ref } } : null), !ref) : btn('Remettre à traiter', () => changerSuivi(m, 'a_traiter')),
                 x.suivi !== 'ignore' ? btn('Démarchage / à ignorer', () => changerSuivi(m, 'ignore')) : btn('Ce n\'est pas du démarchage', () => changerSuivi(m, 'a_traiter')),
