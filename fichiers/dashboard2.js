@@ -1067,6 +1067,20 @@
         const client = propre((d.querySelector('title') || {}).textContent || '').replace(/^Ulyss\s*-\s*/, '');
         return { id, ref: ref.toUpperCase(), commercial, client };
       };
+      /* Passe un échange client (ou une demande de SAV) à l'état « Terminé » (11/12/2026, 18 h 36, Guillaume : une simple note
+         d'information à garder dans le dossier, sans personne en suivi). Formulaire de modification de la demande
+         (service_request[state] : new_request / pending / ended), relu ensuite. Éprouvé en production le 11/12 sur l'échange
+         d'essai 14752 du dossier test 12705 : état passé à « ended », sujet et suivi conservés. */
+      const passerTermine = async (dossierId, chemin, id) => {
+        const url = '/contracts/' + dossierId + '/' + chemin + '/' + id + '/edit';
+        const lireF = async () => [...enDoc(await lirePage(url)).querySelectorAll('form')].find((f) => new RegExp('/' + chemin + '/' + id + '$').test(f.getAttribute('action') || ''));
+        const f = await lireF();
+        if (!f || !f.querySelector('select[name="service_request[state]"]')) throw new Error('formulaire de modification introuvable');
+        const fd = new FormData(f); fd.set('service_request[state]', 'ended');
+        await fetch(f.getAttribute('action'), { method: 'POST', body: fd, credentials: 'same-origin', headers: { Accept: 'text/vnd.turbo-stream.html, text/html, application/xhtml+xml' } });
+        const g = await lireF();
+        return !!g && g.querySelector('select[name="service_request[state]"]').value === 'ended';
+      };
       const idsDemandes = async (id, chemin) => {
         const h = await lirePage('/contracts/' + id + '/' + chemin);
         const re = new RegExp('/contracts/' + id + '/' + chemin + '/(\\d+)', 'g');
@@ -1579,11 +1593,18 @@
         const infoDossier = el('span', { style: 'font-size:12.5px;color:#64748b' }, '');
         const sujetBase = (ech.sujet || x.objet || '').slice(0, 120);
         const sujet = el('input', { type: 'text', value: estSav && !/^SAV/i.test(sujetBase) ? 'SAV — ' + sujetBase : sujetBase, style: champ });
-        type.onchange = () => { if (type.value === 'after_sales_requests' && !/^SAV/i.test(sujet.value)) sujet.value = 'SAV — ' + sujet.value; if (type.value === 'communication_requests') sujet.value = sujet.value.replace(/^SAV\s*[—-]\s*/i, ''); };
+        type.onchange = () => { setTimeout(() => majTermine && majTermine(), 0); if (type.value === 'after_sales_requests' && !/^SAV/i.test(sujet.value)) sujet.value = 'SAV — ' + sujet.value; if (type.value === 'communication_requests') sujet.value = sujet.value.replace(/^SAV\s*[—-]\s*/i, ''); };
         const message = el('textarea', { rows: 9, style: champ + ';resize:vertical;line-height:1.4' }); message.value = corps;
         const joindre = el('input', { type: 'checkbox', checked: true });
         const pieces = choixPieces(m.id);
         const suivi = choixSuivi(champ);
+        // Simple note d'information : échange versé directement « Terminé », personne en suivi.
+        const termine = el('input', { type: 'checkbox' });
+        const optTermine = el('label', { style: 'display:flex;gap:8px;align-items:flex-start;cursor:pointer;padding:9px 11px;border-radius:10px;border:1px solid #bbf7d0;background:#f0fdf4;font-size:12.5px;line-height:1.35;color:#14532d' }, termine,
+          el('span', {}, el('b', {}, 'Simple information à garder : passer l\'échange directement en « Terminé »'), el('br'), 'Le mail est bien versé dans le dossier, mais personne n\'est mis en suivi.'));
+        const majTermine = () => { const on = termine.checked && type.value === 'communication_requests'; suivi.noeud.style.opacity = on ? '.35' : ''; suivi.noeud.style.pointerEvents = on ? 'none' : ''; optTermine.style.display = type.value === 'communication_requests' ? 'flex' : 'none'; };
+        termine.onchange = majTermine;
+        majTermine();
         const zoneCandidats = el('div', { style: 'font-size:12.5px;margin-top:4px' });
         const retour = el('div', { style: 'font-size:12.5px;margin-top:8px' });
         let options = [], dossier = null, arme = false, idConnu = null;
@@ -1614,12 +1635,15 @@
           arme = false; envoyer.disabled = true; envoyer.textContent = 'Envoi dans Ulyss…'; retour.style.color = '#64748b'; retour.textContent = 'Préparation…';
           const chemin = type.value;
           try {
-            const ids = suivi.ids(options);
+            const noteSeule = termine.checked && chemin === 'communication_requests';
+            const ids = noteSeule ? { ok: [], ko: [] } : suivi.ids(options);
             if (ids.ko.length) throw new Error('personne introuvable dans Ulyss pour le suivi : ' + ids.ko.join(', '));
             const res = await creerDemande(dossier.id, chemin, sujet.value, ids.ok, message.value, joindre.checked ? m.id : '', (t) => { retour.textContent = t; }, joindre.checked ? pieces.valeur() : null);
             const url = res.url, nomEml = res.nomEml, sujetOk = res.sujetOk, docOk = res.docOk;
-            const quoi = (chemin === 'after_sales_requests' ? 'Demande de SAV' : 'Échange client') + ' créé' + (chemin === 'after_sales_requests' ? 'e' : '') + ' dans ' + dossier.ref;
-            const manque = [!sujetOk ? 'sujet non retrouvé à la relecture' : '', !docOk ? 'documents joints non retrouvés (' + res.nbDocs + ' sur ' + res.attendus + ')' : ''].filter(Boolean);
+            let termineOk = true;
+            if (noteSeule) { retour.textContent = 'Passage de l\'échange en « Terminé »…'; try { termineOk = await passerTermine(dossier.id, chemin, res.id); } catch (e) { termineOk = false; } }
+            const quoi = (chemin === 'after_sales_requests' ? 'Demande de SAV' : 'Échange client') + ' créé' + (chemin === 'after_sales_requests' ? 'e' : '') + ' dans ' + dossier.ref + (noteSeule && termineOk ? ' et passé en « Terminé »' : '');
+            const manque = [!sujetOk ? 'sujet non retrouvé à la relecture' : '', !docOk ? 'documents joints non retrouvés (' + res.nbDocs + ' sur ' + res.attendus + ')' : '', !termineOk ? 'échange créé mais pas passé en « Terminé » (à faire à la main)' : ''].filter(Boolean);
             await serveurMails({ action: 'suivre', id: m.id, suivi: manque.length ? 'a_traiter' : 'traite', dossier: { ref: dossier.ref, id: Number(dossier.id) },
               note: (manque.length ? 'À VÉRIFIER : ' + manque.join(', ') + ' — ' : '') + quoi + ' le ' + new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) + ' (' + location.origin + url + ')' }).then((r) => Object.assign(m, r.mail)).catch(() => {});
             retour.replaceChildren(el('span', { style: 'color:' + (manque.length ? '#b45309' : '#166534') + ';font-weight:600' }, (manque.length ? '⚠ ' + quoi + ', à vérifier : ' + manque.join(', ') : '✔ ' + quoi + (nomEml ? ', mail joint' + (res.attendus > 1 ? ' + ' + (res.attendus - 1) + ' pièce(s)' : '') : '')) + ' — '), el('a', { href: url, target: '_blank', style: 'color:#1d4ed8' }, 'ouvrir dans Ulyss'));
@@ -1634,7 +1658,7 @@
         const panneau = el('div', { style: 'margin-top:10px;padding:10px 12px;border:1px solid #c7d2fe;border-radius:10px;background:#f8faff' },
           el('div', { style: 'font-size:13px;font-weight:700;color:#111a66;margin-bottom:4px' }, 'Verser ce mail dans Ulyss'),
           ligneF('Type', type), ligneF('Dossier', el('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, refIn, el('button', { type: 'button', class: 'btn', onclick: charger }, 'Vérifier'), infoDossier), zoneCandidats),
-          ligneF('Sujet', sujet), ligneF('Collaborateurs en suivi', suivi.noeud), ligneF('Message', message),
+          ligneF('Sujet', sujet), ligneF('', optTermine), ligneF('Collaborateurs en suivi', suivi.noeud), ligneF('Message', message),
           ligneF('Pièces jointes', el('label', { style: 'font-size:12.5px;display:flex;gap:6px;align-items:center;padding-top:5px' }, joindre, 'Joindre le mail d\'origine (.eml)'), pieces.noeud),
           el('div', { style: 'display:flex;gap:6px;margin-top:8px' }, envoyer, annuler), retour);
         suivi.defaut('', a.suivi || []);
@@ -1680,7 +1704,7 @@
         if (det.indexOf(temoin) < 0) throw new Error('Ulyss n\'a pas enregistré le message (relecture)');
         return urlDemande;
       };
-      const boutonsRedaction = (zone, off) => zone.querySelectorAll('button').forEach((b) => { if (/^(Répondre|Transférer)…$/.test(b.textContent)) b.disabled = off; });
+      const boutonsRedaction = (zone, off) => zone.querySelectorAll('button[data-redac]').forEach((b) => { b.disabled = off; b.style.opacity = off ? '.55' : ''; });
       /* Annuaire (11/12/2026, Guillaume) : dès les premières lettres d'une adresse (ou d'un nom), propose les contacts déjà
          rencontrés dans les boîtes contact ou déjà écrits depuis l'outil. Plusieurs adresses par champ (séparées par des
          virgules) : la proposition porte sur celle en cours de frappe. ↑ ↓ pour choisir, Entrée ou Tab pour prendre. */
@@ -1760,7 +1784,7 @@
         const optTraiter = x.suivi !== 'traite' ? el('label', { style: 'display:flex;gap:6px;align-items:center;font-size:12.5px' }, traiterCase, 'Marquer le mail « traité » et le ranger dans « Traités Ulyss »') : '';
         const retour = el('div', { style: 'font-size:12.5px;margin-top:6px' });
         const envoyer = el('button', { type: 'button', class: 'btn', style: 'background:#111a66;color:#fff;border-color:#111a66' }, transfert ? 'Transférer' : 'Envoyer la réponse');
-        const annuler = el('button', { type: 'button', class: 'btn', onclick: () => { panneau.remove(); boutonsRedaction(cible, false); } }, 'Annuler');
+        const annuler = el('button', { type: 'button', class: 'btn', onclick: () => { panneau.remove(); boutonsRedaction(cible.parentElement || cible, false); } }, 'Annuler');
         let arme = false;
         envoyer.onclick = async () => {
           const dest = aIn.value.split(/[,;\s]+/).filter((z) => /@/.test(z));
@@ -1907,39 +1931,90 @@
           const ligne = (lib, val) => val ? el('div', { style: 'font-size:12.5px;margin:2px 0' }, el('b', { style: 'color:#334155' }, lib + ' : '), String(val)) : '';
           const btn = (t, f, fort) => el('button', { type: 'button', class: 'btn', style: fort ? 'background:#111a66;color:#fff;border-color:#111a66' : '', onclick: (e) => { e.stopPropagation(); f(e.currentTarget); } }, t);
           const ref = a.reference_dossier || (x.dossier && x.dossier.ref) || '';
-          cible.replaceChildren(el('div', { style: 'border-top:1px solid #e2e8f0;padding:10px 0 4px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px' },
-            el('div', {},
+          /* Colonne de droite (11/12/2026, 18 h 36, Guillaume : « plus design, boutons mieux organisés, plus compréhensibles ») :
+             une carte « Analyse » aérée (résumé, à faire, fiche en deux colonnes), puis les actions en trois familles — Dans
+             Ulyss, Répondre, Classer — en grandes tuiles avec une ligne d'explication. Les fiches s'ouvrent sous les tuiles. */
+          const fait = (lib, val, large) => val ? el('div', { style: 'min-width:0;' + (large ? 'grid-column:1/-1' : '') },
+            el('div', { style: 'font-size:10.5px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:#94a3b8;margin-bottom:2px' }, lib),
+            el('div', { style: 'font-size:13px;color:#0f172a;line-height:1.4;overflow-wrap:anywhere' }, String(val))) : '';
+          const carteA = (titre, ...enf) => el('div', { style: 'border:1px solid #e2e8f0;border-radius:14px;background:#fff;padding:14px 16px;box-shadow:0 1px 3px rgba(15,23,42,.05)' },
+            titre ? el('div', { style: 'font-size:11px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:#64748b;margin-bottom:10px' }, titre) : '', ...enf);
+          const zoneFiches = el('div', {});
+          const tuile = (icone, titre, sous, f, opts = {}) => {
+            const t = el('button', { type: 'button', 'data-redac': opts.redac ? '1' : undefined, style: 'display:flex;align-items:center;gap:12px;width:100%;text-align:left;font:inherit;cursor:pointer;padding:11px 13px;border-radius:12px;transition:box-shadow .15s,transform .15s;' +
+              (opts.fort ? 'background:#111a66;border:1px solid #111a66;color:#fff' : 'background:#fff;border:1px solid #dbe2ec;color:#0f172a'),
+              onmouseenter: (e) => { e.currentTarget.style.boxShadow = '0 4px 14px rgba(17,26,102,.14)'; }, onmouseleave: (e) => { e.currentTarget.style.boxShadow = 'none'; },
+              onclick: (e) => { e.stopPropagation(); f(e.currentTarget); } },
+              el('span', { style: 'flex:none;width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:17px;background:' + (opts.fort ? 'rgba(255,255,255,.14)' : (opts.fond || '#eef2ff')) }, icone),
+              el('span', { style: 'min-width:0;display:flex;flex-direction:column;gap:1px' },
+                el('span', { style: 'font-size:13.5px;font-weight:700' }, titre),
+                sous ? el('span', { style: 'font-size:11.5px;opacity:.72;line-height:1.3' }, sous) : ''));
+            return t;
+          };
+          const famille = (titre, ...tuiles) => { const l = tuiles.filter(Boolean); return l.length ? el('div', {},
+            el('div', { style: 'font-size:11px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:#64748b;margin:0 0 7px 2px' }, titre),
+            el('div', { style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px' }, ...l)) : ''; };
+          // Une fiche par sorte : un 2ᵉ clic sur la tuile ramène à la fiche déjà ouverte au lieu d'en ouvrir une autre.
+          const ouvrirFiche = (clef, fn) => {
+            let f = zoneFiches.querySelector('[data-fiche="' + clef + '"]');
+            if (!f) { const avant = zoneFiches.childElementCount; fn(); f = zoneFiches.childElementCount > avant ? zoneFiches.lastElementChild : null; if (f) f.dataset.fiche = clef; }
+            if (f) setTimeout(() => f.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+          };
+          const client = [cl.civilite, cl.nom, cl.prenom].filter(Boolean).join(' ') + (cl.entreprise ? ' (' + cl.entreprise + ')' : '');
+          const estCreation = ['nouveau_dossier', 'prise_rdv'].includes(a.verdict);
+          const droite = el('div', { style: 'display:flex;flex-direction:column;gap:14px;min-width:0' },
+            carteA('',
+              el('div', { style: 'display:flex;align-items:center;gap:8px;margin-bottom:8px' }, pastille(x), a.societe ? el('span', { style: 'font-size:11px;font-weight:700;color:#334155;background:#f1f5f9;border-radius:999px;padding:2px 8px' }, a.societe) : ''),
+              a.resume ? el('div', { style: 'font-size:15px;font-weight:600;line-height:1.45;color:#0f172a' }, a.resume) : el('div', { style: 'font-size:13px;color:#64748b' }, 'Pas encore d\'analyse.'),
+              a.action ? el('div', { style: 'margin-top:10px;padding:9px 12px;border-radius:10px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;font-size:13px;line-height:1.4' }, el('b', {}, 'À faire · '), a.action) : '',
+              (a.doutes || []).length ? el('div', { style: 'margin-top:8px;padding:9px 12px;border-radius:10px;background:#fffbeb;border:1px solid #fde68a;color:#92400e;font-size:13px' }, '❓ ' + a.doutes.map((q) => q.question).join(' · ')) : '',
+              el('div', { style: 'display:grid;grid-template-columns:1fr 1fr;gap:12px 18px;margin-top:14px' },
+                fait('Dossier cité', a.reference_dossier), fait('Client', client), fait('Téléphone', cl.telephone), fait('Opération', a.dossier && a.dossier.nom_operation),
+                fait('Période', a.dossier && [a.dossier.periode_debut, a.dossier.periode_fin].filter(Boolean).join(' → ')),
+                fait('Visite', a.rdv && a.rdv.a_planifier ? 'à planifier' + (a.rdv.disponibilites ? ' — ' + a.rdv.disponibilites : '') : ''),
+                fait('Lieux', (a.lieux || []).map((l) => l.id + ' ' + [l.code_postal, l.ville].filter(Boolean).join(' ')).join(' · '), true),
+                fait('Inventaire', (a.inventaire || []).length ? a.inventaire.length + ' ligne(s) : ' + a.inventaire.slice(0, 6).map((i) => i.quantite + ' × ' + i.designation).join(', ') + (a.inventaire.length > 6 ? '…' : '') : '', true),
+                fait('Sujet de l\'échange proposé', ech.sujet), fait('Suivi proposé', (a.suivi || []).join(', ')),
+                fait('Note', x.note, true),
+                x.rangement === 'fait' ? fait('Boîte mail', 'rangé dans « ' + (x.imap_dossier === 'demarchage' ? 'Démarchage' : 'Traités Ulyss') + ' »') : x.rangement === 'a_faire' ? fait('Boîte mail', '⚠ pas encore rangé' + (x.rangement_erreur ? ' (' + x.rangement_erreur + ')' : '') + ' — nouvel essai au prochain relevé', true) : '')),
+            el('div', { style: 'display:flex;flex-direction:column;gap:14px' },
+              famille('Dans Ulyss',
+                ref ? tuile('📂', 'Ouvrir le dossier', ref + ' dans un nouvel onglet', (b) => ouvrirDossier(ref, b.querySelector('span:last-child > span:last-child'))) : '',
+                ['echange_client', 'sav'].includes(a.verdict) || ref ? tuile(a.verdict === 'sav' ? '🛠️' : '💬', a.verdict === 'sav' ? 'Créer le SAV' : 'Verser en échange client', 'Ajouter ce mail et ses pièces au dossier', () => ouvrirFiche('verser', () => verser(m, x, a, zoneFiches)), { fort: !estCreation }) : '',
+                estCreation ? tuile('✨', 'Créer le dossier', 'Client, lieux, inventaire et échange en une fois', () => ouvrirFiche('creer', () => creer(m, x, a, zoneFiches)), { fort: true }) : ''),
+              famille('Répondre',
+                tuile('↩️', 'Répondre', 'Depuis ' + x.boite, () => { boutonsRedaction(droite, true); ouvrirFiche('repondre', () => rediger(m, x, a, 'repondre', zoneFiches)); }, { redac: true, fond: '#ecfdf5' }),
+                tuile('↪️', 'Transférer', 'À un collègue ou un partenaire', () => { boutonsRedaction(droite, true); ouvrirFiche('transferer', () => rediger(m, x, a, 'transferer', zoneFiches)); }, { redac: true, fond: '#ecfdf5' })),
+              famille('Classer',
+                x.suivi !== 'traite' ? tuile('✅', 'Marquer traité', 'Rien d\'autre à faire sur ce mail', () => changerSuivi(m, 'traite', ref ? { dossier: { ref } } : null), { fond: '#f0fdf4' }) : tuile('↺', 'Remettre à traiter', 'Le mail revient dans « À traiter »', () => changerSuivi(m, 'a_traiter'), { fond: '#f0fdf4' }),
+                x.suivi !== 'ignore' ? tuile('🚫', 'Démarchage', 'Publicité, sollicitation : à ignorer', () => changerSuivi(m, 'ignore'), { fond: '#f1f5f9' }) : tuile('↺', 'Pas du démarchage', 'Le mail revient dans « À traiter »', () => changerSuivi(m, 'a_traiter'), { fond: '#f1f5f9' })),
+              el('div', { style: 'display:flex;gap:14px;flex-wrap:wrap;font-size:12px' },
+                el('a', { href: '#', style: 'color:#475569', onclick: (e) => { e.preventDefault(); telecharger(m, e.currentTarget); } }, '⬇ Télécharger le mail (.eml)'),
+                x.etat === 'analyse' || x.etat === 'erreur' ? el('a', { href: '#', style: 'color:#475569', onclick: async (e) => { e.preventDefault(); const z = e.currentTarget; try { await serveurMails({ action: 'reanalyser', id: m.id }); m.etat = 'a_analyser'; z.textContent = '✔ Réanalyse demandée'; rendre(); } catch (er) { z.textContent = er.message; } } }, '⟳ Réanalyser') : '')),
+            zoneFiches);
+          cible.replaceChildren(el('div', { style: 'border-top:1px solid #e2e8f0;padding:14px 0 4px;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:22px' },
+            el('div', { style: 'min-width:0' },
               el('div', { style: 'font-size:12px;color:#64748b;margin-bottom:6px' }, 'De : ' + x.de + (x.cc ? ' · Cc : ' + x.cc : '') + ' — reçu sur ' + x.boite),
-              el('div', { style: 'white-space:pre-wrap;font-size:13px;line-height:1.45;max-height:calc(90vh - 190px);overflow:auto;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px' }, x.texte || '(mail sans texte)'),
+              el('div', { style: 'white-space:pre-wrap;font-size:13px;line-height:1.5;max-height:calc(90vh - 190px);overflow:auto;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:12px 14px' }, x.texte || '(mail sans texte)'),
               piecesDuMail(m, x)),
-            el('div', {},
-              a.resume ? el('div', { style: 'font-size:13px;font-weight:600;margin-bottom:6px' }, a.resume) : el('div', { style: 'font-size:12.5px;color:#64748b' }, 'Pas encore d\'analyse.'),
-              ligne('À faire', a.action), ligne('Société', a.societe), ligne('Dossier cité', a.reference_dossier),
-              ligne('Client', [cl.civilite, cl.nom, cl.prenom].filter(Boolean).join(' ') + (cl.entreprise ? ' (' + cl.entreprise + ')' : '')),
-              ligne('Téléphone', cl.telephone), ligne('Opération', a.dossier && a.dossier.nom_operation),
-              ligne('Période', a.dossier && [a.dossier.periode_debut, a.dossier.periode_fin].filter(Boolean).join(' → ')),
-              ligne('Lieux', (a.lieux || []).map((l) => l.id + ' ' + [l.code_postal, l.ville].filter(Boolean).join(' ')).join(' · ')),
-              ligne('Inventaire', (a.inventaire || []).length ? a.inventaire.length + ' ligne(s) : ' + a.inventaire.slice(0, 6).map((i) => i.quantite + ' × ' + i.designation).join(', ') + (a.inventaire.length > 6 ? '…' : '') : ''),
-              ligne('Visite', a.rdv && a.rdv.a_planifier ? 'à planifier' + (a.rdv.disponibilites ? ' — ' + a.rdv.disponibilites : '') : ''),
-              ligne('Sujet de l\'échange', ech.sujet), ligne('Suivi proposé', (a.suivi || []).join(', ')),
-              (a.doutes || []).length ? el('div', { style: 'margin-top:6px;padding:6px 8px;border-radius:7px;background:#fef3c7;color:#92400e;font-size:12.5px' }, '❓ ' + a.doutes.map((q) => q.question).join(' · ')) : '',
-              x.note ? ligne('Note', x.note) : '',
-              x.rangement === 'fait' ? ligne('Boîte mail', 'rangé dans « ' + (x.imap_dossier === 'demarchage' ? 'Démarchage' : 'Traités Ulyss') + ' »') : x.rangement === 'a_faire' ? el('div', { style: 'font-size:12.5px;margin:2px 0;color:#b45309' }, '⚠ Boîte mail : pas encore rangé' + (x.rangement_erreur ? ' (' + x.rangement_erreur + ')' : '') + ' — nouvel essai au prochain relevé') : '',
-              el('div', { style: 'display:flex;flex-wrap:wrap;gap:6px;margin-top:10px' },
-                ref ? btn('Ouvrir le dossier ' + ref, (b) => ouvrirDossier(ref, b), true) : '',
-                ['nouveau_dossier', 'prise_rdv'].includes(a.verdict) ? btn('Créer le dossier dans Ulyss…', (b) => { b.disabled = true; creer(m, x, a, b.closest('div').parentElement); }, true) : '',
-                ['echange_client', 'sav'].includes(a.verdict) || ref ? btn(a.verdict === 'sav' ? 'Créer le SAV dans Ulyss…' : 'Verser en échange client…', (b) => { b.disabled = true; verser(m, x, a, b.closest('div').parentElement); }, true) : '',
-                btn('Répondre…', (b) => { boutonsRedaction(b.closest('div').parentElement, true); rediger(m, x, a, 'repondre', b.closest('div').parentElement); }),
-                btn('Transférer…', (b) => { boutonsRedaction(b.closest('div').parentElement, true); rediger(m, x, a, 'transferer', b.closest('div').parentElement); }),
-                x.suivi !== 'traite' ? btn('Marquer traité', () => changerSuivi(m, 'traite', ref ? { dossier: { ref } } : null), !ref) : btn('Remettre à traiter', () => changerSuivi(m, 'a_traiter')),
-                x.suivi !== 'ignore' ? btn('Démarchage / à ignorer', () => changerSuivi(m, 'ignore')) : btn('Ce n\'est pas du démarchage', () => changerSuivi(m, 'a_traiter')),
-                btn('Télécharger le mail (.eml)', (b) => telecharger(m, b)),
-                x.etat === 'analyse' || x.etat === 'erreur' ? btn('Réanalyser', async (b) => { try { await serveurMails({ action: 'reanalyser', id: m.id }); m.etat = 'a_analyser'; rendre(); } catch (e) { b.textContent = e.message; } }) : ''))));
+            droite));
         }).catch((e) => cible.replaceChildren(el('div', { class: 'rien err' }, e.message)));
       };
       /* Mail ouvert dans une fenêtre sur 90 % de l'écran (11/12/2026, Guillaume) au lieu d'un dépliement dans la liste.
          Échap ou clic hors de la fenêtre pour fermer ; ← → (ou les flèches de l'en-tête) pour passer au mail voisin de la liste. */
       let modale = null;
+      /* Champ de recherche en haut à droite (11/12/2026, 18 h 37, Guillaume). Cherche dans TOUS les mails (quel que soit
+         l'onglet) : expéditeur, objet, résumé, société, numéro de dossier, client. Tous les mots doivent être trouvés. */
+      let recherche = '';
+      const minus = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      const visibles = () => {
+        const mots = minus(recherche).split(/\s+/).filter(Boolean);
+        if (!mots.length) return (donnees.mails || []).filter(garde);
+        return (donnees.mails || []).filter((m) => { const a = m.analyse || {}, cl = a.client || {}; const t = minus([m.de, m.objet, a.resume, m.extrait, m.societe, a.societe, a.reference_dossier, m.dossier && m.dossier.ref, cl.nom, cl.prenom, cl.entreprise, cl.email, m.note].join(' ')); return mots.every((w) => t.includes(w)); });
+      };
+      const champRecherche = el('input', { type: 'search', placeholder: '🔍 Rechercher : nom, objet, dossier…', style: 'font:inherit;font-size:12.5px;padding:6px 12px;border:1px solid #cbd5e1;border-radius:999px;width:260px;outline:none;background:#fff' });
+      champRecherche.addEventListener('input', () => { const pos = champRecherche.selectionStart; recherche = champRecherche.value; rendre(); champRecherche.focus(); try { champRecherche.setSelectionRange(pos, pos); } catch (e) { /* */ } });
+      champRecherche.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); champRecherche.value = ''; recherche = ''; rendre(); } });
       /* Action réussie (11/12/2026, 18 h 03, Guillaume) : la fenêtre se ferme d'elle-même, la liste est relue (le mail traité
          quitte « À traiter ») et un bandeau dit ce qui a été fait, avec le lien Ulyss. Si un point est à vérifier, la fenêtre reste
          ouverte avec l'avertissement. */
@@ -1961,7 +2036,7 @@
           const boite = el('div', { style: 'width:90vw;height:90vh;background:#fff;border-radius:14px;box-shadow:0 24px 60px rgba(15,23,42,.35);display:flex;flex-direction:column;overflow:hidden;font-family:Manrope,system-ui,-apple-system,\'Segoe UI\',Arial,sans-serif;font-size:14px;color:#0f172a', onclick: (e) => e.stopPropagation() }, tete, corps);
           const fond = el('div', { style: 'position:fixed;inset:0;z-index:2147483000;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center', onclick: fermerModale }, boite);
           modale = { fond, tete, corps, m: null };
-          modale.voisin = (pas) => { const l = (donnees.mails || []).filter(garde); const i = l.findIndex((z) => z.id === modale.m.id); const v = l[i + pas]; if (v) modale.afficher(v); };
+          modale.voisin = (pas) => { const l = visibles(); const i = l.findIndex((z) => z.id === modale.m.id); const v = l[i + pas]; if (v) modale.afficher(v); };
           modale.touches = (e) => {
             if (!modale) return;
             const saisie = /^(INPUT|TEXTAREA|SELECT)$/.test((e.composedPath()[0] || {}).tagName || '');
@@ -1970,7 +2045,7 @@
           };
           modale.afficher = (mm) => {
             modale.m = mm; ouvert = mm.id;
-            const l = (donnees.mails || []).filter(garde); const i = l.findIndex((z) => z.id === mm.id);
+            const l = visibles(); const i = l.findIndex((z) => z.id === mm.id);
             const ste = (mm.analyse && mm.analyse.societe && STES[mm.analyse.societe]) ? mm.analyse.societe : mm.societe;
             const coul = STES[ste] ? STES[ste].c || STES[ste] : '#56608a';
             const nav = (t, pas, ok) => el('button', { type: 'button', class: 'btn', title: pas < 0 ? 'Mail précédent (←)' : 'Mail suivant (→)', disabled: ok ? undefined : 'disabled', onclick: () => modale.voisin(pas) }, t);
@@ -1993,16 +2068,18 @@
         modale.afficher(m);
       };
       const rendre = () => {
-        const mails = (donnees.mails || []).filter(garde);
+        const mails = visibles();
+        const enRecherche = !!recherche.trim();
         const compter = (f) => (donnees.mails || []).filter(f).length;
         const puces = [['a_traiter', 'À traiter', compter((m) => m.suivi === 'a_traiter' && (m.analyse || {}).verdict !== 'demarchage')], ['traite', 'Traités', compter((m) => m.suivi === 'traite')], ['demarchage', 'Démarchage', compter((m) => (m.analyse || {}).verdict === 'demarchage' || m.suivi === 'ignore')], ['tous', 'Tous', (donnees.mails || []).length]]
-          .map(([k, t, c]) => el('button', { type: 'button', style: 'font:inherit;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;cursor:pointer;border:1px solid ' + (filtreMails === k ? '#111a66;background:#111a66;color:#fff' : '#cbd5e1;background:#fff;color:#334155'), onclick: () => { filtreMails = k; rendre(); } }, t + ' ' + c));
+          .map(([k, t, c]) => el('button', { type: 'button', style: 'font:inherit;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;cursor:pointer;border:1px solid ' + (filtreMails === k && !enRecherche ? '#111a66;background:#111a66;color:#fff' : '#cbd5e1;background:#fff;color:#334155'), onclick: () => { filtreMails = k; recherche = ''; champRecherche.value = ''; rendre(); } }, t + ' ' + c));
         const etatBoites = Object.entries(donnees.boites || {}).filter(([, b]) => b.erreur).map(([adr, b]) => adr + ' : ' + b.erreur);
         const comptes = Object.entries(donnees.comptes || {}).map(([c, x]) => c + ' ' + quand(new Date(x.dernier * 1000).toISOString())).join(' · ');
         const releve = donnees.releve && donnees.releve.dernier ? 'Boîtes relevées à ' + quand(new Date(donnees.releve.dernier * 1000).toISOString()) : 'Boîtes jamais relevées';
         const btnReleve = el('button', { type: 'button', class: 'btn', onclick: async (e) => { const b = e.currentTarget; b.textContent = 'Relevé…'; b.disabled = true; try { await serveurMails({ action: 'relever' }); donnees = await serveurMails({ action: 'liste' }); rendre(); } catch (x) { b.textContent = x.message; } } }, 'Relever les boîtes');
         const tete = el('div', { style: 'display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:2px 0 8px' }, ...puces,
-          el('span', { style: 'margin-left:auto;font-size:11.5px;color:#64748b', title: comptes ? 'Derniers passages des comptes d\'analyse : ' + comptes : 'Aucun compte d\'analyse n\'est encore passé' },
+          el('span', { style: 'margin-left:auto' }, champRecherche),
+          el('span', { style: 'font-size:11.5px;color:#64748b', title: comptes ? 'Derniers passages des comptes d\'analyse : ' + comptes : 'Aucun compte d\'analyse n\'est encore passé' },
             releve + ((donnees.compteurs || {}).a_analyser ? ' · ' + donnees.compteurs.a_analyser + ' en attente d\'analyse' : '')), btnReleve);
         const alerte = etatBoites.length ? el('div', { style: 'font-size:12px;color:#b91c1c;margin-bottom:6px' }, '⚠ ' + etatBoites.join(' · ')) : '';
         const liste = el('div', {}, mails.length ? mails.map((m) => {
@@ -2020,12 +2097,12 @@
             el('span', { style: 'min-width:0;display:flex;align-items:center;gap:5px;text-align:left;font-size:13px;font-weight:600;color:#0f172a', title: m.objet },
               aDesPieces(m) ? el('span', { title: aDesPieces(m) + ' pièce(s) jointe(s)', style: 'flex:none' }, '📎') : '',
               el('span', { style: 'min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, m.objet || '(sans objet)')),
-            el('span', { style: 'display:flex;gap:4px;align-items:center;justify-content:flex-end;min-width:0' }, m.suivi_par === 'ailleurs' && m.suivi === 'traite'
-              ? el('span', { title: (m.note || ''), style: 'font-size:11px;font-weight:600;padding:2px 7px;border-radius:999px;background:#fff7ed;color:#9a3412;border:1px solid #fed7aa;white-space:nowrap' }, 'Traité hors outil') : '', pastille(m)),
+            el('span', { style: 'display:flex;gap:4px;align-items:center;justify-content:flex-end;min-width:0' }, pastille(m)),
             el('div', { style: 'grid-column:4;align-self:start;min-width:0;text-align:left;font-size:12.5px;line-height:1.4;color:#64748b;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden' }, (m.analyse && m.analyse.resume) || m.extrait || ''),
             el('div', { style: 'grid-column:5;align-self:start;text-align:right;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:' + (m.suivi_par === 'ailleurs' ? '#9a3412' : '#166534') }, tl ? '✔ ' + tl : ''));
-        }) : el('div', { style: 'font-size:13px;color:#64748b;padding:14px 4px' }, filtreMails === 'a_traiter' ? 'Aucun mail à traiter.' : 'Aucun mail ici.'));
-        zone.replaceChildren(tete, alerte, bandeau || '', liste);
+        }) : el('div', { style: 'font-size:13px;color:#64748b;padding:14px 4px' }, enRecherche ? 'Aucun mail ne correspond à « ' + recherche.trim() + ' ».' : filtreMails === 'a_traiter' ? 'Aucun mail à traiter.' : 'Aucun mail ici.'));
+        const infoRecherche = enRecherche ? el('div', { style: 'font-size:12px;color:#475569;margin:0 0 6px 2px' }, '🔍 ' + mails.length + ' mail' + (mails.length > 1 ? 's' : '') + ' trouvé' + (mails.length > 1 ? 's' : '') + ' dans tous les onglets pour « ' + recherche.trim() + ' » — Échap pour effacer') : '';
+        zone.replaceChildren(tete, alerte, bandeau || '', infoRecherche, liste);
       };
       rendre();
       return zone;
