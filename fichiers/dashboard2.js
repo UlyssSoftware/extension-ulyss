@@ -1645,6 +1645,131 @@
           }).catch((e) => { infoDossier.textContent = 'Recherche impossible : ' + e.message; });
         }
       };
+      /*
+       * Répondre / transférer un mail depuis l'outil (11/12/2026, Guillaume : « sans passer par la boîte mail »). Le serveur
+       * envoie par Brevo depuis l'adresse de la boîte qui a reçu le mail, au nom de la société, avec la signature HTML de la
+       * société et le message d'origine cité ; il en dépose une copie dans « Envoyés » de la boîte. Ici : la fiche (À, Cc, Objet,
+       * message, pièces du mail pour un transfert), l'envoi en deux clics, puis — si un dossier est connu — la réponse versée dans
+       * Ulyss : ajoutée à l'échange client déjà créé pour ce mail, sinon dans un nouvel échange client. Relu dans les deux cas.
+       */
+      const adresseDe = (t) => ((String(t || '').match(/<([^>]+@[^>]+)>/) || [])[1] || (String(t || '').match(/[^\s<>"',;]+@[^\s<>"',;]+/) || [])[0] || '').toLowerCase();
+      const ajouterMessage = async (urlDemande, texte, temoin) => {
+        const page = enDoc(await lirePage(urlDemande));
+        const form = [...page.querySelectorAll('form')].find((f) => /request_items$/.test(f.getAttribute('action') || '') && f.querySelector('textarea'));
+        if (!form) throw new Error('formulaire de réponse introuvable dans la demande Ulyss');
+        const fd = new FormData(form);
+        fd.set(form.querySelector('textarea').name, texte);
+        [...fd.keys()].filter((k) => /\[file\]$/.test(k)).forEach((k) => fd.delete(k));
+        await fetch(form.getAttribute('action'), { method: 'POST', body: fd, credentials: 'same-origin', headers: { Accept: 'text/vnd.turbo-stream.html, text/html, application/xhtml+xml' } });
+        const det = enDoc(await lirePage(urlDemande)).body.textContent.replace(/\s+/g, ' ');
+        if (det.indexOf(temoin) < 0) throw new Error('Ulyss n\'a pas enregistré le message (relecture)');
+        return urlDemande;
+      };
+      const boutonsRedaction = (zone, off) => zone.querySelectorAll('button').forEach((b) => { if (/^(Répondre|Transférer)…$/.test(b.textContent)) b.disabled = off; });
+      const rediger = (m, x, a, mode, cible) => {
+        const transfert = mode === 'transferer';
+        const champ = (v, ph) => el('input', { type: 'text', value: v || '', placeholder: ph || '', style: 'width:100%;box-sizing:border-box;font:inherit;font-size:13px;padding:5px 8px;border:1px solid #cbd5e1;border-radius:7px' });
+        const expediteur = adresseDe(x.de);
+        const aIn = champ(transfert ? '' : expediteur, transfert ? 'adresse du destinataire' : '');
+        const ccIn = champ('', 'facultatif — plusieurs adresses séparées par des virgules');
+        const autresCc = [...new Set(String(x.cc || '').split(/[,;]/).map(adresseDe).filter((z) => z && z !== expediteur && z !== String(x.boite).toLowerCase()))];
+        const tous = !transfert && autresCc.length ? el('button', { type: 'button', class: 'btn', style: 'font-size:12px;padding:2px 8px', onclick: (e) => { ccIn.value = [ccIn.value].concat(autresCc).filter(Boolean).join(', '); e.currentTarget.remove(); } }, 'Répondre à tous (+' + autresCc.length + ')') : '';
+        const brut = String(x.objet || '');
+        const objet = champ(transfert ? (/^(tr|fwd?)\s*:/i.test(brut) ? brut : 'TR : ' + brut) : (/^(re|rép)\s*:/i.test(brut) ? brut : 'RE : ' + brut));
+        const message = el('textarea', { rows: 9, style: 'width:100%;box-sizing:border-box;font:inherit;font-size:13px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;resize:vertical' });
+        message.value = transfert ? 'Bonjour,\n\nJe vous transfère le message ci-dessous.\n\nBien cordialement,' : 'Bonjour,\n\n\n\nBien cordialement,';
+        const ste = { FRA: 'Fraisseix Déménagements', LDL: 'Les Déménageurs Limousins', BD: 'Bardon Déménagements' }[m.societe] || m.societe || '';
+        // Pièces du mail d'origine (transfert) : toutes cochées, sauf les images intégrées au corps (logos de signature).
+        let pieces = [];
+        const cases = new Map();
+        const zonePj = el('div', { style: 'font-size:12.5px;padding-top:5px' }, transfert ? el('span', { style: 'color:#64748b' }, 'Lecture des pièces jointes…') : el('span', { style: 'color:#64748b' }, 'Aucune (une réponse ne renvoie pas les pièces reçues).'));
+        if (transfert) serveurMails({ action: 'pieces', id: m.id }).then((r) => {
+          pieces = r.pieces || [];
+          if (!pieces.length) { zonePj.replaceChildren(el('span', { style: 'color:#64748b' }, 'Aucune pièce jointe dans ce mail.')); return; }
+          zonePj.replaceChildren(...pieces.map((p) => {
+            const c = el('input', { type: 'checkbox' }); c.checked = !p.integree; cases.set(p.n, c);
+            const ko = (p.taille / 1024 > 1024 ? (p.taille / 1048576).toFixed(1) + ' Mo' : Math.max(1, Math.round(p.taille / 1024)) + ' ko');
+            return el('label', { style: 'display:flex;gap:6px;align-items:center;margin:1px 0' }, c, '📎 ' + p.nom + ' · ' + ko, p.integree ? el('span', { style: 'color:#64748b;font-size:11.5px' }, '— image intégrée au mail (logo, signature…)') : '');
+          }));
+        }).catch((e) => zonePj.replaceChildren(el('span', { style: 'color:#b91c1c' }, 'Pièces jointes illisibles : ' + e.message)));
+        // Après l'envoi
+        const ref = (x.dossier && x.dossier.ref) || a.reference_dossier || '';
+        const demandeExistante = (String(x.note || '').match(/\/contracts\/(\d+)\/(communication_requests|after_sales_requests)\/(\d+)/) || []);
+        const verserCase = el('input', { type: 'checkbox' }); verserCase.checked = !!ref;
+        const traiterCase = el('input', { type: 'checkbox' }); traiterCase.checked = x.suivi !== 'traite';
+        const optVerser = ref ? el('label', { style: 'display:flex;gap:6px;align-items:center;font-size:12.5px' }, verserCase,
+          'Verser ' + (transfert ? 'le transfert' : 'la réponse') + ' dans Ulyss — ' + (demandeExistante[0] ? 'ajoutée ' + (demandeExistante[2] === 'after_sales_requests' ? 'à la demande de SAV' : 'à l\'échange client') + ' déjà créé pour ce mail (' + ref + ')' : 'nouvel échange client dans ' + ref))
+          : el('div', { style: 'font-size:12.5px;color:#64748b' }, 'Pas de dossier connu pour ce mail : rien ne sera versé dans Ulyss (versez d\'abord le mail si besoin).');
+        const optTraiter = x.suivi !== 'traite' ? el('label', { style: 'display:flex;gap:6px;align-items:center;font-size:12.5px' }, traiterCase, 'Marquer le mail « traité » et le ranger dans « Traités Ulyss »') : '';
+        const retour = el('div', { style: 'font-size:12.5px;margin-top:6px' });
+        const envoyer = el('button', { type: 'button', class: 'btn', style: 'background:#111a66;color:#fff;border-color:#111a66' }, transfert ? 'Transférer' : 'Envoyer la réponse');
+        const annuler = el('button', { type: 'button', class: 'btn', onclick: () => { panneau.remove(); boutonsRedaction(cible, false); } }, 'Annuler');
+        let arme = false;
+        envoyer.onclick = async () => {
+          const dest = aIn.value.split(/[,;\s]+/).filter((z) => /@/.test(z));
+          if (!dest.length) { retour.textContent = 'Indiquez au moins un destinataire.'; retour.style.color = '#b91c1c'; return; }
+          if (!propre(message.value)) { retour.textContent = 'Le message est vide.'; retour.style.color = '#b91c1c'; return; }
+          const choisies = pieces.filter((p) => cases.get(p.n) && cases.get(p.n).checked).map((p) => p.n);
+          if (!arme) {
+            arme = true; envoyer.style.background = envoyer.style.borderColor = '#b45309';
+            envoyer.textContent = 'Confirmer l\'envoi à ' + dest.join(', ') + (choisies.length ? ' (' + choisies.length + ' pièce' + (choisies.length > 1 ? 's' : '') + ')' : '');
+            retour.style.color = '#64748b'; retour.textContent = 'Le mail partira de ' + x.boite + ' au nom de ' + ste + '. Cliquez à nouveau pour confirmer.';
+            return;
+          }
+          arme = false; envoyer.disabled = true; envoyer.textContent = 'Envoi…'; retour.style.color = '#64748b'; retour.textContent = 'Envoi du mail…';
+          let r;
+          try {
+            r = await serveurMails({ action: 'envoyer', id: m.id, mode, a: aIn.value, cc: ccIn.value, objet: objet.value, texte: message.value, pieces: choisies, traiter: traiterCase.checked && x.suivi !== 'traite' });
+          } catch (e) {
+            retour.textContent = '✖ Mail non envoyé : ' + e.message; retour.style.color = '#b91c1c';
+            envoyer.disabled = false; envoyer.textContent = transfert ? 'Transférer' : 'Envoyer la réponse'; envoyer.style.background = envoyer.style.borderColor = '#111a66';
+            return;
+          }
+          Object.assign(m, r.mail);
+          const ev = r.envoi || {};
+          const bilan = ['✔ ' + (transfert ? 'Transféré' : 'Réponse envoyée') + ' à ' + ev.a.concat(ev.cc || []).join(', ') + (ev.pieces && ev.pieces.length ? ' avec ' + ev.pieces.length + ' pièce(s)' : ''),
+            ev.copie ? 'copie dans « ' + ev.copie.replace(/^INBOX[./]/, '') + ' »' : '⚠ copie dans « Envoyés » non déposée',
+            ev.fil === false ? '⚠ Brevo a refusé les en-têtes de fil : la réponse arrivera comme un nouveau fil chez le client' : '',
+            r.mail.suivi === 'traite' ? 'mail marqué traité' + (r.mail.rangement === 'fait' ? ' et rangé' : r.mail.rangement === 'a_faire' ? ' (rangement au prochain relevé)' : '') : ''].filter(Boolean);
+          retour.replaceChildren(el('div', { style: 'color:#166534;font-weight:600' }, bilan.join(' · ')));
+          envoyer.textContent = 'Envoyé';
+          if (!(ref && verserCase.checked)) return;
+          const ligneU = el('div', { style: 'color:#64748b' }, 'Versement dans Ulyss…');
+          retour.appendChild(ligneU);
+          try {
+            const quand = new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'medium' });
+            const temoin = (transfert ? 'Transfert envoyé le ' : 'Réponse envoyée le ') + quand;
+            const texteU = messageUlyss([
+              { titre: '', lignes: [temoin, 'De : ' + x.boite + ' (' + ste + ')', 'À : ' + ev.a.join(', ') + (ev.cc && ev.cc.length ? ' · Cc : ' + ev.cc.join(', ') : ''), 'Objet : ' + objet.value]
+                .concat(ev.pieces && ev.pieces.length ? ['Pièces jointes : ' + ev.pieces.join(', ')] : []) },
+              { titre: 'Message', lignes: String(message.value).replace(/\r/g, '').split('\n').map((z) => z.trimEnd()) },
+            ]);
+            let url;
+            if (demandeExistante[0]) url = await ajouterMessage(demandeExistante[0], texteU, temoin);
+            else {
+              const dos = await trouverDossier(ref, x.dossier && x.dossier.ref === ref ? x.dossier.id : '');
+              if (!dos) throw new Error('dossier ' + ref + ' introuvable dans Ulyss');
+              const res = await creerDemande(dos.id, 'communication_requests', (transfert ? 'Transfert : ' : 'Réponse : ') + objet.value.replace(/^(re|tr|rép|fwd?)\s*:\s*/i, ''), [], texteU, '', (t) => { ligneU.textContent = t; }, null);
+              if (!res.sujetOk) throw new Error('échange créé mais sujet non retrouvé à la relecture — à vérifier');
+              url = res.url;
+            }
+            ligneU.replaceChildren(el('span', { style: 'color:#166534;font-weight:600' }, '✔ Versé dans Ulyss (' + ref + ') — '), el('a', { href: url, target: '_blank', style: 'color:#1d4ed8' }, 'ouvrir'));
+            serveurMails({ action: 'suivre', id: m.id, suivi: m.suivi, note: (x.note ? x.note + ' · ' : '') + temoin + ', versé dans Ulyss (' + location.origin + url + ')' }).then((z) => Object.assign(m, z.mail)).catch(() => {});
+          } catch (e) {
+            ligneU.textContent = '⚠ Le mail est bien parti, mais rien n\'est confirmé dans Ulyss : ' + e.message + '. Ajoutez-le à la main dans ' + ref + '.'; ligneU.style.color = '#b45309';
+          }
+        };
+        const ligneF = (lib, ...enfants) => el('div', { style: 'display:grid;grid-template-columns:110px minmax(0,1fr);gap:8px;align-items:start;margin:6px 0' }, el('div', { style: 'font-size:12.5px;font-weight:600;color:#334155;padding-top:6px' }, lib), el('div', {}, ...enfants));
+        const panneau = el('div', { style: 'margin-top:10px;padding:10px 12px;border:1px solid #c7d2fe;border-radius:10px;background:#f8faff' },
+          el('div', { style: 'font-size:13px;font-weight:700;color:#111a66;margin-bottom:4px' }, (transfert ? 'Transférer' : 'Répondre') + ' — depuis ' + x.boite + ' (' + ste + ')'),
+          ligneF('À', aIn), ligneF('Cc', el('div', { style: 'display:flex;gap:6px;align-items:center' }, ccIn, tous)), ligneF('Objet', objet), ligneF('Message', message,
+            el('div', { style: 'font-size:11.5px;color:#64748b;margin-top:3px' }, 'Ajoutés automatiquement sous votre texte : signature ' + ste + ' (logo, téléphone, adresse) puis le message d\'origine ' + (transfert ? 'transféré' : 'cité') + '.')),
+          ligneF('Pièces jointes', zonePj), ligneF('Après l\'envoi', el('div', { style: 'padding-top:4px;display:grid;gap:3px' }, optVerser, optTraiter)),
+          el('div', { style: 'display:flex;gap:6px;margin-top:8px' }, envoyer, annuler), retour);
+        cible.appendChild(panneau);
+        (transfert ? aIn : message).focus();
+        if (!transfert) message.setSelectionRange(9, 9);
+      };
       const detail = (m, cible) => {
         cible.replaceChildren(el('div', { style: 'font-size:12px;color:#64748b;padding:8px 0' }, 'Lecture du mail…'));
         serveurMails({ action: 'lire', id: m.id }).then((r) => {
@@ -1674,6 +1799,8 @@
                 ref ? btn('Ouvrir le dossier ' + ref, (b) => ouvrirDossier(ref, b), true) : '',
                 ['nouveau_dossier', 'prise_rdv'].includes(a.verdict) ? btn('Créer le dossier dans Ulyss…', (b) => { b.disabled = true; creer(m, x, a, b.closest('div').parentElement); }, true) : '',
                 ['echange_client', 'sav'].includes(a.verdict) || ref ? btn(a.verdict === 'sav' ? 'Créer le SAV dans Ulyss…' : 'Verser en échange client…', (b) => { b.disabled = true; verser(m, x, a, b.closest('div').parentElement); }, true) : '',
+                btn('Répondre…', (b) => { boutonsRedaction(b.closest('div').parentElement, true); rediger(m, x, a, 'repondre', b.closest('div').parentElement); }),
+                btn('Transférer…', (b) => { boutonsRedaction(b.closest('div').parentElement, true); rediger(m, x, a, 'transferer', b.closest('div').parentElement); }),
                 x.suivi !== 'traite' ? btn('Marquer traité', () => changerSuivi(m, 'traite', ref ? { dossier: { ref } } : null), !ref) : btn('Remettre à traiter', () => changerSuivi(m, 'a_traiter')),
                 x.suivi !== 'ignore' ? btn('Démarchage / à ignorer', () => changerSuivi(m, 'ignore')) : btn('Ce n\'est pas du démarchage', () => changerSuivi(m, 'a_traiter')),
                 btn('Télécharger le mail (.eml)', (b) => telecharger(m, b)),
