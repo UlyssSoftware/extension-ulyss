@@ -568,6 +568,9 @@
     const auj = aujourdhui(), lundi0 = lundi(auj);
     let survol = '', choix = /^\d{4}-\d{2}-\d{2}$/.test(champ.value) ? champ.value : '';
     const dm = (d) => d.slice(8, 10) + '/' + d.slice(5, 7);
+    const JS = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
+    const jdm = (d) => JS[jour(d).getUTCDay()] + ' ' + dm(d);   // « ven. 18/12 » dans le verdict
+    let entetes = [];
     const verdict = (depart) => {
       const js = joursOuvresDepuis(depart, nb);
       return js.map((d, k) => {
@@ -590,19 +593,21 @@
       if (!actif) txt = 'Survolez ou cliquez un jour de départ : les ' + nb + ' jour' + (nb > 1 ? 's' : '') + ' du déménagement (besoin ' + besoin.map((b) => b.hommes).join(' / ') + ' déménageur' + (Math.max(0, ...besoin.map((b) => b.hommes)) > 1 ? 's' : '') + ') s\'affichent, week-ends sautés.';
       else {
         const inconnus = sel.filter((x) => x.reste === null), manques = sel.filter((x) => x.reste !== null && x.reste < 0), approx = sel.some((x) => x.approx);
-        txt = (survol && survol !== choix ? 'Départ le ' + dm(actif) + ' : ' : 'Départ choisi le ' + dm(actif) + ' : ')
-          + (manques.length ? '✖ Il manque ' + manques.map((x) => (-x.reste) + ' personne' + (-x.reste > 1 ? 's' : '') + ' le ' + dm(x.d)).join(', ')
-            : inconnus.length ? '… Pas de chiffre pour ' + inconnus.map((x) => dm(x.d)).join(', ') + ' (au-delà du relevé)'
+        txt = (survol && survol !== choix ? 'Départ le ' + jdm(actif) + ' : ' : 'Départ choisi le ' + jdm(actif) + ' : ')
+          + (manques.length ? '✖ Il manque ' + manques.map((x) => (-x.reste) + ' personne' + (-x.reste > 1 ? 's' : '') + ' le ' + jdm(x.d)).join(', ')
+            : inconnus.length ? '… Pas de chiffre pour ' + inconnus.map((x) => jdm(x.d)).join(', ') + ' (au-delà du relevé)'
               : '✔ Faisable sur ' + (nb > 1 ? 'les ' + nb + ' jours' : 'la journée') + ' (reste ' + sel.map((x) => x.reste).join(' / ') + ')')
           + (approx ? ' — chiffre provisoire (intérimaires pas encore lus)' : '');
         coul = manques.length ? '#b91c1c' : inconnus.length ? '#64748b' : '#166534';
       }
+      const cols = new Set(sel.map((x) => (jour(x.d).getUTCDay() + 6) % 7));   // lun = 0
+      entetes.forEach((e, k) => { const on = cols.has(k); e.style.background = on ? '#e0e7ff' : ''; e.style.color = on ? '#111a66' : '#475569'; });
       if (ligneVerdict) { ligneVerdict.textContent = txt; ligneVerdict.style.color = coul; ligneVerdict.style.fontWeight = actif ? '600' : '400'; }
     };
     const rendre = () => {
       for (const k of Object.keys(cases)) delete cases[k];
       const g = el('div', { style: 'display:grid;grid-template-columns:30px repeat(5,1fr);gap:3px' },
-        el('div'), ...['Lun', 'Mar', 'Mer', 'Jeu', 'Ven'].map((j) => el('div', { style: 'font-size:10.5px;font-weight:600;color:#64748b;text-align:center' }, j)));
+        el('div'), ...(entetes = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven'].map((j) => el('div', { style: 'font-size:11.5px;font-weight:700;color:#475569;text-align:center;border-radius:5px;padding:1px 0' }, j))));
       const brancher = (boite, d) => { boite.addEventListener('mouseenter', () => { survol = d; majSelection(); }); boite.addEventListener('mouseleave', () => { if (survol === d) { survol = ''; majSelection(); } }); boite.addEventListener('click', () => poserDate(d)); };
       for (let w = 0; w < SEMAINES; w++) {
         const l = plus(lundi0, w * 7);
@@ -610,7 +615,7 @@
         for (let i = 0; i < 5; i++) {
           const d = plus(l, i), c = jours[d];
           const base = 'position:relative;border-radius:7px;min-height:34px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:9px 2px 2px;';
-          const date = el('span', { style: 'position:absolute;top:1px;left:4px;font-size:9px;opacity:.75' }, dm(d));
+          const date = el('span', { style: 'position:absolute;top:1px;left:4px;font-size:10px;font-weight:600;opacity:.9' }, dm(d));
           if (d < auj) { g.append(el('div', { style: base + 'background:#f1f5f9;color:#cbd5e1' }, date)); continue; }
           let boite, sous = null, ombre;
           if (!c || typeof c.j !== 'number') {
