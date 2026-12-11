@@ -837,7 +837,7 @@
   const TITRES_LONGS = { 'communication-requests': 'Échanges client', 'after_sales-requests': 'Demandes de SAV', 'waiting_authorizations-parking_decrees': 'Demandes d\'autorisation à effectuer', 'authorizations_needed-parking_decrees': 'Arrêtés en attente de réception', 'external-needs': 'Besoins externes < 90 j', 'validated_waiting-contracts': 'Dossiers validés mais en attente', 'late_payment-contracts': 'Règlements en attente depuis plus de 30 jours', 'need_planning-contracts': 'Devis à mettre au planning', 'manual-invoices': 'Factures non envoyées', 'in-progress-figures': 'En cours (encours, paiements)', 'sales-figures': 'Chiffre d\'affaires', 'cumulative-sales-figures': 'Chiffre d\'affaires cumulé', 'cumulative-self-stockage-figures': 'Chiffre d\'affaires cumulé self-stockage', 'temporary-workers': 'Journées d\'intérim', 'proposals-list': 'Devis acceptés', 'to_be_processed-contracts': 'Dossiers à traiter', 'follow_up-contracts': 'Dossiers à relancer (Ulyss)', 'conversion-rate': 'Taux de transformation (calcul Limo Dem)', 'movings-to-plan': 'Déménagements à planifier', 'movings-to-store': 'Déménagements à placer au garde-meuble', 'validities': 'Validités', 'current-unavailabilities': 'Arrêts en cours', 'indisponibilities': 'Journées d\'absence', 'furniture-storage-occupation-rates': 'Taux d\'occupation garde-meuble', 'self-storage-occupation-rates': 'Taux d\'occupation self-stockage',
     'x-relances': 'Devis à relancer (15 à 60 jours)', 'x-activite': 'Activité commerciale du mois', 'x-niveau-prix': 'Niveau de prix (écart à la grille)', 'x-maintenances': 'Maintenances prévues', 'x-impayes': 'Factures impayées depuis plus de 30 jours' };
   const EXTENSION = ['x-relances', 'x-activite', 'x-niveau-prix', 'x-maintenances', 'x-impayes', 'x-charge'];
-  TITRES_LONGS['x-charge'] = 'Taux de charge — déménageurs libres (4 semaines)';
+  TITRES_LONGS['x-charge'] = 'Taux de charge — déménageurs libres (8 semaines)';
   Object.assign(COURTS, { 'x-charge': 'Taux de charge', 'x-impayes': 'Impayés + 30 j', 'x-maintenances': 'Maintenances', 'x-relances': 'À relancer', 'x-activite': 'Activité du mois', 'x-niveau-prix': 'Niveau de prix' });
   Object.assign(ICONES, { 'x-charge': '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M7 13h2M11 13h2M15 13h2M7 17h2M11 17h2"/>', 'x-impayes': '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>', 'x-maintenances': '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L4 17l3 3 5.3-5.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>', 'x-relances': '<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/><path d="M12 8v4l3 2"/>', 'x-activite': '<path d="M4 19V5M4 19h16M8 15v-3M12 15V8M16 15v-5"/>', 'x-niveau-prix': '<path d="M12 3v18M7 8h7.5a3 3 0 0 1 0 6H8"/>' });
   const cleNom = (n) => String(n || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
@@ -963,7 +963,7 @@
 
   /*
    * Bloc « Taux de charge » (11/12/2026, Guillaume : « un bloc pour dashboard V2 reprenant le module taux de charge »).
-   * Reprend le calendrier du module (charge.js) en plus compact : 4 semaines, mêmes couleurs, même chiffre (déménageurs libres
+   * Reprend le calendrier du module (charge.js) en plus compact : 8 semaines, mêmes couleurs, même chiffre (déménageurs libres
    * la journée, intérimaires retirés par défaut — même réglage que le module, clé ext-ulyss-charge-mode-v3). Aucune lecture
    * dans Ulyss : les jours viennent du serveur « charge », rempli chaque matin par le premier poste (8 semaines) et par les
    * ouvertures du module. Un clic sur une case ou sur le lien ouvre le module complet.
@@ -991,23 +991,23 @@
     let prochain = ''; for (let k = 0; k < 10 && !prochain; k++) { const d = plusJ(auj, k), n = jr(d).getUTCDay(); if (n >= 1 && n <= 5 && jours[d]) prochain = d; }
     const ouvrirModule = (e) => { if (e) e.preventDefault(); const a = document.getElementById('ext-ulyss-raccourci-charge'); if (a) a.click(); };
     const noeud = () => {
-      const g = el('div', { style: 'display:grid;grid-template-columns:34px repeat(5,1fr);gap:4px;padding:4px 16px 8px' },
+      const g = el('div', { style: 'display:grid;grid-template-columns:34px repeat(5,1fr);gap:3px;padding:2px 16px 6px' },
         el('div'), ...['Lun', 'Mar', 'Mer', 'Jeu', 'Ven'].map((j) => el('div', { style: 'font-size:11px;font-weight:600;color:#64748b;text-align:center' }, j)));
-      for (let w = 0; w < 4; w++) {
+      for (let w = 0; w < 8; w++) {   // 11/12/2026, 8 h 45 (Guillaume) : « pars sur 8 semaines » (autant que le relevé du matin)
         const l = plusJ(lundi0, w * 7);
         g.append(el('div', { style: 'font-size:11px;font-weight:700;color:#64748b;align-self:center' }, 'S' + numSem(l)));
         for (let i = 0; i < 5; i++) {
           const d = plusJ(l, i), c = jours[d], dm = d.slice(8, 10) + '/' + d.slice(5, 7);
-          if (d < auj) { g.append(el('div', { style: 'border-radius:8px;background:#f1f5f9;color:#cbd5e1;font-size:10px;padding:4px 6px;min-height:46px' }, dm)); continue; }
-          if (!c || typeof c.j !== 'number') { g.append(el('div', { style: 'border-radius:8px;border:1px dashed #cbd5e1;color:#94a3b8;font-size:10px;padding:4px 6px;min-height:46px', title: 'Pas encore lu : ouvrez le module Taux de charge' }, dm)); continue; }
+          if (d < auj) { g.append(el('div', { style: 'border-radius:8px;background:#f1f5f9;color:#cbd5e1;font-size:10px;padding:3px 6px;min-height:38px' }, dm)); continue; }
+          if (!c || typeof c.j !== 'number') { g.append(el('div', { style: 'border-radius:8px;border:1px dashed #cbd5e1;color:#94a3b8;font-size:10px;padding:3px 6px;min-height:38px', title: 'Pas encore lu : ouvrez le module Taux de charge' }, dm)); continue; }
           const v = valeur(c), sl = seuilC(v), demi = [c.m ? 'm ' + (c.m > 0 ? '+' : '') + c.m : '', c.a ? 'a ' + (c.a > 0 ? '+' : '') + c.a : ''].filter(Boolean).join(' · ');
           const alerte = c.m >= 6 || c.a >= 6;
           const titre = dm + ' — ' + sl.nom + ' : ' + v + ' déménageur' + (Math.abs(v) > 1 ? 's' : '') + ' libre' + (Math.abs(v) > 1 ? 's' : '') + ' la journée'
             + (sansInterim ? (typeof c.i === 'number' ? ' (intérimaires retirés : ' + c.i + ')' : ' (intérimaires pas encore lus)') : '')
             + (c.m ? '\nMatin : ' + c.m : '') + (c.a ? '\nAprès-midi : ' + c.a : '') + (alerte ? '\n⚠ 6 libres ou plus sur une demi-journée : à équilibrer' : '');
-          g.append(el('div', { title: titre, onclick: ouvrirModule, style: 'cursor:pointer;border-radius:8px;padding:4px 6px;min-height:46px;background:' + sl.fond + ';color:' + sl.texte + ';box-shadow:inset 3px 0 0 ' + sl.trait + (d === auj ? ',0 0 0 2px #111a66' : '') },
+          g.append(el('div', { title: titre, onclick: ouvrirModule, style: 'cursor:pointer;border-radius:8px;padding:3px 6px;min-height:38px;background:' + sl.fond + ';color:' + sl.texte + ';box-shadow:inset 3px 0 0 ' + sl.trait + (d === auj ? ',0 0 0 2px #111a66' : '') },
             el('div', { style: 'display:flex;justify-content:space-between;font-size:10px;opacity:.8' }, el('span', {}, dm), alerte ? el('span', {}, '⚠') : ''),
-            el('div', { style: 'font-size:20px;font-weight:700;line-height:1.1' }, String(v) + (sansInterim && typeof c.i !== 'number' ? '?' : '')),
+            el('div', { style: 'font-size:17px;font-weight:700;line-height:1.05' }, String(v) + (sansInterim && typeof c.i !== 'number' ? '?' : '')),
             el('div', { style: 'font-size:9.5px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis' }, demi)));
         }
       }
