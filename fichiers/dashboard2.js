@@ -1564,6 +1564,7 @@
               ligne('Sujet de l\'échange', ech.sujet), ligne('Suivi proposé', (a.suivi || []).join(', ')),
               (a.doutes || []).length ? el('div', { style: 'margin-top:6px;padding:6px 8px;border-radius:7px;background:#fef3c7;color:#92400e;font-size:12.5px' }, '❓ ' + a.doutes.map((q) => q.question).join(' · ')) : '',
               x.note ? ligne('Note', x.note) : '',
+              x.rangement === 'fait' ? ligne('Boîte mail', 'rangé dans « ' + (x.imap_dossier === 'demarchage' ? 'Démarchage' : 'Traités Ulyss') + ' »') : x.rangement === 'a_faire' ? el('div', { style: 'font-size:12.5px;margin:2px 0;color:#b45309' }, '⚠ Boîte mail : pas encore rangé' + (x.rangement_erreur ? ' (' + x.rangement_erreur + ')' : '') + ' — nouvel essai au prochain relevé') : '',
               el('div', { style: 'display:flex;flex-wrap:wrap;gap:6px;margin-top:10px' },
                 ref ? btn('Ouvrir le dossier ' + ref, (b) => ouvrirDossier(ref, b), true) : '',
                 ['nouveau_dossier', 'prise_rdv'].includes(a.verdict) ? btn('Créer le dossier dans Ulyss…', (b) => { b.disabled = true; creer(m, x, a, b.closest('div').parentElement); }, true) : '',
