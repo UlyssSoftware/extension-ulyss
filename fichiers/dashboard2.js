@@ -1140,7 +1140,8 @@
         const fDeb = el('input', { type: 'date', value: enIso(d0.periode_debut), style: champ });
         const fFin = el('input', { type: 'date', value: enIso(d0.periode_fin || d0.periode_debut), style: champ });
         const fCom = inp(COMMERCIAL_DEF[ste] || '', '200px', 'Prénom NOM');
-        fSte.onchange = () => { fCom.value = COMMERCIAL_DEF[fSte.value] || fCom.value; };
+        fSte.onchange = () => { fCom.value = COMMERCIAL_DEF[fSte.value] || fCom.value; if (typeof suiviC !== 'undefined') suiviC.defaut(fCom.value, a.suivi || []); };
+        fCom.addEventListener('change', () => { if (typeof suiviC !== 'undefined') suiviC.defaut(propre(fCom.value), a.suivi || []); });
         const rdv = a.rdv || {};
         const fInstr = el('textarea', { rows: 2, style: champ + ';width:100%;resize:vertical' });
         fInstr.value = ['[Saisie Tri mails ' + new Date().toLocaleDateString('fr-FR') + ']', rdv.a_planifier ? 'VISITE À PLANIFIER — l\'accueil rappelle le client pour fixer le RDV' + (rdv.motif === 'devis_local' ? ' (demande de prix, déménagement local)' : rdv.motif === 'demande_explicite' ? ' (visite demandée par le client)' : '') + '.' + (rdv.disponibilites ? ' Disponibilités : ' + rdv.disponibilites + '.' : '') : ''].filter(Boolean).join('\n');
@@ -1179,7 +1180,8 @@
         const fSujet = inp('', '100%');
         const majSujet = () => { if (!fSujet.dataset.touche) fSujet.value = verbe + ' ' + (propre(fNomOp.value) || trajetDe()); };
         fSujet.oninput = () => { fSujet.dataset.touche = '1'; };
-        const fSuivi = inp([...new Set([COMMERCIAL_DEF[ste]].concat(a.suivi || []).filter(Boolean))].join(', '), '100%', 'Prénom NOM, Prénom NOM');
+        const suiviC = choixSuivi(champ);
+        suiviC.defaut(COMMERCIAL_DEF[ste] || '', a.suivi || []);
         const date = (() => { const t = new Date(x.recu || m.recu); return isNaN(t) ? '' : t.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }); })();
         const fMsg = el('textarea', { rows: 8, style: champ + ';width:100%;resize:vertical;line-height:1.4' });
         const remarques = (a.inventaire || []).filter((i) => i.remarque).map((i) => i.designation + ' : ' + i.remarque);
@@ -1371,10 +1373,10 @@
             }
             // 7. Échange client avec le mail joint
             const collabs = [];
-            if (propre(fSuivi.value)) {
+            if (suiviC.noms().length) {
               const fn = enDoc(await lirePage('/contracts/' + did + '/communication_requests/new')).querySelector('select[name="service_request[collaborator_ids][]"]');
               const opts = fn ? [...fn.options].map((o) => ({ v: o.value, n: propre(o.textContent) })) : [];
-              fSuivi.value.split(',').map(propre).filter(Boolean).forEach((nom) => { const o = opts.find((z) => sansAccent(z.n) === sansAccent(nom)); if (o) collabs.push(o.v); else noter('av', 'Collaborateur « ' + nom + ' » introuvable : non ajouté au suivi'); });
+              const r3 = suiviC.ids(opts); collabs.push(...r3.ok); r3.ko.forEach((nom) => noter('av', 'Collaborateur « ' + nom + ' » introuvable : non ajouté au suivi'));
             }
             etp = noter('', 'Échange client…');
             const res = await creerDemande(did, 'communication_requests', fSujet.value, collabs, fMsg.value, fJoindre.checked ? m.id : '', (t) => { etp.textContent = '… ' + t; });
@@ -1406,11 +1408,49 @@
           titre('Dossier'), ligneF('Intitulé', fNomOp, fType, el('label', { style: 'font-size:12px;display:flex;gap:4px;align-items:center' }, fGm, 'Passage en garde-meuble')), ligneF('Période', fDeb, '→', fFin), ligneF('Commercial', fCom), ligneF('Instructions', fInstr),
           titre('Lieux'), zoneLieux, el('div', { style: 'display:flex;gap:6px;margin:4px 0' }, btnLieu('+ Chargement', { sens: 'chargement' }), btnLieu('+ Livraison', { sens: 'livraison' }), btnLieu('+ Déchetterie', { sens: 'livraison', dechetterie: true, rue: 'Déchetterie', code_postal: '87000', ville: 'LIMOGES' })),
           titre('Inventaire (libellés exacts du catalogue Meubles)'), inv.length ? zoneInv : el('div', { style: 'font-size:12px;color:#64748b' }, 'Aucun meuble dans l\'analyse.'),
-          titre('Échange client'), ligneF('Sujet', fSujet), ligneF('Suivi', fSuivi), ligneF('Message', fMsg), ligneF('Pièce jointe', el('label', { style: 'font-size:12px;display:flex;gap:4px;align-items:center' }, fJoindre, 'Joindre le mail d\'origine (.eml)')),
+          titre('Échange client'), ligneF('Sujet', fSujet), ligneF('Suivi', suiviC.noeud), ligneF('Message', fMsg), ligneF('Pièce jointe', el('label', { style: 'font-size:12px;display:flex;gap:4px;align-items:center' }, fJoindre, 'Joindre le mail d\'origine (.eml)')),
           el('div', { style: 'display:flex;gap:6px;margin-top:10px' }, lancer, fermer), journal);
         majSujet();
         cible.appendChild(panneau);
         chercherDoublons();
+      };
+      /* Personnes des bureaux proposées en suivi (liste validée par Guillaume pour l'outil Tri mails), triées par nom. */
+      const BUREAU = ['Sylvain CHALARD', 'Isabelle COUDERT', 'David COURTIN', 'Caroline DARTHOUT', 'Guillaume DOITEAU', 'Sébastien FRAISSEIX', 'Audrey GIBOUT', 'Geoffrey JACQUET', 'Cédric NOILHETAS', 'Emmanuelle TALLET'];
+      const nomNorm = (t) => propre(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase();
+      /* Cases à cocher « Collaborateurs en suivi » : les bureaux, plus toute autre personne ajoutée par la liste. */
+      const choixSuivi = (champ) => {
+        const coches = new Set(); let noms = BUREAU.slice(), commercial = '', touche = false, options = [];
+        const grille = el('div', { style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:2px 10px' });
+        const autre = el('select', { style: champ + ';width:auto;font-size:12px;margin-top:4px' }, el('option', { value: '' }, 'Ajouter une autre personne…'));
+        const dessiner = () => grille.replaceChildren(...noms.map((n) => { const c = el('input', { type: 'checkbox' }); c.checked = [...coches].some((z) => nomNorm(z) === nomNorm(n)); c.onchange = () => { touche = true; [...coches].filter((z) => nomNorm(z) === nomNorm(n)).forEach((z) => coches.delete(z)); if (c.checked) coches.add(n); }; return el('label', { style: 'font-size:12.5px;display:flex;gap:5px;align-items:center;cursor:pointer' }, c, n, nomNorm(n) === nomNorm(commercial) ? el('span', { style: 'font-size:11px;color:#0f766e' }, '(commercial du dossier)') : ''); }));
+        autre.onchange = () => { const n = autre.value; if (n) { if (!noms.some((z) => nomNorm(z) === nomNorm(n))) noms.push(n); coches.add(n); touche = true; dessiner(); } autre.value = ''; };
+        dessiner();
+        return {
+          noeud: el('div', {}, grille, autre),
+          // Par défaut : le commercial du dossier ; sans commercial, les personnes proposées par l'analyse.
+          defaut: (com, proposes) => { commercial = com || ''; if (commercial && !noms.some((z) => nomNorm(z) === nomNorm(commercial))) noms.push(commercial); if (!touche) { coches.clear(); (commercial ? [commercial] : (proposes || [])).forEach((n) => { const z = noms.find((y) => nomNorm(y) === nomNorm(n)); if (z) coches.add(z); else if (n) { noms.push(n); coches.add(n); } }); } dessiner(); },
+          options: (liste) => { options = liste; autre.replaceChildren(el('option', { value: '' }, 'Ajouter une autre personne…'), ...liste.filter((o) => !noms.some((z) => nomNorm(z) === nomNorm(o.n))).map((o) => el('option', { value: o.n }, o.n))); },
+          noms: () => [...coches],
+          ids: (liste) => { const l = liste || options; const ok = [], ko = []; coches.forEach((n) => { const o = l.find((z) => nomNorm(z.n) === nomNorm(n)); if (o) ok.push(o.v); else ko.push(n); }); return { ok, ko }; },
+        };
+      };
+      /* Dossiers Ulyss du client d'un mail, quand le mail ne cite pas de numéro : par e-mail, puis téléphone, puis nom. */
+      const dossiersDuClient = async (email, tel, nom) => {
+        const vus = new Map();
+        const lire = async (q, filtreNom) => {
+          const doc = enDoc(await lirePage('/contracts/filter?' + q));
+          [...doc.querySelectorAll('tbody tr')].forEach((tr) => {
+            const c = [...tr.cells].map((z) => propre(z.textContent)); const ref = c[1] || '';
+            if (!/^(DGT|SLF|GM)/i.test(ref) || vus.has(ref)) return;
+            if (filtreNom && nomNorm(c[2] || '').indexOf(nomNorm(filtreNom)) < 0) return;
+            vus.set(ref, { ref, client: c[2] || '', date: c[3] || '', operation: c[6] || '', commercial: (c[8] || '').replace(/^-$/, ''), etat: c[9] || '' });
+          });
+        };
+        if (email) await lire('filter_contract%5Bcustomer_email%5D=' + encodeURIComponent(email));
+        if (!vus.size && tel) await lire('filter_contract%5Bcustomer_phone%5D=' + encodeURIComponent(tel));
+        if (!vus.size && nom && nom.length >= 3) await lire('filter_contract%5Bsearch%5D=' + encodeURIComponent(nom), nom);
+        const jour = (d) => { const z = String(d).match(/(\d\d)\/(\d\d)\/(\d{4})/); return z ? z[3] + z[2] + z[1] : ''; };
+        return [...vus.values()].sort((u, v) => jour(v.date).localeCompare(jour(u.date)));
       };
       const verser = (m, x, a, cible) => {
         const ech = a.echange || {};
@@ -1429,14 +1469,11 @@
         type.onchange = () => { if (type.value === 'after_sales_requests' && !/^SAV/i.test(sujet.value)) sujet.value = 'SAV — ' + sujet.value; if (type.value === 'communication_requests') sujet.value = sujet.value.replace(/^SAV\s*[—-]\s*/i, ''); };
         const message = el('textarea', { rows: 9, style: champ + ';resize:vertical;line-height:1.4' }); message.value = corps;
         const joindre = el('input', { type: 'checkbox', checked: true });
-        const puces = el('div', { style: 'display:flex;flex-wrap:wrap;gap:5px;align-items:center' });
-        const ajout = el('select', { style: champ + ';width:auto;font-size:12px' }, el('option', { value: '' }, 'Ajouter un collaborateur…'));
+        const suivi = choixSuivi(champ);
+        const zoneCandidats = el('div', { style: 'font-size:12.5px;margin-top:4px' });
         const retour = el('div', { style: 'font-size:12.5px;margin-top:8px' });
-        const choisis = new Map(); let options = [], dossier = null, arme = false;
-        const dessinerPuces = () => puces.replaceChildren(...[...choisis].map(([v, n]) => el('span', { style: 'font-size:12px;background:#e0e7ff;color:#1e3a8a;border-radius:999px;padding:2px 4px 2px 9px' }, n, el('button', { type: 'button', title: 'Retirer', style: 'border:0;background:none;cursor:pointer;color:#1e3a8a;font-size:13px', onclick: () => { choisis.delete(v); dessinerPuces(); } }, '×'))), ajout);
-        ajout.onchange = () => { const o = options.find((z) => z.v === ajout.value); if (o) { choisis.set(o.v, o.n); dessinerPuces(); } ajout.value = ''; };
+        let options = [], dossier = null, arme = false;
         const normal = (t) => propre(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
-        const cocherNom = (nom) => { const o = options.find((z) => normal(z.n) === normal(nom)); if (o) choisis.set(o.v, o.n); };
         const charger = async () => {
           dossier = null; infoDossier.textContent = 'Recherche du dossier…'; infoDossier.style.color = '#64748b';
           const ref = propre(refIn.value).toUpperCase();
@@ -1446,9 +1483,7 @@
             if (!dossier) { infoDossier.textContent = 'Dossier ' + ref + ' introuvable dans Ulyss.'; infoDossier.style.color = '#b91c1c'; return; }
             const f = enDoc(await lirePage('/contracts/' + dossier.id + '/' + type.value + '/new')).querySelector('select[name="service_request[collaborator_ids][]"]');
             options = f ? [...f.options].filter((o) => o.value && !/^(Unova|Test)\b/.test(propre(o.textContent))).map((o) => ({ v: o.value, n: propre(o.textContent) })) : [];
-            ajout.replaceChildren(el('option', { value: '' }, 'Ajouter un collaborateur…'), ...options.map((o) => el('option', { value: o.v }, o.n)));
-            if (!choisis.size) { if (dossier.commercial) cocherNom(dossier.commercial); (a.suivi || []).forEach(cocherNom); }
-            dessinerPuces();
+            suivi.options(options); suivi.defaut(dossier.commercial, a.suivi || []);
             infoDossier.textContent = '✔ ' + dossier.ref + ' — ' + (dossier.client || 'client ?') + (dossier.commercial ? ' — commercial : ' + dossier.commercial : '');
             infoDossier.style.color = '#166534';
           } catch (e) { infoDossier.textContent = 'Lecture du dossier impossible : ' + e.message; infoDossier.style.color = '#b91c1c'; }
@@ -1465,7 +1500,9 @@
           arme = false; envoyer.disabled = true; envoyer.textContent = 'Envoi dans Ulyss…'; retour.style.color = '#64748b'; retour.textContent = 'Préparation…';
           const chemin = type.value;
           try {
-            const res = await creerDemande(dossier.id, chemin, sujet.value, [...choisis.keys()], message.value, joindre.checked ? m.id : '', (t) => { retour.textContent = t; });
+            const ids = suivi.ids(options);
+            if (ids.ko.length) throw new Error('personne introuvable dans Ulyss pour le suivi : ' + ids.ko.join(', '));
+            const res = await creerDemande(dossier.id, chemin, sujet.value, ids.ok, message.value, joindre.checked ? m.id : '', (t) => { retour.textContent = t; });
             const url = res.url, nomEml = res.nomEml, sujetOk = res.sujetOk, docOk = res.docOk;
             const quoi = (chemin === 'after_sales_requests' ? 'Demande de SAV' : 'Échange client') + ' créé' + (chemin === 'after_sales_requests' ? 'e' : '') + ' dans ' + dossier.ref;
             const manque = [!sujetOk ? 'sujet non retrouvé à la relecture' : '', !docOk ? 'mail joint non retrouvé' : ''].filter(Boolean);
@@ -1481,13 +1518,27 @@
         const ligneF = (lib, ...enfants) => el('div', { style: 'display:grid;grid-template-columns:130px minmax(0,1fr);gap:8px;align-items:start;margin:6px 0' }, el('div', { style: 'font-size:12.5px;font-weight:600;color:#334155;padding-top:6px' }, lib), el('div', {}, ...enfants));
         const panneau = el('div', { style: 'margin-top:10px;padding:10px 12px;border:1px solid #c7d2fe;border-radius:10px;background:#f8faff' },
           el('div', { style: 'font-size:13px;font-weight:700;color:#111a66;margin-bottom:4px' }, 'Verser ce mail dans Ulyss'),
-          ligneF('Type', type), ligneF('Dossier', el('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, refIn, el('button', { type: 'button', class: 'btn', onclick: charger }, 'Vérifier'), infoDossier)),
-          ligneF('Sujet', sujet), ligneF('Collaborateurs en suivi', puces), ligneF('Message', message),
+          ligneF('Type', type), ligneF('Dossier', el('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, refIn, el('button', { type: 'button', class: 'btn', onclick: charger }, 'Vérifier'), infoDossier), zoneCandidats),
+          ligneF('Sujet', sujet), ligneF('Collaborateurs en suivi', suivi.noeud), ligneF('Message', message),
           ligneF('Pièce jointe', el('label', { style: 'font-size:12.5px;display:flex;gap:6px;align-items:center;padding-top:5px' }, joindre, 'Joindre le mail d\'origine (.eml)')),
           el('div', { style: 'display:flex;gap:6px;margin-top:8px' }, envoyer, annuler), retour);
-        dessinerPuces();
+        suivi.defaut('', a.suivi || []);
         cible.appendChild(panneau);
-        charger();
+        if (propre(refIn.value)) charger();
+        else {
+          // Pas de numéro dans le mail : recherche des dossiers du client (e-mail de l'expéditeur, téléphone, nom).
+          const cl2 = a.client || {}, ex = a.expediteur || {};
+          const email = propre(cl2.email || ex.email || ((x.de || '').match(/<([^>]+)>/) || [])[1] || (/@/.test(x.de || '') ? x.de : ''));
+          const tel = String(cl2.telephone || ex.telephone || '').replace(/\D/g, '').replace(/^(33|0033)/, '0').replace(/(\d\d)(?=\d)/g, '$1 ');
+          infoDossier.textContent = 'Recherche des dossiers du client…';
+          dossiersDuClient(email, tel, propre(cl2.nom || '')).then((liste) => {
+            if (!liste.length) { infoDossier.textContent = 'Aucun dossier trouvé pour ce client : indiquez le numéro.'; infoDossier.style.color = '#b45309'; return; }
+            const choisir = (r) => { refIn.value = r.ref; charger(); };
+            if (liste.length === 1) { infoDossier.textContent = ''; choisir(liste[0]); zoneCandidats.replaceChildren(el('div', { style: 'color:#64748b' }, 'Seul dossier trouvé pour ce client (par ' + (email ? 'e-mail' : tel ? 'téléphone' : 'nom') + ').')); return; }
+            infoDossier.textContent = liste.length + ' dossiers trouvés pour ce client : choisissez le bon.'; infoDossier.style.color = '#b45309';
+            zoneCandidats.replaceChildren(...liste.slice(0, 8).map((r) => el('label', { style: 'display:flex;gap:6px;align-items:center;cursor:pointer;margin:2px 0' }, el('input', { type: 'radio', name: 'dos-' + m.id, onchange: () => choisir(r) }), el('b', {}, r.ref), ' · ' + [r.client, r.date, r.operation, r.etat, r.commercial ? 'commercial : ' + r.commercial : 'sans commercial'].filter(Boolean).join(' · '))));
+          }).catch((e) => { infoDossier.textContent = 'Recherche impossible : ' + e.message; });
+        }
       };
       const detail = (m, cible) => {
         cible.replaceChildren(el('div', { style: 'font-size:12px;color:#64748b;padding:8px 0' }, 'Lecture du mail…'));
