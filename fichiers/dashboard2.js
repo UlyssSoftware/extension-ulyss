@@ -1014,9 +1014,7 @@
       const ouvrirDossier = async (ref, bouton) => {
         bouton.textContent = 'Recherche…';
         try {
-          const doc = new DOMParser().parseFromString(await (await fetch('/contracts/filter?filter_contract%5Bsearch%5D=' + encodeURIComponent(ref), { credentials: 'same-origin' })).text(), 'text/html');
-          const tr = [...doc.querySelectorAll('tbody tr')].find((x) => propre(x.cells[1] ? x.cells[1].textContent : '').toUpperCase() === ref.toUpperCase());
-          const id = tr && (tr.innerHTML.match(/\/contracts\/(\d+)/) || [])[1];
+          const id = await idDuNumero(ref);
           if (id) { window.open('/contracts/' + id, '_blank'); bouton.textContent = 'Ouvrir le dossier ' + ref; }
           else bouton.textContent = 'Dossier ' + ref + ' introuvable dans Ulyss';
         } catch (e) { bouton.textContent = 'Recherche impossible'; }
@@ -1033,10 +1031,20 @@
        */
       const lirePage = async (url) => { const r = await fetch(url, { credentials: 'same-origin' }); if (!r.ok) throw new Error('Ulyss répond ' + r.status + ' sur ' + url); return r.text(); };
       const enDoc = (h) => new DOMParser().parseFromString(h, 'text/html');
-      const trouverDossier = async (ref) => {
-        const doc = enDoc(await lirePage('/contracts/filter?filter_contract%5Bsearch%5D=' + encodeURIComponent(ref)));
-        const tr = [...doc.querySelectorAll('tbody tr')].find((x) => propre(x.cells[1] ? x.cells[1].textContent : '').toUpperCase() === ref.toUpperCase());
-        const id = tr && (tr.innerHTML.match(/\/contracts\/(\d+)/) || [])[1];
+      /* Id Ulyss d'un numéro de dossier. La recherche d'Ulyss est approximative et paginée par 10 (DGTDL2612-010 sort en
+         page 2, après 024…016) : on parcourt les pages jusqu'au numéro exact. */
+      const idDuNumero = async (ref) => {
+        for (let p = 1; p <= 10; p++) {
+          const doc = enDoc(await lirePage('/contracts/filter?filter_contract%5Bsearch%5D=' + encodeURIComponent(ref) + (p > 1 ? '&page=' + p : '')));
+          const lignes = [...doc.querySelectorAll('tbody tr')].filter((x) => x.cells.length > 2);
+          const tr = lignes.find((x) => propre(x.cells[1].textContent).toUpperCase() === ref.toUpperCase());
+          if (tr) return (tr.innerHTML.match(/\/contracts\/(\d+)/) || [])[1] || '';
+          if (lignes.length < 10) return '';
+        }
+        return '';
+      };
+      const trouverDossier = async (ref, idConnu) => {
+        const id = idConnu || await idDuNumero(ref);
         if (!id) return null;
         const h = await lirePage('/contracts/' + id);
         if (h.toUpperCase().indexOf(ref.toUpperCase()) < 0) return null;
@@ -1443,7 +1451,7 @@
             const c = [...tr.cells].map((z) => propre(z.textContent)); const ref = c[1] || '';
             if (!/^(DGT|SLF|GM)/i.test(ref) || vus.has(ref)) return;
             if (filtreNom && nomNorm(c[2] || '').indexOf(nomNorm(filtreNom)) < 0) return;
-            vus.set(ref, { ref, client: c[2] || '', date: c[3] || '', operation: c[6] || '', commercial: (c[8] || '').replace(/^-$/, ''), etat: c[9] || '' });
+            vus.set(ref, { ref, id: (tr.innerHTML.match(/\/contracts\/(\d+)/) || [])[1] || '', client: c[2] || '', date: c[3] || '', operation: c[6] || '', commercial: (c[8] || '').replace(/^-$/, ''), etat: c[9] || '' });
           });
         };
         if (email) await lire('filter_contract%5Bcustomer_email%5D=' + encodeURIComponent(email));
@@ -1472,14 +1480,14 @@
         const suivi = choixSuivi(champ);
         const zoneCandidats = el('div', { style: 'font-size:12.5px;margin-top:4px' });
         const retour = el('div', { style: 'font-size:12.5px;margin-top:8px' });
-        let options = [], dossier = null, arme = false;
+        let options = [], dossier = null, arme = false, idConnu = null;
         const normal = (t) => propre(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
         const charger = async () => {
           dossier = null; infoDossier.textContent = 'Recherche du dossier…'; infoDossier.style.color = '#64748b';
           const ref = propre(refIn.value).toUpperCase();
           if (!/^(DGT[CD][FLB]\d{4}-\d{3}(_\d+)?|SLF\S+)$/.test(ref)) { infoDossier.textContent = 'Indiquez le numéro du dossier (DGT…).'; return; }
           try {
-            dossier = await trouverDossier(ref);
+            dossier = await trouverDossier(ref, idConnu && idConnu.ref === ref ? idConnu.id : '');
             if (!dossier) { infoDossier.textContent = 'Dossier ' + ref + ' introuvable dans Ulyss.'; infoDossier.style.color = '#b91c1c'; return; }
             const f = enDoc(await lirePage('/contracts/' + dossier.id + '/' + type.value + '/new')).querySelector('select[name="service_request[collaborator_ids][]"]');
             options = f ? [...f.options].filter((o) => o.value && !/^(Unova|Test)\b/.test(propre(o.textContent))).map((o) => ({ v: o.value, n: propre(o.textContent) })) : [];
@@ -1538,7 +1546,7 @@
             const memeSte = lettre ? tous.filter((r) => new RegExp('^DGT[CD]' + lettre, 'i').test(r.ref)) : tous;
             const liste = memeSte.length ? memeSte : tous;
             if (!liste.length) { infoDossier.textContent = 'Aucun dossier trouvé pour ce client : indiquez le numéro.'; infoDossier.style.color = '#b45309'; return; }
-            const choisir = (r) => { refIn.value = r.ref; charger(); };
+            const choisir = (r) => { refIn.value = r.ref; idConnu = { ref: r.ref, id: r.id }; charger(); };
             if (liste.length === 1) { infoDossier.textContent = ''; choisir(liste[0]); zoneCandidats.replaceChildren(el('div', { style: 'color:#64748b' }, 'Seul dossier trouvé pour ce client (par ' + (email ? 'e-mail' : tel ? 'téléphone' : 'nom') + ').')); return; }
             infoDossier.textContent = liste.length + ' dossiers trouvés pour ce client : choisissez le bon.'; infoDossier.style.color = '#b45309';
             zoneCandidats.replaceChildren(...liste.slice(0, 8).map((r) => el('label', { style: 'display:flex;gap:6px;align-items:center;cursor:pointer;margin:2px 0' }, el('input', { type: 'radio', name: 'dos-' + m.id, onchange: () => choisir(r) }), el('b', {}, r.ref), ' · ' + [r.client, r.date, r.operation, r.etat, r.commercial ? 'commercial : ' + r.commercial : 'sans commercial'].filter(Boolean).join(' · '))));
