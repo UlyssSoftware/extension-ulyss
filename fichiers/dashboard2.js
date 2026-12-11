@@ -1971,7 +1971,8 @@
             el('span', { style: 'font-size:12px;color:#64748b;font-variant-numeric:tabular-nums' }, quand(m.recu)),
             el('span', { style: 'font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', title: m.de }, nomDe(m.de)),
             el('span', { style: 'font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', title: m.objet }, el('span', { style: 'color:#0f172a' }, m.objet || '(sans objet)'), el('span', { style: 'color:#94a3b8' }, ' — ' + ((m.analyse && m.analyse.resume) || m.extrait || ''))),
-            pastille(m));
+            el('span', { style: 'display:flex;gap:4px;align-items:center;justify-content:flex-end' }, m.suivi_par === 'ailleurs' && m.suivi === 'traite'
+              ? el('span', { title: (m.note || '') , style: 'font-size:11px;font-weight:600;padding:2px 7px;border-radius:999px;background:#fff7ed;color:#9a3412;border:1px solid #fed7aa;white-space:nowrap' }, 'Traité hors outil') : '', pastille(m)));
           return ligneM;
         }) : el('div', { style: 'font-size:13px;color:#64748b;padding:14px 4px' }, filtreMails === 'a_traiter' ? 'Aucun mail à traiter.' : 'Aucun mail ici.'));
         zone.replaceChildren(tete, alerte, bandeau || '', liste);
