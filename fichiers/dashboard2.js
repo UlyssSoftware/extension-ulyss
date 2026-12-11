@@ -1060,7 +1060,12 @@
         return [...new Set([...h.matchAll(re)].map((x) => x[1]))];
       };
       /* Crée un échange client ou une demande de SAV et le relit. Renvoie { url, id, sujetOk, docOk, nomEml }. */
-      const creerDemande = async (dossierId, chemin, sujetTxt, collabIds, messageTxt, mailId, etape) => {
+      const creerDemande = async (dossierId, chemin, sujetTxt, collabIds, messageTxt, mailId, etape, pj) => {
+        // pj = { choisies: [{ n, nom }], autres: [noms non joints] } : pièces jointes du mail à joindre au message.
+        pj = pj || { choisies: [], autres: [] };
+        if (mailId && (pj.choisies.length || pj.autres.length)) {
+          messageTxt += '\n' + VIDE + '\nPIÈCES JOINTES DU MAIL\n' + pj.choisies.map((p) => '• ' + p.nom + ' (jointe)').concat(pj.autres.map((n) => '• ' + n + ' (non jointe : format refusé par Ulyss, elle est dans le mail .eml joint)')).join('\n');
+        }
         const page = enDoc(await lirePage('/contracts/' + dossierId + '/' + chemin + '/new'));
         const form = page.querySelector('form[action$="/' + chemin + '"]');
         const jeton = (form && (form.querySelector('[name="authenticity_token"]') || {}).value) || ((page.querySelector('meta[name="csrf-token"]') || {}).content) || ((document.querySelector('meta[name="csrf-token"]') || {}).content);
@@ -1080,17 +1085,25 @@
           const bin = atob(e.base64); const oct = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) oct[i] = bin.charCodeAt(i);
           nomEml = e.nom || 'mail.eml';
           fd.append('service_request[service_request_items_attributes][0][documents_attributes][0][file]', new File([oct], nomEml, { type: 'message/rfc822' }));
+          let k = 1;
+          for (const p of pj.choisies) {
+            if (etape) etape('Récupération de la pièce jointe « ' + p.nom + ' »…');
+            const e2 = await serveurMails({ action: 'piece', id: mailId, n: p.n });
+            const b2 = atob(e2.base64); const o2 = new Uint8Array(b2.length); for (let i = 0; i < b2.length; i++) o2[i] = b2.charCodeAt(i);
+            fd.append('service_request[service_request_items_attributes][0][documents_attributes][' + (k++) + '][file]', new File([o2], e2.nom || p.nom, { type: e2.type || 'application/octet-stream' }));
+          }
         }
         if (etape) etape('Enregistrement de ' + (chemin === 'after_sales_requests' ? 'la demande de SAV' : 'l\'échange client') + '…');
         const rep = await fetch(form.getAttribute('action'), { method: 'POST', body: fd, credentials: 'same-origin', headers: { Accept: 'text/vnd.turbo-stream.html, text/html, application/xhtml+xml' } });
         if (etape) etape('Relecture dans Ulyss…');
         const apres = await idsDemandes(dossierId, chemin);
         const nouveaux = apres.filter((v) => !avant.includes(v));
-        if (nouveaux.length !== 1) throw new Error(nouveaux.length ? 'plusieurs nouvelles demandes trouvées, à vérifier dans le dossier' : 'Ulyss n\'a rien enregistré (réponse ' + rep.status + ')');
+        if (nouveaux.length !== 1) throw new Error(nouveaux.length ? 'plusieurs nouvelles demandes trouvées, à vérifier dans le dossier' : 'Ulyss n\'a rien enregistré (réponse ' + rep.status + (rep.status === 422 && pj.choisies.length ? ' — une pièce jointe a peut-être été refusée : décochez-la et réessayez' : '') + ')');
         const url = '/contracts/' + dossierId + '/' + chemin + '/' + nouveaux[0];
         const dDet = enDoc(await lirePage(url)); const det = dDet.body.textContent.replace(/\s+/g, ' ');
-        const aDoc = [...dDet.body.querySelectorAll('*')].some((e) => /^[1-9]\d* documents?$/i.test(propre(e.textContent))) || det.indexOf(nomEml) >= 0;
-        return { url, id: nouveaux[0], nomEml, sujetOk: det.indexOf(propre(sujetTxt).slice(0, 60)) >= 0, docOk: !nomEml || aDoc };
+        const attendus = nomEml ? 1 + pj.choisies.length : 0;
+        const nbDocs = Math.max(0, ...[...dDet.body.querySelectorAll('*')].map((e) => (propre(e.textContent).match(/^(\d+) documents?$/i) || [])[1]).filter(Boolean).map(Number));
+        return { url, id: nouveaux[0], nomEml, nbDocs, attendus, sujetOk: det.indexOf(propre(sujetTxt).slice(0, 60)) >= 0, docOk: !nomEml || nbDocs >= attendus };
       };
       /*
        * Création complète d'un dossier depuis un mail « Nouveau devis » / « Prise de RDV » (11/12/2026, feu vert de Guillaume) :
@@ -1252,6 +1265,7 @@
         ]);
         fMsg.value = corps;
         const fJoindre = coche(true);
+        const piecesC = choixPieces(m.id);
         // --- Boutons et journal
         const journal = el('div', { style: 'font-size:12.5px;margin-top:8px;line-height:1.5' });
         const noter = (etat, t, lien) => { const l = el('div', { style: 'color:' + (etat === 'ok' ? '#166534' : etat === 'ko' ? '#b91c1c' : etat === 'av' ? '#b45309' : '#475569') }, (etat === 'ok' ? '✔ ' : etat === 'ko' ? '✖ ' : etat === 'av' ? '⚠ ' : '… ') + t); if (lien) l.append(' — ', el('a', { href: lien, target: '_blank', style: 'color:#1d4ed8' }, 'ouvrir')); journal.appendChild(l); return l; };
@@ -1440,9 +1454,9 @@
               const r3 = suiviC.ids(opts); collabs.push(...r3.ok); r3.ko.forEach((nom) => noter('av', 'Collaborateur « ' + nom + ' » introuvable : non ajouté au suivi'));
             }
             etp = noter('', 'Échange client…');
-            const res = await creerDemande(did, 'communication_requests', fSujet.value, collabs, fMsg.value, fJoindre.checked ? m.id : '', (t) => { etp.textContent = '… ' + t; });
+            const res = await creerDemande(did, 'communication_requests', fSujet.value, collabs, fMsg.value, fJoindre.checked ? m.id : '', (t) => { etp.textContent = '… ' + t; }, fJoindre.checked ? piecesC.valeur() : null);
             etp.remove();
-            const manque = [!res.sujetOk ? 'sujet non retrouvé' : '', !res.docOk ? 'mail joint non retrouvé' : ''].filter(Boolean);
+            const manque = [!res.sujetOk ? 'sujet non retrouvé' : '', !res.docOk ? 'documents joints non retrouvés (' + res.nbDocs + ' sur ' + res.attendus + ')' : ''].filter(Boolean);
             noter(manque.length ? 'av' : 'ok', 'Échange client « ' + propre(fSujet.value) + ' » créé' + (res.nomEml ? ', mail joint' : '') + (manque.length ? ' — à vérifier : ' + manque.join(', ') : ''), res.url);
             fait.push('échange client');
             const avert = journal.querySelectorAll('div').length && [...journal.children].some((z) => /^⚠/.test(z.textContent));
@@ -1469,7 +1483,7 @@
           titre('Dossier'), ligneF('Intitulé', fNomOp, fType, el('label', { style: 'font-size:12px;display:flex;gap:4px;align-items:center' }, fGm, 'Passage en garde-meuble')), ligneF('Période', fDeb, '→', fFin), ligneF('Commercial', fCom), ligneF('Instructions', fInstr),
           titre('Lieux'), zoneLieux, el('div', { style: 'display:flex;gap:6px;margin:4px 0' }, btnLieu('+ Chargement', { sens: 'chargement' }), btnLieu('+ Livraison', { sens: 'livraison' }), btnLieu('+ Déchetterie', { sens: 'livraison', dechetterie: true, rue: 'Déchetterie', code_postal: '87000', ville: 'LIMOGES' })),
           titre('Inventaire (libellés exacts du catalogue Meubles)'), inv.length ? zoneInv : el('div', { style: 'font-size:12px;color:#64748b' }, 'Aucun meuble dans l\'analyse.'),
-          titre('Échange client'), ligneF('Sujet', fSujet), ligneF('Suivi', suiviC.noeud), ligneF('Message', fMsg), ligneF('Pièce jointe', el('label', { style: 'font-size:12px;display:flex;gap:4px;align-items:center' }, fJoindre, 'Joindre le mail d\'origine (.eml)')),
+          titre('Échange client'), ligneF('Sujet', fSujet), ligneF('Suivi', suiviC.noeud), ligneF('Message', fMsg), ligneF('Pièces jointes', el('div', {}, el('label', { style: 'font-size:12px;display:flex;gap:4px;align-items:center' }, fJoindre, 'Joindre le mail d\'origine (.eml)'), piecesC.noeud)),
           el('div', { style: 'display:flex;gap:6px;margin-top:10px' }, lancer, fermer), journal);
         majSujet();
         cible.appendChild(panneau);
@@ -1513,6 +1527,27 @@
         const jour = (d) => { const z = String(d).match(/(\d\d)\/(\d\d)\/(\d{4})/); return z ? z[3] + z[2] + z[1] : ''; };
         return [...vus.values()].sort((u, v) => jour(v.date).localeCompare(jour(u.date)));
       };
+      /* Pièces jointes du mail : cochées d'office si Ulyss les accepte (PDF, JPG, PNG — relevé le 11/12/2026 : Word, Excel,
+         HEIC et texte font refuser TOUT le message) et si ce ne sont pas des images intégrées au corps (logos de signature). */
+      const PJ_ULYSS = /^(application\/pdf|image\/(jpe?g|png))$/i, PJ_EXT = /\.(pdf|jpe?g|png)$/i;
+      const choixPieces = (mailId) => {
+        const zone = el('div', { style: 'font-size:12.5px' }, el('span', { style: 'color:#64748b' }, 'Lecture des pièces jointes…'));
+        let liste = [];
+        const cases = new Map();
+        serveurMails({ action: 'pieces', id: mailId }).then((r) => {
+          liste = r.pieces || [];
+          if (!liste.length) { zone.replaceChildren(el('span', { style: 'color:#64748b' }, 'Aucune pièce jointe dans ce mail.')); return; }
+          zone.replaceChildren(...liste.map((p) => {
+            const ok = PJ_ULYSS.test(p.type) || PJ_EXT.test(p.nom);
+            const c = el('input', { type: 'checkbox' }); c.checked = ok && !p.integree; c.disabled = !ok; cases.set(p.n, c);
+            const ko = (p.taille / 1024 > 1024 ? (p.taille / 1048576).toFixed(1) + ' Mo' : Math.max(1, Math.round(p.taille / 1024)) + ' ko');
+            return el('label', { style: 'display:flex;gap:6px;align-items:center;margin:1px 0;' + (ok ? '' : 'color:#94a3b8') }, c, '📎 ' + p.nom + ' · ' + ko,
+              !ok ? el('span', { style: 'color:#b45309;font-size:11.5px' }, '— format refusé par Ulyss, reste dans le .eml') : p.integree ? el('span', { style: 'color:#64748b;font-size:11.5px' }, '— image intégrée au mail (logo, signature…)') : '');
+          }));
+        }).catch((e) => zone.replaceChildren(el('span', { style: 'color:#b91c1c' }, 'Pièces jointes illisibles : ' + e.message)));
+        return { noeud: zone, valeur: () => ({ choisies: liste.filter((p) => cases.get(p.n) && cases.get(p.n).checked && !cases.get(p.n).disabled).map((p) => ({ n: p.n, nom: p.nom })),
+          autres: liste.filter((p) => !p.integree && cases.get(p.n) && cases.get(p.n).disabled).map((p) => p.nom) }) };
+      };
       const verser = (m, x, a, cible) => {
         const ech = a.echange || {};
         const estSav = a.verdict === 'sav';
@@ -1533,6 +1568,7 @@
         type.onchange = () => { if (type.value === 'after_sales_requests' && !/^SAV/i.test(sujet.value)) sujet.value = 'SAV — ' + sujet.value; if (type.value === 'communication_requests') sujet.value = sujet.value.replace(/^SAV\s*[—-]\s*/i, ''); };
         const message = el('textarea', { rows: 9, style: champ + ';resize:vertical;line-height:1.4' }); message.value = corps;
         const joindre = el('input', { type: 'checkbox', checked: true });
+        const pieces = choixPieces(m.id);
         const suivi = choixSuivi(champ);
         const zoneCandidats = el('div', { style: 'font-size:12.5px;margin-top:4px' });
         const retour = el('div', { style: 'font-size:12.5px;margin-top:8px' });
@@ -1566,13 +1602,13 @@
           try {
             const ids = suivi.ids(options);
             if (ids.ko.length) throw new Error('personne introuvable dans Ulyss pour le suivi : ' + ids.ko.join(', '));
-            const res = await creerDemande(dossier.id, chemin, sujet.value, ids.ok, message.value, joindre.checked ? m.id : '', (t) => { retour.textContent = t; });
+            const res = await creerDemande(dossier.id, chemin, sujet.value, ids.ok, message.value, joindre.checked ? m.id : '', (t) => { retour.textContent = t; }, joindre.checked ? pieces.valeur() : null);
             const url = res.url, nomEml = res.nomEml, sujetOk = res.sujetOk, docOk = res.docOk;
             const quoi = (chemin === 'after_sales_requests' ? 'Demande de SAV' : 'Échange client') + ' créé' + (chemin === 'after_sales_requests' ? 'e' : '') + ' dans ' + dossier.ref;
-            const manque = [!sujetOk ? 'sujet non retrouvé à la relecture' : '', !docOk ? 'mail joint non retrouvé' : ''].filter(Boolean);
+            const manque = [!sujetOk ? 'sujet non retrouvé à la relecture' : '', !docOk ? 'documents joints non retrouvés (' + res.nbDocs + ' sur ' + res.attendus + ')' : ''].filter(Boolean);
             await serveurMails({ action: 'suivre', id: m.id, suivi: manque.length ? 'a_traiter' : 'traite', dossier: { ref: dossier.ref, id: Number(dossier.id) },
               note: (manque.length ? 'À VÉRIFIER : ' + manque.join(', ') + ' — ' : '') + quoi + ' le ' + new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) + ' (' + location.origin + url + ')' }).then((r) => Object.assign(m, r.mail)).catch(() => {});
-            retour.replaceChildren(el('span', { style: 'color:' + (manque.length ? '#b45309' : '#166534') + ';font-weight:600' }, (manque.length ? '⚠ ' + quoi + ', à vérifier : ' + manque.join(', ') : '✔ ' + quoi + (nomEml ? ', mail joint' : '')) + ' — '), el('a', { href: url, target: '_blank', style: 'color:#1d4ed8' }, 'ouvrir dans Ulyss'));
+            retour.replaceChildren(el('span', { style: 'color:' + (manque.length ? '#b45309' : '#166534') + ';font-weight:600' }, (manque.length ? '⚠ ' + quoi + ', à vérifier : ' + manque.join(', ') : '✔ ' + quoi + (nomEml ? ', mail joint' + (res.attendus > 1 ? ' + ' + (res.attendus - 1) + ' pièce(s)' : '') : '')) + ' — '), el('a', { href: url, target: '_blank', style: 'color:#1d4ed8' }, 'ouvrir dans Ulyss'));
             envoyer.textContent = 'Envoyé';
           } catch (e) {
             retour.textContent = '✖ Rien de confirmé dans Ulyss : ' + e.message + '. Vérifiez le dossier avant de réessayer.'; retour.style.color = '#b91c1c';
@@ -1584,7 +1620,7 @@
           el('div', { style: 'font-size:13px;font-weight:700;color:#111a66;margin-bottom:4px' }, 'Verser ce mail dans Ulyss'),
           ligneF('Type', type), ligneF('Dossier', el('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, refIn, el('button', { type: 'button', class: 'btn', onclick: charger }, 'Vérifier'), infoDossier), zoneCandidats),
           ligneF('Sujet', sujet), ligneF('Collaborateurs en suivi', suivi.noeud), ligneF('Message', message),
-          ligneF('Pièce jointe', el('label', { style: 'font-size:12.5px;display:flex;gap:6px;align-items:center;padding-top:5px' }, joindre, 'Joindre le mail d\'origine (.eml)')),
+          ligneF('Pièces jointes', el('label', { style: 'font-size:12.5px;display:flex;gap:6px;align-items:center;padding-top:5px' }, joindre, 'Joindre le mail d\'origine (.eml)'), pieces.noeud),
           el('div', { style: 'display:flex;gap:6px;margin-top:8px' }, envoyer, annuler), retour);
         suivi.defaut('', a.suivi || []);
         cible.appendChild(panneau);
