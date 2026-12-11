@@ -1666,6 +1666,47 @@
         return urlDemande;
       };
       const boutonsRedaction = (zone, off) => zone.querySelectorAll('button').forEach((b) => { if (/^(Répondre|Transférer)…$/.test(b.textContent)) b.disabled = off; });
+      /* Annuaire (11/12/2026, Guillaume) : dès les premières lettres d'une adresse (ou d'un nom), propose les contacts déjà
+         rencontrés dans les boîtes contact ou déjà écrits depuis l'outil. Plusieurs adresses par champ (séparées par des
+         virgules) : la proposition porte sur celle en cours de frappe. ↑ ↓ pour choisir, Entrée ou Tab pour prendre. */
+      let annuaire = null;
+      const chargerAnnuaire = (forcer) => { if (!annuaire || forcer) annuaire = serveurMails({ action: 'annuaire' }).then((r) => r.contacts || []).catch(() => []); return annuaire; };
+      const plat = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+      const completer = (champ) => {
+        const boite = el('div', { style: 'position:absolute;z-index:50;left:0;right:0;top:100%;margin-top:2px;background:#fff;border:1px solid #cbd5e1;border-radius:8px;box-shadow:0 6px 18px rgba(15,23,42,.12);display:none;max-height:240px;overflow:auto' });
+        const enveloppe = el('div', { style: 'position:relative;flex:1;min-width:0' }, champ, boite);
+        let props = [], choix = 0;
+        const morceau = () => { const v = champ.value, i = Math.max(v.lastIndexOf(','), v.lastIndexOf(';')); return { debut: v.slice(0, i + 1), mot: v.slice(i + 1).trim() }; };
+        const fermer = () => { boite.style.display = 'none'; props = []; };
+        const prendre = (c) => { const { debut } = morceau(); champ.value = (debut ? debut.replace(/\s*$/, ' ') : '') + c.email + ', '; fermer(); champ.focus(); };
+        const montrer = async () => {
+          const { debut, mot } = morceau();
+          const q = plat(mot);
+          if (q.length < 2) return fermer();
+          const deja = new Set(debut.toLowerCase().match(/[^\s,;<>"]+@[^\s,;<>"]+/g) || []);
+          const tous = await chargerAnnuaire();
+          const score = (c) => { const e = c.email, n = plat(c.nom); if (e.startsWith(q)) return 0; if (n.startsWith(q) || n.split(/\s+/).some((z) => z.startsWith(q))) return 1; if (e.split(/[@._-]/).some((z) => z.startsWith(q))) return 2; if (e.includes(q) || n.includes(q)) return 3; return 9; };
+          props = tous.filter((c) => !deja.has(c.email)).map((c) => [score(c), c]).filter(([k]) => k < 9).sort((u, v) => u[0] - v[0]).slice(0, 8).map(([, c]) => c);
+          if (!props.length) return fermer();
+          choix = 0;
+          const dessiner = () => boite.replaceChildren(...props.map((c, i) => el('div', { style: 'display:flex;align-items:center;gap:8px;padding:5px 9px;cursor:pointer;font-size:12.5px;' + (i === choix ? 'background:#eef2ff' : ''),
+              onmousedown: (e) => { e.preventDefault(); prendre(c); }, onmouseenter: () => { choix = i; dessiner(); } },
+            el('div', { style: 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, c.nom ? el('b', {}, c.nom + ' ') : '', el('span', { style: 'color:#475569' }, c.email)),
+            c.envoye ? el('span', { style: 'font-size:11px;color:#166534' }, 'déjà écrit') : '',
+            el('span', { title: 'Ne plus proposer cette adresse', style: 'color:#94a3b8;font-size:13px;padding:0 3px', onmousedown: async (e) => { e.preventDefault(); e.stopPropagation(); await serveurMails({ action: 'annuaire', oublier: c.email }).catch(() => {}); chargerAnnuaire(true); montrer(); } }, '×'))));
+          boite.dessiner = dessiner; dessiner(); boite.style.display = 'block';
+        };
+        champ.setAttribute('autocomplete', 'off');
+        champ.addEventListener('input', montrer);
+        champ.addEventListener('blur', () => setTimeout(fermer, 150));
+        champ.addEventListener('keydown', (e) => {
+          if (!props.length || boite.style.display === 'none') return;
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); choix = (choix + (e.key === 'ArrowDown' ? 1 : props.length - 1)) % props.length; boite.dessiner(); }
+          else if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); prendre(props[choix]); }
+          else if (e.key === 'Escape') fermer();
+        });
+        return enveloppe;
+      };
       const rediger = (m, x, a, mode, cible) => {
         const transfert = mode === 'transferer';
         const champ = (v, ph) => el('input', { type: 'text', value: v || '', placeholder: ph || '', style: 'width:100%;box-sizing:border-box;font:inherit;font-size:13px;padding:5px 8px;border:1px solid #cbd5e1;border-radius:7px' });
@@ -1727,6 +1768,7 @@
             return;
           }
           Object.assign(m, r.mail);
+          chargerAnnuaire(true);
           const ev = r.envoi || {};
           const bilan = ['✔ ' + (transfert ? 'Transféré' : 'Réponse envoyée') + ' à ' + ev.a.concat(ev.cc || []).join(', ') + (ev.cci && ev.cci.length ? ' (+ ' + ev.cci.length + ' en Cci)' : '') + (ev.pieces && ev.pieces.length ? ' avec ' + ev.pieces.length + ' pièce(s)' : ''),
             ev.copie ? 'copie dans « ' + ev.copie.replace(/^INBOX[./]/, '') + ' »' : '⚠ copie dans « Envoyés » non déposée',
@@ -1763,11 +1805,12 @@
         const ligneF = (lib, ...enfants) => el('div', { style: 'display:grid;grid-template-columns:110px minmax(0,1fr);gap:8px;align-items:start;margin:6px 0' }, el('div', { style: 'font-size:12.5px;font-weight:600;color:#334155;padding-top:6px' }, lib), el('div', {}, ...enfants));
         const panneau = el('div', { style: 'margin-top:10px;padding:10px 12px;border:1px solid #c7d2fe;border-radius:10px;background:#f8faff' },
           el('div', { style: 'font-size:13px;font-weight:700;color:#111a66;margin-bottom:4px' }, (transfert ? 'Transférer' : 'Répondre') + ' — depuis ' + x.boite + ' (' + ste + ')'),
-          ligneF('À', aIn), ligneF('Cc', el('div', { style: 'display:flex;gap:6px;align-items:center' }, ccIn, tous)), ligneF('Cci', cciIn), ligneF('Objet', objet), ligneF('Message', message,
+          ligneF('À', completer(aIn)), ligneF('Cc', el('div', { style: 'display:flex;gap:6px;align-items:center' }, completer(ccIn), tous)), ligneF('Cci', completer(cciIn)), ligneF('Objet', objet), ligneF('Message', message,
             el('div', { style: 'font-size:11.5px;color:#64748b;margin-top:3px' }, 'Ajoutés automatiquement sous votre texte : signature ' + ste + ' (logo, téléphone, adresse) puis le message d\'origine ' + (transfert ? 'transféré' : 'cité') + '.')),
           ligneF('Pièces jointes', zonePj), ligneF('Après l\'envoi', el('div', { style: 'padding-top:4px;display:grid;gap:3px' }, optVerser, optTraiter)),
           el('div', { style: 'display:flex;gap:6px;margin-top:8px' }, envoyer, annuler), retour);
         cible.appendChild(panneau);
+        chargerAnnuaire();
         (transfert ? aIn : message).focus();
         if (!transfert) message.setSelectionRange(9, 9);
       };
