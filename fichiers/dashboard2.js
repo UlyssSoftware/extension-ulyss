@@ -991,32 +991,46 @@
     let prochain = ''; for (let k = 0; k < 10 && !prochain; k++) { const d = plusJ(auj, k), n = jr(d).getUTCDay(); if (n >= 1 && n <= 5 && jours[d]) prochain = d; }
     const ouvrirModule = (e) => { if (e) e.preventDefault(); const a = document.getElementById('ext-ulyss-raccourci-charge'); if (a) a.click(); };
     const noeud = () => {
-      const g = el('div', { style: 'display:grid;grid-template-columns:34px repeat(5,1fr);gap:3px;padding:2px 16px 6px' },
-        el('div'), ...['Lun', 'Mar', 'Mer', 'Jeu', 'Ven'].map((j) => el('div', { style: 'font-size:11px;font-weight:600;color:#64748b;text-align:center' }, j)));
-      for (let w = 0; w < 8; w++) {   // 11/12/2026, 8 h 45 (Guillaume) : « pars sur 8 semaines » (autant que le relevé du matin)
-        const l = plusJ(lundi0, w * 7);
-        g.append(el('div', { style: 'font-size:11px;font-weight:700;color:#64748b;align-self:center' }, 'S' + numSem(l)));
-        for (let i = 0; i < 5; i++) {
-          const d = plusJ(l, i), c = jours[d], dm = d.slice(8, 10) + '/' + d.slice(5, 7);
-          if (d < auj) { g.append(el('div', { style: 'border-radius:8px;background:#f1f5f9;color:#cbd5e1;font-size:10px;padding:3px 6px;min-height:38px' }, dm)); continue; }
-          if (!c || typeof c.j !== 'number') { g.append(el('div', { style: 'border-radius:8px;border:1px dashed #cbd5e1;color:#94a3b8;font-size:10px;padding:3px 6px;min-height:38px', title: 'Pas encore lu : ouvrez le module Taux de charge' }, dm)); continue; }
-          const v = valeur(c), sl = seuilC(v), demi = [c.m ? 'm ' + (c.m > 0 ? '+' : '') + c.m : '', c.a ? 'a ' + (c.a > 0 ? '+' : '') + c.a : ''].filter(Boolean).join(' · ');
-          const alerte = c.m >= 6 || c.a >= 6;
-          const titre = dm + ' — ' + sl.nom + ' : ' + v + ' déménageur' + (Math.abs(v) > 1 ? 's' : '') + ' libre' + (Math.abs(v) > 1 ? 's' : '') + ' la journée'
-            + (sansInterim ? (typeof c.i === 'number' ? ' (intérimaires retirés : ' + c.i + ')' : ' (intérimaires pas encore lus)') : '')
-            + (c.m ? '\nMatin : ' + c.m : '') + (c.a ? '\nAprès-midi : ' + c.a : '') + (alerte ? '\n⚠ 6 libres ou plus sur une demi-journée : à équilibrer' : '');
-          g.append(el('div', { title: titre, onclick: ouvrirModule, style: 'cursor:pointer;border-radius:8px;padding:3px 6px;min-height:38px;background:' + sl.fond + ';color:' + sl.texte + ';box-shadow:inset 3px 0 0 ' + sl.trait + (d === auj ? ',0 0 0 2px #111a66' : '') },
-            el('div', { style: 'display:flex;justify-content:space-between;font-size:10px;opacity:.8' }, el('span', {}, dm), alerte ? el('span', {}, '⚠') : ''),
-            el('div', { style: 'font-size:17px;font-weight:700;line-height:1.05' }, String(v) + (sansInterim && typeof c.i !== 'number' ? '?' : '')),
-            el('div', { style: 'font-size:9.5px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis' }, demi)));
+      const zone = el('div');
+      // 11/12/2026, 8 h 52 (Guillaume) : choix Sans / Avec intérimaires comme dans le module (même réglage, partagé avec lui).
+      const bascule = () => el('div', { style: 'display:flex;justify-content:flex-end;gap:0;padding:0 16px 6px' },
+        [[true, 'Sans intérimaires'], [false, 'Avec intérimaires']].map(([v, t], k) => el('button', {
+          type: 'button', 'aria-pressed': String(sansInterim === v), title: v ? 'Chiffre : nos équipes libres, intérimaires présents au Planning retirés' : 'Chiffre : tous les déménageurs libres, intérimaires compris',
+          style: 'font:inherit;font-size:11.5px;font-weight:600;padding:4px 10px;cursor:pointer;border:1px solid #cbd5e1;' + (k ? 'border-radius:0 7px 7px 0;border-left:0;' : 'border-radius:7px 0 0 7px;') + (sansInterim === v ? 'background:#111a66;color:#fff;border-color:#111a66' : 'background:#fff;color:#334155'),
+          onclick: (e) => { e.stopPropagation(); if (sansInterim === v) return; sansInterim = v; try { localStorage.setItem('ext-ulyss-charge-mode-v3', v ? 'sans' : 'brut'); } catch (x) {} rendre(); }
+        }, t)));
+      const caseBase = 'position:relative;border-radius:8px;min-height:40px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px 4px 3px;';
+      const petitDate = (dm, coul) => el('span', { style: 'position:absolute;top:2px;left:6px;font-size:9.5px;opacity:.8;color:' + coul }, dm);
+      const rendre = () => {
+        const g = el('div', { style: 'display:grid;grid-template-columns:34px repeat(5,1fr);gap:3px;padding:2px 16px 6px' },
+          el('div'), ...['Lun', 'Mar', 'Mer', 'Jeu', 'Ven'].map((j) => el('div', { style: 'font-size:11px;font-weight:600;color:#64748b;text-align:center' }, j)));
+        for (let w = 0; w < 8; w++) {   // 11/12/2026, 8 h 45 (Guillaume) : « pars sur 8 semaines » (autant que le relevé du matin)
+          const l = plusJ(lundi0, w * 7);
+          g.append(el('div', { style: 'font-size:11px;font-weight:700;color:#64748b;align-self:center' }, 'S' + numSem(l)));
+          for (let i = 0; i < 5; i++) {
+            const d = plusJ(l, i), c = jours[d], dm = d.slice(8, 10) + '/' + d.slice(5, 7);
+            if (d < auj) { g.append(el('div', { style: caseBase + 'background:#f1f5f9' }, petitDate(dm, '#cbd5e1'))); continue; }
+            if (!c || typeof c.j !== 'number') { g.append(el('div', { style: caseBase + 'border:1px dashed #cbd5e1', title: 'Pas encore lu : ouvrez le module Taux de charge' }, petitDate(dm, '#94a3b8'))); continue; }
+            const v = valeur(c), sl = seuilC(v), demi = [c.m ? 'm ' + (c.m > 0 ? '+' : '') + c.m : '', c.a ? 'a ' + (c.a > 0 ? '+' : '') + c.a : ''].filter(Boolean).join(' · ');
+            const alerte = c.m >= 6 || c.a >= 6;
+            const titre = dm + ' — ' + sl.nom + ' : ' + v + ' déménageur' + (Math.abs(v) > 1 ? 's' : '') + ' libre' + (Math.abs(v) > 1 ? 's' : '') + ' la journée'
+              + (sansInterim ? (typeof c.i === 'number' ? ' (intérimaires retirés : ' + c.i + ')' : ' (intérimaires pas encore lus)') : ' (intérimaires compris)')
+              + (c.m ? '\nMatin : ' + c.m : '') + (c.a ? '\nAprès-midi : ' + c.a : '') + (alerte ? '\n⚠ 6 libres ou plus sur une demi-journée : à équilibrer' : '');
+            g.append(el('div', { title: titre, onclick: ouvrirModule, style: caseBase + 'cursor:pointer;background:' + sl.fond + ';color:' + sl.texte + ';box-shadow:inset 3px 0 0 ' + sl.trait + (d === auj ? ',0 0 0 2px #111a66' : '') },
+              petitDate(dm, sl.texte), alerte ? el('span', { style: 'position:absolute;top:1px;right:5px;font-size:10px' }, '⚠') : '',
+              el('div', { style: 'font-size:18px;font-weight:700;line-height:1.05;text-align:center' }, String(v) + (sansInterim && typeof c.i !== 'number' ? '?' : '')),
+              demi ? el('div', { style: 'font-size:9.5px;opacity:.85;white-space:nowrap;text-align:center;max-width:100%;overflow:hidden;text-overflow:ellipsis' }, demi) : ''));
+          }
         }
-      }
-      const leg = el('div', { style: 'display:flex;flex-wrap:wrap;gap:4px 12px;padding:0 16px 6px;font-size:11px;color:#475569' },
-        SEUILS_CHARGE.slice().reverse().map((x) => el('span', { style: 'display:inline-flex;align-items:center;gap:5px' }, el('i', { style: 'display:inline-block;width:11px;height:11px;border-radius:3px;background:' + x.fond + ';box-shadow:inset 3px 0 0 ' + x.trait }), x.nom)));
-      const pied = el('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px;padding:2px 16px 12px;font-size:11.5px;color:#64748b' },
-        el('span', {}, sansInterim ? 'Chiffre : nos équipes libres la journée, intérimaires retirés (réglage du module).' : 'Chiffre : déménageurs libres la journée, intérimaires compris (réglage du module).'),
-        el('a', { class: 'detail', href: '#', onclick: ouvrirModule, style: 'white-space:nowrap' }, 'Ouvrir le taux de charge ›'));
-      return el('div', {}, g, leg, pied);
+        const leg = el('div', { style: 'display:flex;flex-wrap:wrap;gap:4px 12px;padding:0 16px 6px;font-size:11px;color:#475569' },
+          SEUILS_CHARGE.slice().reverse().map((x) => el('span', { style: 'display:inline-flex;align-items:center;gap:5px' }, el('i', { style: 'display:inline-block;width:11px;height:11px;border-radius:3px;background:' + x.fond + ';box-shadow:inset 3px 0 0 ' + x.trait }), x.nom)));
+        const pied = el('div', { style: 'display:flex;justify-content:space-between;align-items:center;gap:8px;padding:2px 16px 12px;font-size:11.5px;color:#64748b' },
+          el('span', {}, sansInterim ? 'Chiffre : nos équipes libres la journée, intérimaires retirés (« ? » : intérimaires pas encore lus).' : 'Chiffre : déménageurs libres la journée, intérimaires compris.'),
+          el('a', { class: 'detail', href: '#', onclick: ouvrirModule, style: 'white-space:nowrap' }, 'Ouvrir le taux de charge ›'));
+        zone.replaceChildren(bascule(), g, leg, pied);
+      };
+      rendre();
+      return zone;
     };
     return blocVide('x-charge', { titre: TITRES_LONGS['x-charge'], figure: false, gros: prochain ? String(valeur(jours[prochain])) : '', note: '', noeud });
   }
