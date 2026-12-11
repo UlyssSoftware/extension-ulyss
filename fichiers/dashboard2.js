@@ -991,7 +991,10 @@
     let d;
     try { d = await serveurMails({ action: 'liste' }); } catch (e) { return blocVide('x-mails', { erreur: e.message }); }
     const n = d.compteurs || {};
-    const noeud = () => {
+    // Le tableau de bord se redessine souvent (redimensionnement, enrichissements) : le bloc garde le même nœud, pour ne pas
+    // fermer un mail ouvert ni effacer une fiche en cours de saisie.
+    let memo = null;
+    const construire = () => {
       const zone = el('div', { style: 'padding:0 16px 12px' });
       let donnees = d, ouvert = '';
       const quand = (iso) => { const t = new Date(iso); if (isNaN(t)) return ''; const auj = new Date(); const memeJour = t.toDateString() === auj.toDateString(); return memeJour ? ('0' + t.getHours()).slice(-2) + ' h ' + ('0' + t.getMinutes()).slice(-2) : ('0' + t.getDate()).slice(-2) + '/' + ('0' + (t.getMonth() + 1)).slice(-2); };
@@ -1537,6 +1540,7 @@
       rendre();
       return zone;
     };
+    const noeud = () => memo || (memo = construire());
     return blocVide('x-mails', { titre: TITRES_LONGS['x-mails'], figure: false, gros: String(n.a_traiter || 0), note: '', noeud });
   }
   const SEUILS_CHARGE = [
