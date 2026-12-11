@@ -1008,7 +1008,7 @@
       const garde = (m) => filtreMails === 'tous' ? true : filtreMails === 'a_traiter' ? m.suivi === 'a_traiter' && (m.analyse || {}).verdict !== 'demarchage'
         : filtreMails === 'demarchage' ? (m.analyse || {}).verdict === 'demarchage' || m.suivi === 'ignore' : m.suivi === 'traite';
       const changerSuivi = async (m, suivi, extra) => {
-        try { const r = await serveurMails(Object.assign({ action: 'suivre', id: m.id, suivi }, extra || {})); Object.assign(m, r.mail); rendre(); }
+        try { const r = await serveurMails(Object.assign({ action: 'suivre', id: m.id, suivi }, extra || {})); Object.assign(m, r.mail); rendre(); if (modale && modale.m === m) modale.afficher(m); }
         catch (e) { alert('Mail non mis à jour : ' + e.message); }
       };
       const ouvrirDossier = async (ref, bouton) => {
@@ -1816,7 +1816,9 @@
       };
       const detail = (m, cible) => {
         cible.replaceChildren(el('div', { style: 'font-size:12px;color:#64748b;padding:8px 0' }, 'Lecture du mail…'));
+        cible.dataset.mail = m.id;
         serveurMails({ action: 'lire', id: m.id }).then((r) => {
+          if (cible.dataset.mail !== m.id) return;   // on est passé à un autre mail entre-temps
           const x = r.mail, a = x.analyse || {}, cl = a.client || {}, ech = a.echange || {};
           const ligne = (lib, val) => val ? el('div', { style: 'font-size:12.5px;margin:2px 0' }, el('b', { style: 'color:#334155' }, lib + ' : '), String(val)) : '';
           const btn = (t, f, fort) => el('button', { type: 'button', class: 'btn', style: fort ? 'background:#111a66;color:#fff;border-color:#111a66' : '', onclick: (e) => { e.stopPropagation(); f(e.currentTarget); } }, t);
@@ -1824,7 +1826,7 @@
           cible.replaceChildren(el('div', { style: 'border-top:1px solid #e2e8f0;padding:10px 0 4px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px' },
             el('div', {},
               el('div', { style: 'font-size:12px;color:#64748b;margin-bottom:6px' }, 'De : ' + x.de + (x.cc ? ' · Cc : ' + x.cc : '') + ' — reçu sur ' + x.boite),
-              el('div', { style: 'white-space:pre-wrap;font-size:13px;line-height:1.45;max-height:260px;overflow:auto;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px' }, x.texte || '(mail sans texte)'),
+              el('div', { style: 'white-space:pre-wrap;font-size:13px;line-height:1.45;max-height:calc(90vh - 190px);overflow:auto;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px' }, x.texte || '(mail sans texte)'),
               (x.pieces || []).length ? el('div', { style: 'font-size:12px;color:#475569;margin-top:6px' }, '📎 ' + x.pieces.map((p) => p.nom).join(', ')) : ''),
             el('div', {},
               a.resume ? el('div', { style: 'font-size:13px;font-weight:600;margin-bottom:6px' }, a.resume) : el('div', { style: 'font-size:12.5px;color:#64748b' }, 'Pas encore d\'analyse.'),
@@ -1851,11 +1853,52 @@
                 x.etat === 'analyse' || x.etat === 'erreur' ? btn('Réanalyser', async (b) => { try { await serveurMails({ action: 'reanalyser', id: m.id }); m.etat = 'a_analyser'; rendre(); } catch (e) { b.textContent = e.message; } }) : ''))));
         }).catch((e) => cible.replaceChildren(el('div', { class: 'rien err' }, e.message)));
       };
+      /* Mail ouvert dans une fenêtre sur 90 % de l'écran (11/12/2026, Guillaume) au lieu d'un dépliement dans la liste.
+         Échap ou clic hors de la fenêtre pour fermer ; ← → (ou les flèches de l'en-tête) pour passer au mail voisin de la liste. */
+      let modale = null;
+      const fermerModale = () => { if (!modale) return; modale.fond.remove(); document.removeEventListener('keydown', modale.touches, true); modale = null; ouvert = ''; rendre(); };
+      const ouvrirModale = (m) => {
+        if (!modale) {
+          const corps = el('div', { style: 'flex:1;min-height:0;overflow:auto;padding:4px 22px 18px' });
+          const tete = el('div', { style: 'display:flex;align-items:center;gap:10px;padding:14px 22px 10px;border-bottom:1px solid #e2e8f0' });
+          const boite = el('div', { style: 'width:90vw;height:90vh;background:#fff;border-radius:14px;box-shadow:0 24px 60px rgba(15,23,42,.35);display:flex;flex-direction:column;overflow:hidden;font-family:Manrope,system-ui,-apple-system,\'Segoe UI\',Arial,sans-serif;font-size:14px;color:#0f172a', onclick: (e) => e.stopPropagation() }, tete, corps);
+          const fond = el('div', { style: 'position:fixed;inset:0;z-index:2147483000;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center', onclick: fermerModale }, boite);
+          modale = { fond, tete, corps, m: null };
+          modale.voisin = (pas) => { const l = (donnees.mails || []).filter(garde); const i = l.findIndex((z) => z.id === modale.m.id); const v = l[i + pas]; if (v) modale.afficher(v); };
+          modale.touches = (e) => {
+            if (!modale) return;
+            const saisie = /^(INPUT|TEXTAREA|SELECT)$/.test((e.composedPath()[0] || {}).tagName || '');
+            if (e.key === 'Escape' && !saisie) { e.preventDefault(); e.stopPropagation(); fermerModale(); }
+            else if (!saisie && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); modale.voisin(e.key === 'ArrowRight' ? 1 : -1); }
+          };
+          modale.afficher = (mm) => {
+            modale.m = mm; ouvert = mm.id;
+            const l = (donnees.mails || []).filter(garde); const i = l.findIndex((z) => z.id === mm.id);
+            const ste = (mm.analyse && mm.analyse.societe && STES[mm.analyse.societe]) ? mm.analyse.societe : mm.societe;
+            const coul = STES[ste] ? STES[ste].c || STES[ste] : '#56608a';
+            const nav = (t, pas, ok) => el('button', { type: 'button', class: 'btn', title: pas < 0 ? 'Mail précédent (←)' : 'Mail suivant (→)', disabled: ok ? undefined : 'disabled', onclick: () => modale.voisin(pas) }, t);
+            modale.tete.replaceChildren(
+              el('span', { style: 'font-size:11px;font-weight:700;color:#fff;border-radius:5px;padding:3px 8px;background:' + (typeof coul === 'string' ? coul : '#56608a') }, ste || '—'),
+              el('div', { style: 'flex:1;min-width:0' }, el('div', { style: 'font-size:16px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, mm.objet || '(sans objet)'),
+                el('div', { style: 'font-size:12.5px;color:#64748b' }, nomDe(mm.de) + ' · ' + (() => { const t = new Date(mm.recu); return isNaN(t) ? '' : t.toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' }); })())),
+              pastille(mm),
+              i >= 0 ? el('span', { style: 'font-size:12px;color:#64748b;white-space:nowrap' }, (i + 1) + ' / ' + l.length) : '',
+              nav('‹', -1, i > 0), nav('›', 1, i >= 0 && i < l.length - 1),
+              el('button', { type: 'button', class: 'btn', title: 'Fermer (Échap)', style: 'font-size:16px;line-height:1;padding:4px 10px', onclick: fermerModale }, '✕'));
+            modale.corps.scrollTop = 0;
+            detail(mm, modale.corps);
+            rendre();
+          };
+          (zone.getRootNode() instanceof ShadowRoot ? zone.getRootNode() : document.body).appendChild(fond);
+          document.addEventListener('keydown', modale.touches, true);
+        }
+        modale.afficher(m);
+      };
       const rendre = () => {
         const mails = (donnees.mails || []).filter(garde);
         const compter = (f) => (donnees.mails || []).filter(f).length;
         const puces = [['a_traiter', 'À traiter', compter((m) => m.suivi === 'a_traiter' && (m.analyse || {}).verdict !== 'demarchage')], ['traite', 'Traités', compter((m) => m.suivi === 'traite')], ['demarchage', 'Démarchage', compter((m) => (m.analyse || {}).verdict === 'demarchage' || m.suivi === 'ignore')], ['tous', 'Tous', (donnees.mails || []).length]]
-          .map(([k, t, c]) => el('button', { type: 'button', style: 'font:inherit;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;cursor:pointer;border:1px solid ' + (filtreMails === k ? '#111a66;background:#111a66;color:#fff' : '#cbd5e1;background:#fff;color:#334155'), onclick: () => { filtreMails = k; ouvert = ''; rendre(); } }, t + ' ' + c));
+          .map(([k, t, c]) => el('button', { type: 'button', style: 'font:inherit;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;cursor:pointer;border:1px solid ' + (filtreMails === k ? '#111a66;background:#111a66;color:#fff' : '#cbd5e1;background:#fff;color:#334155'), onclick: () => { filtreMails = k; rendre(); } }, t + ' ' + c));
         const etatBoites = Object.entries(donnees.boites || {}).filter(([, b]) => b.erreur).map(([adr, b]) => adr + ' : ' + b.erreur);
         const comptes = Object.entries(donnees.comptes || {}).map(([c, x]) => c + ' ' + quand(new Date(x.dernier * 1000).toISOString())).join(' · ');
         const releve = donnees.releve && donnees.releve.dernier ? 'Boîtes relevées à ' + quand(new Date(donnees.releve.dernier * 1000).toISOString()) : 'Boîtes jamais relevées';
@@ -1867,16 +1910,13 @@
         const liste = el('div', {}, mails.length ? mails.map((m) => {
           const ste = (m.analyse && m.analyse.societe && STES[m.analyse.societe]) ? m.analyse.societe : m.societe;
           const coul = STES[ste] ? STES[ste].c || STES[ste] : '#56608a';
-          const ligneM = el('div', { style: 'display:grid;grid-template-columns:44px 52px minmax(0,1.1fr) minmax(0,2fr) auto;gap:10px;align-items:center;padding:7px 4px;border-top:1px solid #eef2f7;cursor:pointer;' + (ouvert === m.id ? 'background:#f8fafc' : ''), onclick: () => { ouvert = ouvert === m.id ? '' : m.id; rendre(); } },
+          const ligneM = el('div', { style: 'display:grid;grid-template-columns:44px 52px minmax(0,1.1fr) minmax(0,2fr) auto;gap:10px;align-items:center;padding:7px 4px;border-top:1px solid #eef2f7;cursor:pointer;' + (ouvert === m.id ? 'background:#f8fafc' : ''), onclick: () => ouvrirModale(m) },
             el('span', { style: 'font-size:10.5px;font-weight:700;color:#fff;text-align:center;border-radius:5px;padding:2px 0;background:' + (typeof coul === 'string' ? coul : '#56608a') }, ste || '—'),
             el('span', { style: 'font-size:12px;color:#64748b;font-variant-numeric:tabular-nums' }, quand(m.recu)),
             el('span', { style: 'font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', title: m.de }, nomDe(m.de)),
             el('span', { style: 'font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', title: m.objet }, el('span', { style: 'color:#0f172a' }, m.objet || '(sans objet)'), el('span', { style: 'color:#94a3b8' }, ' — ' + ((m.analyse && m.analyse.resume) || m.extrait || ''))),
             pastille(m));
-          const box = el('div');
-          const bloc = el('div', {}, ligneM, box);
-          if (ouvert === m.id) detail(m, box);
-          return bloc;
+          return ligneM;
         }) : el('div', { style: 'font-size:13px;color:#64748b;padding:14px 4px' }, filtreMails === 'a_traiter' ? 'Aucun mail à traiter.' : 'Aucun mail ici.'));
         zone.replaceChildren(tete, alerte, liste);
       };
