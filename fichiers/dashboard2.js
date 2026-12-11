@@ -1254,7 +1254,9 @@
       el('div', { class: 'hamb-l' }, el('span', {}, 'Graphiques'), el('div', { class: 'seg', title: 'Style des graphiques' }, [['moderne', 'Moderne'], ['classique', 'Classique']].map(([v, t]) => el('button', { 'aria-pressed': String(style === v), onclick: () => { if (style === v) return; style = v; try { localStorage.setItem(CLE_STYLE, v); } catch (e) {} dessiner(); } }, t)))),
       el('div', { class: 'hamb-l' }, el('span', {}, 'Largeur des blocs'), el('div', { class: 'seg', title: 'Largeur de chaque bloc' }, [['1', 'Pleine', 'Un bloc par ligne'], ['2', '½', 'Deux blocs par ligne'], ['3', '⅓', 'Trois blocs par ligne'], ['4', '¼', 'Quatre blocs par ligne']].map(([v, t, info]) => el('button', { 'aria-pressed': String(largeur === v), title: info, onclick: () => { if (largeur === v) return; largeur = v; try { localStorage.setItem(CLE_LARGEUR, v); } catch (e) {} dessiner(); } }, t)))),
       profil.structures.length ? el('div', { class: 'hamb-l' }, el('span', {}, 'Société'), sSte) : null,
-      el('div', { class: 'hamb-b' }, bPerso, bMaj)) : null;
+      el('div', { class: 'hamb-b' }, bPerso, bMaj),
+      // 11/12/2026 : le V2 remplace le tableau de bord d'Ulyss ; l'ancien reste accessible ici, pour une consultation.
+      el('div', { class: 'hamb-b' }, el('button', { class: 'btn', title: 'Afficher une fois le tableau de bord d\'origine d\'Ulyss', onclick: () => { try { sessionStorage.setItem(CLE_ANCIEN, '1'); } catch (x) {} location.href = '/dashboard'; } }, 'Tableau de bord d\'origine d\'Ulyss'))) : null;
     const hamb = el('div', { class: 'hamb' }, el('button', { class: 'hamb-btn' + (menuHamb ? ' ouvert' : ''), 'aria-label': 'Réglages du tableau de bord', 'aria-expanded': String(menuHamb), title: 'Réglages : recherche, affichage, société, personnaliser, actualiser', onclick: (e) => { e.stopPropagation(); menuHamb = !menuHamb; dessiner(); if (menuHamb) { const c = ecran.shadowRoot.querySelector('.hamb-p .cherche'); if (c) c.focus(); } } }, el('i', {}), el('i', {}), el('i', {}), actif ? el('b', { class: 'hamb-pt', title: choix.ste ? 'Société filtrée' : 'Recherche en cours' }) : null), panneau);
     const tete = el('div', { class: 'haut' },
       el('div', {}, el('h1', { title: infoLecture }, 'Tableau de bord', utilisateur ? el('span', { class: 'qui', title: 'Connecté à Ulyss : ' + utilisateur + '\n' + infoLecture }, utilisateur) : null), alerteTableau ? el('div', { style: 'color:#b42318;font-size:12.5px;font-weight:600;margin-top:4px' }, alerteTableau) : null),
@@ -1318,6 +1320,31 @@
   let attenteResize = null;
   function reDessin() { clearTimeout(attenteResize); attenteResize = setTimeout(() => { if (ecran) dessiner(); }, 250); }
   function demonter() { if (veille) { veille.disconnect(); veille = null; } window.removeEventListener('resize', caler); window.removeEventListener('resize', reDessin); if (ecran) { ecran.remove(); ecran = null; if (window.__extUlyssPlacerVersion) setTimeout(window.__extUlyssPlacerVersion, 0); } const e = document.getElementById(ID_ENTREE); if (e) e.classList.remove('active'); }
+  /*
+   * 11/12/2026, 11 h 39 (Guillaume) : « le bouton dashboard V2 vienne remplacer le dashboard initial d'Ulyss… quand les gens
+   * ouvrent Ulyss, ils tombent directement sur le dashboard V2 ». Sur /dashboard (page d'accueil d'Ulyss), le V2 s'ouvre
+   * d'office ; le lien « Dashboard » de la barre latérale ouvre le V2 ; l'entrée « Dashboard V2 » séparée est masquée.
+   * Ancien tableau de bord : menu ☰ du V2 → « Tableau de bord d'origine d'Ulyss » (une fois, mémoire de l'onglet).
+   * Uniquement pour les postes où le module Dashboard V2 est actif (le script s'arrête avant sinon).
+   */
+  const CLE_ANCIEN = 'ext-ulyss-dashboard-ancien';
+  const estAccueil = () => /^\/(dashboard\/?)?$/.test(location.pathname);
+  function remplacerAccueil() {
+    if (!estAccueil() || location.hash === ANCRE) return;
+    let ancien = false; try { ancien = sessionStorage.getItem(CLE_ANCIEN) === '1'; if (ancien) sessionStorage.removeItem(CLE_ANCIEN); } catch (x) {}
+    if (ancien) { vuAncien = location.pathname + location.search; return; }
+    if (vuAncien === location.pathname + location.search) return;   // ancien demandé : on le laisse tant qu'on reste sur cette page
+    history.replaceState(history.state, '', location.pathname + location.search + ANCRE);
+  }
+  let vuAncien = '';
+  function brancherLienDashboard() {
+    const zone = document.querySelector('#global-sidebar .discret-scroll') || document.getElementById('global-sidebar');
+    const lien = zone && [...zone.querySelectorAll(':scope > a.sidebar-link')].find((a) => /^\/dashboard\/?(\?|$)/.test(a.getAttribute('href') || ''));
+    if (!lien || lien.dataset.extV2) return;
+    lien.dataset.extV2 = '1'; lien.title = 'Dashboard (Dashboard V2 de l\'Extension Ulyss)';
+    lien.addEventListener('click', (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return; e.preventDefault(); e.stopPropagation(); vuAncien = ''; if (location.hash !== ANCRE) history.pushState(history.state, '', location.pathname + location.search + ANCRE); suivreAdresse(); const v = document.getElementById(ID_ENTREE); if (v) v.classList.remove('active'); lien.classList.add('active'); }, true);
+    const v2 = document.getElementById(ID_ENTREE); if (v2) v2.style.display = 'none';
+  }
   function suivreAdresse() { if (location.hash === ANCRE) { monter(); const e = document.getElementById(ID_ENTREE); if (e) e.classList.add('active'); } else if (ecran) demonter(); }
   /** Entrée de la barre latérale, juste sous « Dashboard ». */
   function insererEntree() {
@@ -1334,10 +1361,10 @@
     zone.addEventListener('click', (e) => { const a = e.target.closest && e.target.closest('a.sidebar-link'); if (a && a.id !== ID_ENTREE && ecran) { if (!/^ext-ulyss-/.test(a.id)) history.replaceState(history.state, '', location.pathname + location.search); demonter(); } }, true);
   }
   if (window.__extUlyssDashboard2Essai) Object.assign(window.__extUlyssDashboard2Essai, { lireBloc });
-  const poser = () => { insererEntree(); suivreAdresse(); };
+  const poser = () => { insererEntree(); brancherLienDashboard(); remplacerAccueil(); suivreAdresse(); };
   document.addEventListener('turbo:load', poser);
   window.addEventListener('hashchange', suivreAdresse); window.addEventListener('popstate', suivreAdresse);
   let prevu = false;
-  (window.__extUlyssSurveiller || ((f, o) => new MutationObserver(f).observe(document.documentElement, o && o.attributs ? { childList: true, subtree: true, attributes: true, attributeFilter: o.attributs } : { childList: true, subtree: true })))(() => { if (prevu) return; prevu = true; requestAnimationFrame(() => { prevu = false; insererEntree(); }); });
+  (window.__extUlyssSurveiller || ((f, o) => new MutationObserver(f).observe(document.documentElement, o && o.attributs ? { childList: true, subtree: true, attributes: true, attributeFilter: o.attributs } : { childList: true, subtree: true })))(() => { if (prevu) return; prevu = true; requestAnimationFrame(() => { prevu = false; insererEntree(); brancherLienDashboard(); }); });
   poser();
 })();
