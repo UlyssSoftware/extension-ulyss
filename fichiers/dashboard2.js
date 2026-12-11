@@ -1531,7 +1531,12 @@
           const email = propre(cl2.email || ex.email || ((x.de || '').match(/<([^>]+)>/) || [])[1] || (/@/.test(x.de || '') ? x.de : ''));
           const tel = String(cl2.telephone || ex.telephone || '').replace(/\D/g, '').replace(/^(33|0033)/, '0').replace(/(\d\d)(?=\d)/g, '$1 ');
           infoDossier.textContent = 'Recherche des dossiers du client…';
-          dossiersDuClient(email, tel, propre(cl2.nom || '')).then((liste) => {
+          // La lettre du numéro donne la société (DGT·F = Fraisseix, ·L = LDL, ·B = Bardon) : on ne garde que les dossiers de
+          // la société de la boîte qui a reçu le mail (ou de l'analyse), s'il y en a.
+          const lettre = { FRA: 'F', LDL: 'L', BD: 'B' }[m.societe] || { FRA: 'F', LDL: 'L', BD: 'B' }[a.societe] || '';
+          dossiersDuClient(email, tel, propre(cl2.nom || '')).then((tous) => {
+            const memeSte = lettre ? tous.filter((r) => new RegExp('^DGT[CD]' + lettre, 'i').test(r.ref)) : tous;
+            const liste = memeSte.length ? memeSte : tous;
             if (!liste.length) { infoDossier.textContent = 'Aucun dossier trouvé pour ce client : indiquez le numéro.'; infoDossier.style.color = '#b45309'; return; }
             const choisir = (r) => { refIn.value = r.ref; charger(); };
             if (liste.length === 1) { infoDossier.textContent = ''; choisir(liste[0]); zoneCandidats.replaceChildren(el('div', { style: 'color:#64748b' }, 'Seul dossier trouvé pour ce client (par ' + (email ? 'e-mail' : tel ? 'téléphone' : 'nom') + ').')); return; }
