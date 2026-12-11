@@ -1672,6 +1672,7 @@
         const expediteur = adresseDe(x.de);
         const aIn = champ(transfert ? '' : expediteur, transfert ? 'adresse du destinataire' : '');
         const ccIn = champ('', 'facultatif — plusieurs adresses séparées par des virgules');
+        const cciIn = champ('', 'copie cachée, facultatif — invisible des autres destinataires');
         const autresCc = [...new Set(String(x.cc || '').split(/[,;]/).map(adresseDe).filter((z) => z && z !== expediteur && z !== String(x.boite).toLowerCase()))];
         const tous = !transfert && autresCc.length ? el('button', { type: 'button', class: 'btn', style: 'font-size:12px;padding:2px 8px', onclick: (e) => { ccIn.value = [ccIn.value].concat(autresCc).filter(Boolean).join(', '); e.currentTarget.remove(); } }, 'Répondre à tous (+' + autresCc.length + ')') : '';
         const brut = String(x.objet || '');
@@ -1719,7 +1720,7 @@
           arme = false; envoyer.disabled = true; envoyer.textContent = 'Envoi…'; retour.style.color = '#64748b'; retour.textContent = 'Envoi du mail…';
           let r;
           try {
-            r = await serveurMails({ action: 'envoyer', id: m.id, mode, a: aIn.value, cc: ccIn.value, objet: objet.value, texte: message.value, pieces: choisies, traiter: traiterCase.checked && x.suivi !== 'traite' });
+            r = await serveurMails({ action: 'envoyer', id: m.id, mode, a: aIn.value, cc: ccIn.value, cci: cciIn.value, objet: objet.value, texte: message.value, pieces: choisies, traiter: traiterCase.checked && x.suivi !== 'traite' });
           } catch (e) {
             retour.textContent = '✖ Mail non envoyé : ' + e.message; retour.style.color = '#b91c1c';
             envoyer.disabled = false; envoyer.textContent = transfert ? 'Transférer' : 'Envoyer la réponse'; envoyer.style.background = envoyer.style.borderColor = '#111a66';
@@ -1727,7 +1728,7 @@
           }
           Object.assign(m, r.mail);
           const ev = r.envoi || {};
-          const bilan = ['✔ ' + (transfert ? 'Transféré' : 'Réponse envoyée') + ' à ' + ev.a.concat(ev.cc || []).join(', ') + (ev.pieces && ev.pieces.length ? ' avec ' + ev.pieces.length + ' pièce(s)' : ''),
+          const bilan = ['✔ ' + (transfert ? 'Transféré' : 'Réponse envoyée') + ' à ' + ev.a.concat(ev.cc || []).join(', ') + (ev.cci && ev.cci.length ? ' (+ ' + ev.cci.length + ' en Cci)' : '') + (ev.pieces && ev.pieces.length ? ' avec ' + ev.pieces.length + ' pièce(s)' : ''),
             ev.copie ? 'copie dans « ' + ev.copie.replace(/^INBOX[./]/, '') + ' »' : '⚠ copie dans « Envoyés » non déposée',
             ev.fil === false ? '⚠ Brevo a refusé les en-têtes de fil : la réponse arrivera comme un nouveau fil chez le client' : '',
             r.mail.suivi === 'traite' ? 'mail marqué traité' + (r.mail.rangement === 'fait' ? ' et rangé' : r.mail.rangement === 'a_faire' ? ' (rangement au prochain relevé)' : '') : ''].filter(Boolean);
@@ -1740,7 +1741,7 @@
             const quand = new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'medium' });
             const temoin = (transfert ? 'Transfert envoyé le ' : 'Réponse envoyée le ') + quand;
             const texteU = messageUlyss([
-              { titre: '', lignes: [temoin, 'De : ' + x.boite + ' (' + ste + ')', 'À : ' + ev.a.join(', ') + (ev.cc && ev.cc.length ? ' · Cc : ' + ev.cc.join(', ') : ''), 'Objet : ' + objet.value]
+              { titre: '', lignes: [temoin, 'De : ' + x.boite + ' (' + ste + ')', 'À : ' + ev.a.join(', ') + (ev.cc && ev.cc.length ? ' · Cc : ' + ev.cc.join(', ') : '') + (ev.cci && ev.cci.length ? ' · Cci : ' + ev.cci.join(', ') : ''), 'Objet : ' + objet.value]
                 .concat(ev.pieces && ev.pieces.length ? ['Pièces jointes : ' + ev.pieces.join(', ')] : []) },
               { titre: 'Message', lignes: String(message.value).replace(/\r/g, '').split('\n').map((z) => z.trimEnd()) },
             ]);
@@ -1762,7 +1763,7 @@
         const ligneF = (lib, ...enfants) => el('div', { style: 'display:grid;grid-template-columns:110px minmax(0,1fr);gap:8px;align-items:start;margin:6px 0' }, el('div', { style: 'font-size:12.5px;font-weight:600;color:#334155;padding-top:6px' }, lib), el('div', {}, ...enfants));
         const panneau = el('div', { style: 'margin-top:10px;padding:10px 12px;border:1px solid #c7d2fe;border-radius:10px;background:#f8faff' },
           el('div', { style: 'font-size:13px;font-weight:700;color:#111a66;margin-bottom:4px' }, (transfert ? 'Transférer' : 'Répondre') + ' — depuis ' + x.boite + ' (' + ste + ')'),
-          ligneF('À', aIn), ligneF('Cc', el('div', { style: 'display:flex;gap:6px;align-items:center' }, ccIn, tous)), ligneF('Objet', objet), ligneF('Message', message,
+          ligneF('À', aIn), ligneF('Cc', el('div', { style: 'display:flex;gap:6px;align-items:center' }, ccIn, tous)), ligneF('Cci', cciIn), ligneF('Objet', objet), ligneF('Message', message,
             el('div', { style: 'font-size:11.5px;color:#64748b;margin-top:3px' }, 'Ajoutés automatiquement sous votre texte : signature ' + ste + ' (logo, téléphone, adresse) puis le message d\'origine ' + (transfert ? 'transféré' : 'cité') + '.')),
           ligneF('Pièces jointes', zonePj), ligneF('Après l\'envoi', el('div', { style: 'padding-top:4px;display:grid;gap:3px' }, optVerser, optTraiter)),
           el('div', { style: 'display:flex;gap:6px;margin-top:8px' }, envoyer, annuler), retour);
