@@ -1099,6 +1099,52 @@
        * <trajet> » avec le mail joint. Chaque étape est relue dans Ulyss ; à la première étape non confirmée, tout s'arrête et le
        * journal dit ce qui a déjà été créé. Rien n'est jamais supprimé.
        */
+      /*
+       * Mise en forme du message versé dans Ulyss (11/12/2026, Guillaume : « plus propre, avec des retours à la ligne »).
+       * Ulyss affiche le texte avec simple_format : un retour = saut de ligne, mais deux retours = nouveau paragraphe SANS
+       * espace visible. Une ligne vide s'obtient donc avec une espace insécable seule sur sa ligne (VIDE).
+       * Le mail d'origine est nettoyé : lignes recollées (coupures de la messagerie), partie citée retirée (« Le … a écrit : »,
+       * lignes « > »), lignes vides en trop supprimées. Le mail complet reste dans le .eml joint.
+       */
+      const VIDE = ' ';
+      const SEP = '────────────────────';
+      const nettoyerMail = (texte) => {
+        let l = String(texte || '').replace(/\r/g, '').split('\n').map((z) => z.replace(/\s+$/, ''));
+        // Coupe à la partie citée : « Le … a écrit : » (parfois sur deux lignes), « -----Original Message----- », « De : … » + « Envoyé : … »
+        for (let i = 0; i < l.length; i++) {
+          const deux = l[i] + ' ' + (l[i + 1] || '');
+          if (/^\s*(Le|On)\s.{4,160}(a écrit|wrote)\s*:?\s*$/i.test(l[i]) || /^\s*(Le|On)\s.{4,200}(a écrit|wrote)\s*:\s*$/i.test(deux)
+            || /^\s*-{2,}\s*(Original Message|Message d'origine|Message transféré|Forwarded message)/i.test(l[i])
+            || (/^\s*(De|From)\s*:/i.test(l[i]) && /^\s*(Envoyé|Sent|Date)\s*:/i.test(l[i + 1] || ''))
+            || (/^\s*>/.test(l[i]) && l.slice(i, i + 3).every((z) => /^\s*>|^\s*$/.test(z)))) { l = l.slice(0, i); break; }
+        }
+        // Recolle les lignes d'un même paragraphe coupées par la messagerie (ligne longue qui ne finit pas une phrase).
+        const out = [];
+        l.forEach((z) => {
+          const t = z.trim(), prec = out.length ? out[out.length - 1] : '';
+          if (t && prec && prec.length >= 45 && !/[.!?:;]$/.test(prec) && /^[a-zà-ÿ0-9(«"']/.test(t)) out[out.length - 1] = prec + ' ' + t;
+          else out.push(t);
+        });
+        // Lignes vides : une seule à la suite, aucune en tête ni en fin.
+        const res = [];
+        out.forEach((z) => { if (!z && (!res.length || !res[res.length - 1])) return; res.push(z); });
+        while (res.length && !res[res.length - 1]) res.pop();
+        return res;
+      };
+      /* Assemble des rubriques { titre, lignes[] } en un texte lisible dans Ulyss. */
+      const messageUlyss = (rubriques, limite = 6000) => {
+        const lignes = [];
+        rubriques.filter((r) => r && r.lignes && r.lignes.filter(Boolean).length).forEach((r, i) => {
+          if (i) lignes.push(VIDE);
+          if (r.separateur) lignes.push(SEP);
+          if (r.titre) lignes.push(r.titre.toUpperCase());
+          r.lignes.forEach((z) => lignes.push(z === '' ? VIDE : z));
+        });
+        let t = lignes.join('\n');
+        if (t.length > limite) t = t.slice(0, limite - 60).replace(/\n[^\n]*$/, '') + '\n[…tronqué : le mail complet est dans la pièce jointe]';
+        return t;
+      };
+      const enteteMail = (x, date) => ['De : ' + (x.de || '').replace(/\s+/g, ' ').trim(), 'Reçu le : ' + date + (x.boite ? ' sur ' + x.boite : ''), 'Objet : ' + (x.objet || '')];
       const STRUCT_ID = { FRA: '1', LDL: '2', BD: '3', FLS: '4' };
       const COMMERCIAL_DEF = { FRA: 'Sylvain CHALARD', LDL: 'Geoffrey JACQUET', BD: 'Geoffrey JACQUET' };
       const CIV = { 'M.': 'male', 'Mme.': 'female', 'Me.': 'other', 'M. et Mme.': 'both' };
@@ -1193,10 +1239,13 @@
         const date = (() => { const t = new Date(x.recu || m.recu); return isNaN(t) ? '' : t.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }); })();
         const fMsg = el('textarea', { rows: 8, style: champ + ';width:100%;resize:vertical;line-height:1.4' });
         const remarques = (a.inventaire || []).filter((i) => i.remarque).map((i) => i.designation + ' : ' + i.remarque);
-        let corps = [d0.instructions ? 'SYNTHÈSE\n' + d0.instructions : (a.resume || ''), fGm.checked ? 'PASSAGE EN GARDE-MEUBLE' + (d0.relivraison_debut ? '\nRelivraison : ' + d0.relivraison_debut + (d0.relivraison_fin && d0.relivraison_fin !== d0.relivraison_debut ? ' → ' + d0.relivraison_fin : '') : '') + (d0.duree_gm ? '\nDurée annoncée : ' + d0.duree_gm : '') : '',
-          remarques.length ? 'REMARQUES INVENTAIRE\n' + remarques.join('\n') : '', !telOk ? 'Téléphone absent du mail : 06 00 00 00 00 saisi provisoirement.' : '',
-          'MAIL D\'ORIGINE — reçu le ' + date + ' sur ' + (x.boite || '') + ' de ' + (x.de || '') + '\nObjet : ' + (x.objet || '') + '\n\n' + (x.texte || '')].filter(Boolean).join('\n\n');
-        if (corps.length > 6000) corps = corps.slice(0, 5990) + '\n[…tronqué]';
+        const corps = messageUlyss([
+          { titre: 'Synthèse', lignes: [d0.instructions || a.resume || ''] },
+          { titre: 'Passage en garde-meuble', lignes: fGm.checked ? [d0.relivraison_debut ? 'Relivraison : ' + d0.relivraison_debut + (d0.relivraison_fin && d0.relivraison_fin !== d0.relivraison_debut ? ' → ' + d0.relivraison_fin : '') : 'Relivraison : date à préciser', d0.duree_gm ? 'Durée annoncée : ' + d0.duree_gm : ''].filter(Boolean) : [] },
+          { titre: 'Remarques inventaire', lignes: remarques.map((z) => '• ' + z) },
+          { titre: 'À vérifier', lignes: !telOk ? ['• Téléphone absent du mail : 06 00 00 00 00 saisi provisoirement.'] : [] },
+          { titre: 'Mail d\'origine', separateur: true, lignes: enteteMail(x, date).concat(['']).concat(nettoyerMail(x.texte)) },
+        ]);
         fMsg.value = corps;
         const fJoindre = coche(true);
         // --- Boutons et journal
@@ -1464,9 +1513,11 @@
         const ech = a.echange || {};
         const estSav = a.verdict === 'sav';
         const date = (() => { const t = new Date(x.recu || m.recu); return isNaN(t) ? '' : t.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }); })();
-        const origine = '\n\n——— Mail d\'origine ———\nDe : ' + (x.de || '') + '\nReçu le : ' + date + ' sur ' + (x.boite || '') + '\nObjet : ' + (x.objet || '') + '\n\n' + (x.texte || '');
-        let corps = [ech.message || a.resume || '', (ech.actions || []).length ? 'À faire : ' + ech.actions.join(' ; ') : ''].filter(Boolean).join('\n') + origine;
-        if (corps.length > 6000) corps = corps.slice(0, 5990) + '\n[…tronqué]';
+        const corps = messageUlyss([
+          { titre: 'Résumé', lignes: [ech.message || a.resume || ''] },
+          { titre: 'À faire', lignes: (ech.actions || []).map((z) => '• ' + z) },
+          { titre: 'Mail d\'origine', separateur: true, lignes: enteteMail(x, date).concat(['']).concat(nettoyerMail(x.texte)) },
+        ]);
         const champ = 'width:100%;box-sizing:border-box;font:inherit;font-size:13px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px';
         const type = el('select', { style: champ + ';width:auto' }, el('option', { value: 'communication_requests' }, 'Échange client'), el('option', { value: 'after_sales_requests' }, 'Demande de SAV'));
         type.value = estSav ? 'after_sales_requests' : 'communication_requests';
