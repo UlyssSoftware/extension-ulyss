@@ -1777,6 +1777,7 @@
         const date = (() => { const t = new Date(x.recu || m.recu); return isNaN(t) ? '' : t.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }); })();
         const corps = messageUlyss([
           { titre: 'Résumé', lignes: [ech.message || a.resume || ''] },
+          { titre: 'Note du bureau', lignes: x.note_bureau ? [x.note_bureau + (x.note_bureau_par ? ' (' + x.note_bureau_par + ')' : '')] : [] },
           // L'échange client est lui-même la trace dans le dossier : pas d'action « consigner l'échange » (Guillaume, 11/12).
           { titre: 'À faire', lignes: actionsUtiles(ech.actions).map((z) => '• ' + z) },
           { titre: 'Mail d\'origine', separateur: true, lignes: enteteMail(x, date).concat(['']).concat(nettoyerMail(x.texte)) },
@@ -1841,6 +1842,7 @@
           }
           return res;
         };
+        const noteDansMessage = () => !!x.note_bureau && message.value.indexOf(x.note_bureau.slice(0, 80)) >= 0;
         const texteRange = (r) => r.ok.length ? ' ; documents rangés : ' + r.ok.join(', ') : '';
         const zoneCandidats = el('div', { style: 'font-size:12.5px;margin-top:4px' });
         const retour = el('div', { style: 'font-size:12.5px;margin-top:8px' });
@@ -1889,7 +1891,7 @@
               let termineOk = docsOk && !rg.ko.length;
               if (docsOk && noteSeule && !exist.sav) { try { termineOk = await passerTermine(exist.contrat, 'communication_requests', exist.url.split('/').pop()); } catch (e) { termineOk = false; } }
               const quoi = 'Mail ajouté ' + (exist.sav ? 'à la demande de SAV' : 'à l\'échange client') + ' « ' + (exist.sujet || '') + ' » de ' + dossier.ref + (noteSeule && termineOk ? ' (échange passé en « Terminé »)' : '') + texteRange(rg) + (rg.ko.length ? ' ; NON RANGÉ : ' + rg.ko.join(' ; ') : '');
-              await serveurMails({ action: 'suivre', id: m.id, suivi: termineOk ? 'traite' : 'a_traiter', dossier: { ref: dossier.ref, id: Number(dossier.id) }, echange: exist.url,
+              await serveurMails({ action: 'suivre', id: m.id, suivi: termineOk ? 'traite' : 'a_traiter', dossier: { ref: dossier.ref, id: Number(dossier.id) }, echange: exist.url, note_bureau_versee: noteDansMessage() ? 1 : undefined,
                 note: (termineOk ? '' : 'À VÉRIFIER : ' + (docsOk ? 'échange pas passé en « Terminé »' : 'pièces retrouvées ' + ajouterMessage.docs + ' sur ' + fichiers.length) + ' — ') + quoi + ' le ' + new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) + ' (' + location.origin + url + ')' }).then((r) => Object.assign(m, r.mail)).catch(() => {});
               envoyer.textContent = 'Envoyé';
               if (termineOk) { await traiterFil(m); await terminer('✔ ' + quoi + (fichiers.length ? ', mail joint' + (fichiers.length > 1 ? ' + ' + (fichiers.length - 1) + ' pièce(s)' : '') : '') + ' — mail passé en « Traité »', url); }
@@ -1905,7 +1907,7 @@
             if (noteSeule) { retour.textContent = 'Passage de l\'échange en « Terminé »…'; try { termineOk = await passerTermine(dossier.id, chemin, res.id); } catch (e) { termineOk = false; } }
             const quoi = (chemin === 'after_sales_requests' ? 'Demande de SAV' : 'Échange client') + ' créé' + (chemin === 'after_sales_requests' ? 'e' : '') + ' dans ' + dossier.ref + (noteSeule && termineOk ? ' et passé en « Terminé »' : '') + texteRange(rg);
             const manque = [!sujetOk ? 'sujet non retrouvé à la relecture' : '', !docOk ? 'documents joints non retrouvés (' + res.nbDocs + ' sur ' + res.attendus + ')' : '', !termineOk ? 'échange créé mais pas passé en « Terminé » (à faire à la main)' : '', rg.ko.length ? 'documents non rangés : ' + rg.ko.join(' ; ') : ''].filter(Boolean);
-            await serveurMails({ action: 'suivre', id: m.id, suivi: manque.length ? 'a_traiter' : 'traite', dossier: { ref: dossier.ref, id: Number(dossier.id) }, echange: url,
+            await serveurMails({ action: 'suivre', id: m.id, suivi: manque.length ? 'a_traiter' : 'traite', dossier: { ref: dossier.ref, id: Number(dossier.id) }, echange: url, note_bureau_versee: noteDansMessage() ? 1 : undefined,
               note: (manque.length ? 'À VÉRIFIER : ' + manque.join(', ') + ' — ' : '') + quoi + ' le ' + new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) + ' (' + location.origin + url + ')' }).then((r) => Object.assign(m, r.mail)).catch(() => {});
             retour.replaceChildren(el('span', { style: 'color:' + (manque.length ? '#b45309' : '#166534') + ';font-weight:600' }, (manque.length ? '⚠ ' + quoi + ', à vérifier : ' + manque.join(', ') : '✔ ' + quoi + (nomEml ? ', mail joint' + (res.attendus > 1 ? ' + ' + (res.attendus - 1) + ' pièce(s)' : '') : '')) + ' — '), el('a', { href: url, target: '_blank', style: 'color:#1d4ed8' }, 'ouvrir dans Ulyss'));
             envoyer.textContent = 'Envoyé';
@@ -2219,6 +2221,62 @@
         const type = /pdf/i.test(genrePiece(p).lib) ? 'application/pdf' : (r.type || p.type || 'application/octet-stream');
         return { oct, type, url: URL.createObjectURL(new Blob([oct], { type })), nom: r.nom || p.nom };
       };
+      /* Note du bureau (14/12/2026, 18 h 11, Guillaume : « ajouter une note, bien visible, quand on ouvre un mail, qu'il soit traité ou
+         en attente, et que cette information, si on a versé un échange client, vienne également se mettre dans l'échange client »).
+         Gardée sur le serveur (note_bureau, auteur, date) ; l'enregistrer ne change pas le suivi du mail. Si le mail a été versé
+         (x.echange), la note est ajoutée en message à l'échange Ulyss puis relue ; sinon elle partira avec le versement. */
+      const blocNote = (m, x) => {
+        const zone = el('div');
+        const date = (t) => t ? new Date(t * 1000).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '';
+        const maj = (r) => { if (r && r.mail) { Object.assign(x, r.mail); ['note_bureau', 'note_bureau_le', 'note_bureau_par', 'note_bureau_versee'].forEach((k) => { m[k] = r.mail[k]; }); } };
+        const reporter = async () => {
+          const temoin = 'Note du bureau du ' + new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'medium' });
+          await ajouterMessage(x.echange, temoin + (x.note_bureau_par ? ' (' + x.note_bureau_par + ')' : '') + '\n' + x.note_bureau, temoin, []);
+          maj(await serveurMails({ action: 'suivre', id: m.id, suivi: x.suivi, note_bureau_versee: 1 }));
+        };
+        const bouton = (t, f, fort) => el('button', { type: 'button', style: 'font:inherit;font-size:12px;font-weight:700;padding:4px 11px;border-radius:7px;cursor:pointer;border:1px solid ' + (fort ? '#854d0e;background:#854d0e;color:#fff' : '#d6b85a;background:#fff;color:#854d0e'), onclick: (e) => { e.stopPropagation(); f(e.currentTarget); } }, t);
+        const dessiner = (message) => {
+          const t = x.note_bureau || '';
+          if (!t) { zone.replaceChildren(el('button', { type: 'button', style: 'width:100%;font:inherit;font-size:13px;font-weight:600;color:#854d0e;background:#fffbeb;border:1.5px dashed #e7c75a;border-radius:12px;padding:10px;cursor:pointer;text-align:left', onclick: (e) => { e.stopPropagation(); editer(); } }, '📝 Ajouter une note du bureau'), message || ''); return; }
+          const etat = !x.echange ? el('span', { style: 'color:#92400e' }, 'Partira avec le mail s\'il est versé dans Ulyss.')
+            : x.note_bureau_versee ? el('span', { style: 'color:#166534' }, '✔ Reportée dans l\'échange client Ulyss le ' + date(x.note_bureau_versee) + '.')
+            : el('span', { style: 'color:#b45309' }, '⚠ Pas encore reportée dans l\'échange client. ', el('a', { href: '#', style: 'color:#854d0e;font-weight:700', onclick: async (e) => { e.preventDefault(); e.stopPropagation(); const a2 = e.currentTarget; a2.textContent = 'Report en cours…'; try { await reporter(); dessiner(); } catch (er) { dessiner(el('div', { style: 'color:#b91c1c;font-size:12px;margin-top:4px' }, '✖ Non reportée : ' + er.message + '.')); } } }, 'Reporter maintenant'));
+          zone.replaceChildren(el('div', { style: 'border:2px solid #facc15;background:#fefce8;border-radius:14px;padding:12px 14px;box-shadow:0 2px 10px rgba(202,138,4,.15)' },
+            el('div', { style: 'display:flex;align-items:center;gap:8px;margin-bottom:6px' },
+              el('span', { style: 'font-size:11px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:#854d0e' }, '📝 Note du bureau'),
+              el('span', { style: 'font-size:11.5px;color:#a16207;flex:1' }, [x.note_bureau_par, date(x.note_bureau_le)].filter(Boolean).join(' · ')),
+              bouton('Modifier', () => editer())),
+            el('div', { style: 'white-space:pre-wrap;font-size:14.5px;font-weight:600;line-height:1.45;color:#422006' }, t),
+            el('div', { style: 'font-size:12px;margin-top:7px' }, etat)), message || '');
+        };
+        const editer = () => {
+          const champ = el('textarea', { rows: 4, placeholder: 'Ce que l\'équipe doit savoir sur ce mail…', style: 'width:100%;box-sizing:border-box;font:inherit;font-size:14px;padding:8px 10px;border:1px solid #e7c75a;border-radius:9px;resize:vertical;background:#fff' });
+          champ.value = x.note_bureau || '';
+          const report = el('input', { type: 'checkbox' }); report.checked = !!x.echange;
+          const retourN = el('div', { style: 'font-size:12px' });
+          const enregistrer = bouton('Enregistrer', async (b) => {
+            b.disabled = true; b.textContent = 'Enregistrement…';
+            try {
+              const r = await serveurMails({ action: 'suivre', id: m.id, suivi: x.suivi, note_bureau: champ.value });
+              if (!r.mail || (r.mail.note_bureau || '') !== champ.value.trim().slice(0, 2000)) throw new Error('le serveur n\'a pas enregistré la note (serveur à mettre à jour ?)');
+              maj(r);
+              let msg = '';
+              if (report.checked && x.echange && x.note_bureau && !x.note_bureau_versee) {
+                b.textContent = 'Report dans Ulyss…';
+                try { await reporter(); } catch (er) { msg = el('div', { style: 'color:#b91c1c;font-size:12px;margin-top:4px' }, '✖ Note enregistrée, mais non reportée dans l\'échange client : ' + er.message + '.'); }
+              }
+              dessiner(msg);
+            } catch (er) { b.disabled = false; b.textContent = 'Enregistrer'; retourN.textContent = '✖ ' + er.message + '.'; retourN.style.color = '#b91c1c'; }
+          }, true);
+          zone.replaceChildren(el('div', { style: 'border:2px solid #facc15;background:#fefce8;border-radius:14px;padding:12px 14px;display:grid;gap:8px', onclick: (e) => e.stopPropagation() },
+            el('span', { style: 'font-size:11px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:#854d0e' }, '📝 Note du bureau'), champ,
+            x.echange ? el('label', { style: 'display:flex;gap:6px;align-items:center;font-size:12.5px;color:#713f12;cursor:pointer' }, report, 'Ajouter aussi cette note à l\'échange client dans Ulyss') : el('div', { style: 'font-size:12px;color:#92400e' }, 'Mail pas encore versé : la note partira avec lui dans l\'échange client.'),
+            el('div', { style: 'display:flex;gap:6px' }, enregistrer, bouton('Annuler', () => dessiner())), retourN));
+          champ.focus();
+        };
+        dessiner();
+        return zone;
+      };
       const piecesDuMail = (m, x) => {
         // Bande « Ranger dans le dossier » sous chaque pièce (14/12/2026) : seulement si le mail est rattaché à un dossier.
         const a = x.analyse || {};
@@ -2402,6 +2460,7 @@
           const client = [cl.civilite, cl.nom, cl.prenom].filter(Boolean).join(' ') + (cl.entreprise ? ' (' + cl.entreprise + ')' : '');
           const estCreation = ['nouveau_dossier', 'prise_rdv'].includes(a.verdict);
           const droite = el('div', { style: 'display:flex;flex-direction:column;gap:14px;min-width:0' },
+            blocNote(m, x),
             carteA('',
               el('div', { style: 'display:flex;align-items:center;gap:8px;margin-bottom:8px' }, pastille(x), a.societe ? el('span', { style: 'font-size:11px;font-weight:700;color:#334155;background:#f1f5f9;border-radius:999px;padding:2px 8px' }, a.societe) : ''),
               a.resume ? el('div', { style: 'font-size:15px;font-weight:600;line-height:1.45;color:#0f172a' }, a.resume) : el('div', { style: 'font-size:13px;color:#64748b' }, 'Pas encore d\'analyse.'),
@@ -2417,7 +2476,7 @@
                 fait('Lieux', (a.lieux || []).map((l) => l.id + ' ' + [l.code_postal, l.ville].filter(Boolean).join(' ')).join(' · '), true),
                 fait('Inventaire', (a.inventaire || []).length ? a.inventaire.length + ' ligne(s) : ' + a.inventaire.slice(0, 6).map((i) => i.quantite + ' × ' + i.designation).join(', ') + (a.inventaire.length > 6 ? '…' : '') : '', true),
                 fait('Sujet de l\'échange proposé', ech.sujet), fait('Suivi proposé', (a.suivi || []).join(', ')),
-                fait('Note', x.note, true),
+                fait('Journal de l\'outil', x.note, true),
                 x.rangement === 'fait' ? fait('Boîte mail', 'rangé dans « ' + (x.imap_dossier === 'demarchage' ? 'Démarchage' : 'Traités Ulyss') + ' »') : x.rangement === 'a_faire' ? fait('Boîte mail', '⚠ pas encore rangé' + (x.rangement_erreur ? ' (' + x.rangement_erreur + ')' : '') + ' — nouvel essai au prochain relevé', true) : '')),
             el('div', { style: 'display:flex;flex-direction:column;gap:14px' },
               famille('Dans Ulyss',
@@ -2573,6 +2632,7 @@
               el('span', { style: 'min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:600;color:#0f172a', title: m.de }, nomDe(m.de)),
               n > 1 ? el('span', { title: n + ' mails dans cette conversation', style: 'flex:none;font-size:11px;font-weight:700;color:#475569;background:#e2e8f0;border-radius:999px;padding:1px 7px' }, String(n)) : ''); })(),
             el('span', { style: 'min-width:0;display:flex;align-items:center;gap:5px;text-align:left;font-size:13px;font-weight:600;color:#0f172a', title: m.objet },
+              m.note_bureau ? el('span', { title: 'Note du bureau : ' + m.note_bureau, style: 'flex:none;font-size:11px;font-weight:700;color:#854d0e;background:#fef9c3;border:1px solid #fde047;border-radius:6px;padding:0 5px' }, '📝 Note') : '',
               aDesPieces(m) ? el('span', { title: aDesPieces(m) + ' pièce(s) jointe(s)', style: 'flex:none' }, '📎') : '',
               el('span', { style: 'min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, m.objet || '(sans objet)')),
             el('span', { style: 'display:flex;gap:4px;align-items:center;justify-content:flex-end;min-width:0' },
