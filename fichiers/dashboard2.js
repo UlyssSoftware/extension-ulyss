@@ -1845,6 +1845,43 @@
         const noteDansMessage = () => !!x.note_bureau && message.value.indexOf(x.note_bureau.slice(0, 80)) >= 0;
         const texteRange = (r) => r.ok.length ? ' ; documents rangés : ' + r.ok.join(', ') : '';
         const zoneCandidats = el('div', { style: 'font-size:12.5px;margin-top:4px' });
+        /* Recherche par nom de client (14/12/2026, 18 h 18, Guillaume : « pouvoir faire une recherche par nom de client en plus de la
+           référence du devis et afficher les différents devis/contrats de la personne »). Recherche des Dossiers d'Ulyss
+           (filter_contract[search], 10 lignes par page, 3 pages lues), lignes gardées si le nom du client contient tous les mots tapés. */
+        const nomIn = el('input', { type: 'search', placeholder: 'ou nom du client…', style: 'width:220px;box-sizing:border-box;font:inherit;font-size:13px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px' });
+        const afficherCandidats = (liste, titre) => {
+          const choisir = (r) => { refIn.value = r.ref; idConnu = { ref: r.ref, id: r.id }; charger(); };
+          zoneCandidats.replaceChildren(el('div', { style: 'color:#475569;font-weight:600;margin:4px 0 2px' }, titre),
+            el('div', { style: 'display:grid;gap:2px;max-height:260px;overflow:auto;padding-right:4px' }, ...liste.map((r) => el('label', { style: 'display:flex;gap:6px;align-items:center;cursor:pointer;padding:3px 6px;border-radius:6px;border:1px solid #eef2f7;background:#fff' },
+              el('input', { type: 'radio', name: 'dos-' + m.id, onchange: () => choisir(r) }),
+              r.ste ? el('span', { style: 'font-size:10.5px;font-weight:700;color:#fff;border-radius:4px;padding:1px 5px;background:' + ({ FRA: '#1e3a8a', LDL: '#b91c1c', BD: '#ea580c', FLS: '#0f766e' }[r.ste] || '#56608a') }, r.ste) : '',
+              el('b', {}, r.ref), el('span', { style: 'color:#334155' }, ' · ' + [r.client, r.date, r.operation, r.tarif, r.etat, r.commercial ? 'commercial : ' + r.commercial : ''].filter(Boolean).join(' · '))))));
+        };
+        const chercherNom = async () => {
+          const nom = propre(nomIn.value);
+          if (nom.length < 2) { zoneCandidats.replaceChildren(el('div', { style: 'color:#b45309' }, 'Tapez au moins 2 lettres du nom.')); return; }
+          zoneCandidats.replaceChildren(el('div', { style: 'color:#64748b' }, 'Recherche des dossiers de « ' + nom + ' »…'));
+          try {
+            const mots = nomNorm(nom).split(/\s+/).filter(Boolean), vus = new Map();
+            for (let pg = 1; pg <= 3; pg++) {
+              const doc = enDoc(await lirePage('/contracts/filter?filter_contract%5Bsearch%5D=' + encodeURIComponent(nom) + (pg > 1 ? '&page=' + pg : '')));
+              const lignes = [...doc.querySelectorAll('tbody tr')].filter((tr) => tr.cells.length > 2);
+              lignes.forEach((tr) => {
+                const c = [...tr.cells].map((z) => propre(z.textContent)); const ref = c[1] || '';
+                if (!/^(DGT|SLF|GM)/i.test(ref) || vus.has(ref)) return;
+                if (!mots.every((w) => nomNorm(c[2] || '').indexOf(w) >= 0)) return;
+                vus.set(ref, { ref, id: (tr.innerHTML.match(/\/contracts\/(\d+)/) || [])[1] || '', ste: c[0] || '', client: c[2] || '', date: c[3] || '', operation: c[6] || '', tarif: c[7] || '', commercial: (c[8] || '').replace(/^-$/, ''), etat: c[9] || '' });
+              });
+              if (lignes.length < 10) break;
+            }
+            const jour = (d) => { const z = String(d).match(/(\d\d)\/(\d\d)\/(\d{4})/); return z ? z[3] + z[2] + z[1] : ''; };
+            const liste = [...vus.values()].sort((u, v) => jour(v.date).localeCompare(jour(u.date)));
+            if (!liste.length) { zoneCandidats.replaceChildren(el('div', { style: 'color:#b45309' }, 'Aucun dossier trouvé pour « ' + nom + ' » (vérifiez l\'orthographe, ou essayez le nom seul).')); return; }
+            afficherCandidats(liste, liste.length + ' dossier' + (liste.length > 1 ? 's' : '') + ' pour « ' + nom + ' » (du plus récent au plus ancien) : choisissez le bon.');
+          } catch (e) { zoneCandidats.replaceChildren(el('div', { style: 'color:#b91c1c' }, 'Recherche impossible : ' + e.message)); }
+        };
+        nomIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); chercherNom(); } });
+        const rechercheNom = el('div', { style: 'display:flex;gap:8px;align-items:center;margin-top:6px' }, nomIn, el('button', { type: 'button', class: 'btn', onclick: chercherNom }, '🔎 Chercher'));
         const retour = el('div', { style: 'font-size:12.5px;margin-top:8px' });
         let options = [], dossier = null, arme = false, idConnu = null;
         const normal = (t) => propre(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase();
@@ -1921,7 +1958,7 @@
         const ligneF = (lib, ...enfants) => el('div', { style: 'display:grid;grid-template-columns:130px minmax(0,1fr);gap:8px;align-items:start;margin:6px 0' }, el('div', { style: 'font-size:12.5px;font-weight:600;color:#334155;padding-top:6px' }, lib), el('div', {}, ...enfants));
         const panneau = el('div', { style: 'margin-top:10px;padding:10px 12px;border:1px solid #c7d2fe;border-radius:10px;background:#f8faff' },
           el('div', { style: 'font-size:13px;font-weight:700;color:#111a66;margin-bottom:4px' }, 'Verser ce mail dans Ulyss'),
-          ligneF('Type', type), ligneF('Dossier', el('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, refIn, el('button', { type: 'button', class: 'btn', onclick: charger }, 'Vérifier'), infoDossier), zoneCandidats),
+          ligneF('Type', type), ligneF('Dossier', el('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, refIn, el('button', { type: 'button', class: 'btn', onclick: charger }, 'Vérifier'), infoDossier), rechercheNom, zoneCandidats),
           ligneF('Échange', optFil), ligneF('Sujet', sujet), ligneF('', optTermine), ligneF('Collaborateurs en suivi', suivi.noeud), ligneF('Message', message),
           ligneF('Pièces jointes', el('label', { style: 'font-size:12.5px;display:flex;gap:6px;align-items:center;padding-top:5px' }, joindre, 'Joindre le mail d\'origine (.eml)'), pieces.noeud),
           ligneF('Documents du dossier', zoneDocs),
@@ -2481,7 +2518,8 @@
             el('div', { style: 'display:flex;flex-direction:column;gap:14px' },
               famille('Dans Ulyss',
                 ref ? tuile('📂', 'Ouvrir le dossier', ref + ' dans un nouvel onglet', (b) => ouvrirDossier(ref, b.querySelector('span:last-child > span:last-child'))) : '',
-                ['echange_client', 'sav'].includes(a.verdict) || ref ? tuile(a.verdict === 'sav' ? '🛠️' : '💬', a.verdict === 'sav' ? 'Créer le SAV' : 'Verser en échange client', 'Ajouter ce mail et ses pièces au dossier', () => ouvrirFiche('verser', () => verser(m, x, a, zoneFiches)), { fort: !estCreation }) : '',
+                // (14/12/2026, 18 h 18, Guillaume) : proposé sur tous les mails, même quand l'analyse n'y voit pas de besoin.
+                tuile(a.verdict === 'sav' ? '🛠️' : '💬', a.verdict === 'sav' ? 'Créer le SAV' : ['echange_client'].includes(a.verdict) || ref ? 'Verser en échange client' : 'Verser en échange client ou SAV', ['echange_client', 'sav'].includes(a.verdict) || ref ? 'Ajouter ce mail et ses pièces au dossier' : 'Pas proposé par l\'analyse : à choisir vous-même', () => ouvrirFiche('verser', () => verser(m, x, a, zoneFiches)), { fort: !estCreation && (['echange_client', 'sav'].includes(a.verdict) || !!ref) }),
                 estCreation ? tuile('✨', 'Créer le dossier', 'Client, lieux, inventaire et échange en une fois', () => ouvrirFiche('creer', () => creer(m, x, a, zoneFiches)), { fort: true }) : ''),
               famille('Répondre',
                 tuile('↩️', 'Répondre', 'Depuis ' + x.boite, () => { boutonsRedaction(droite, true); ouvrirFiche('repondre', () => rediger(m, x, a, 'repondre', zoneFiches)); }, { redac: true, fond: '#ecfdf5' }),
