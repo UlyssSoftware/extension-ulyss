@@ -1217,13 +1217,15 @@
          HEIC, ZIP…) sont déposées sur le serveur Ulyss Software (conservées 2 ans) et données en LIEN de téléchargement — un lien
          HTML <a>, qu'Ulyss affiche cliquable (éprouvé le 14/12 sur l'échange d'essai 14752 : une adresse en clair ne l'est pas).
          Elles restent aussi dans le mail .eml joint. */
+      const DEPOT_LIENS = false;
       const rubriquePieces = async (mailId, pj, etape) => {
         pj = pj || { choisies: [], autres: [] };
         if (!pj.choisies.length && !(pj.autres || []).length) return '';
         const lignes = pj.choisies.map((p) => '• ' + p.nom + ' (jointe)');
         for (const p of pj.autres || []) {
           const nom = typeof p === 'string' ? p : p.nom;
-          if (typeof p === 'string') { lignes.push('• ' + nom + ' (dans le mail .eml joint)'); continue; }
+          // 14/12/2026, 17 h 35 (Guillaume) : liens de téléchargement mis de côté « pour le moment » → la pièce est dans le .eml.
+          if (typeof p === 'string' || !DEPOT_LIENS) { lignes.push('• ' + nom + ' (format refusé par Ulyss : dans le mail .eml joint)'); continue; }
           try {
             if (etape) etape('Dépôt de « ' + nom + ' » (format refusé par Ulyss)…');
             const r = await serveurMails({ action: 'deposer', id: mailId, n: p.n });
