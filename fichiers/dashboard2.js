@@ -1081,6 +1081,98 @@
         const client = propre((d.querySelector('title') || {}).textContent || '').replace(/^Ulyss\s*-\s*/, '');
         return { id, ref: ref.toUpperCase(), commercial, client };
       };
+      /* Ranger une pièce jointe dans l'onglet « Documents » du dossier (14/12/2026, 17 h 24, Guillaume : « si c'est un devis
+         signé, tu le mets au niveau des devis… déclaration de valeur signée… panneaux ou autre, tu cherches une correspondance,
+         tu proposes la correspondance dans l'outil et la personne valide »). Relevé production 14/12 (lecture seule, dossier test
+         12705) : emplacements existants = formulaire « Modifier » (…/documents/<doc>/edit, PUT, tag à une option, file) ; ajout =
+         …/documents/new → POST /contracts/<id>/documents, tag other | mission_note (Lettre de voiture) | parking_decree (Arrêté de
+         stationnement), file ; PDF et images seulement ; pas de champ description (le nom du fichier sert de libellé). Un emplacement
+         déjà rempli n'est jamais remplacé. Tout dépôt est relu dans l'onglet Documents avant d'être annoncé. */
+      const documentsDuDossier = async (id) => {
+        const l = [];
+        const lire = (racine) => { let n = 0; racine.querySelectorAll('tr').forEach((tr) => {
+          const a = tr.querySelector('a[href*="/documents/"][href$="/edit"]'); if (!a) return;
+          const doc = (a.getAttribute('href').match(/documents\/(\d+)\/edit/) || [])[1]; if (!doc || l.some((z) => z.doc === doc)) return;
+          const parts = a.innerHTML.split(/<br\s*\/?>/i).map((h) => propre(enDoc(h).body.textContent)).filter(Boolean);
+          const f = tr.querySelector('a[href*="active_storage"]');
+          l.push({ doc, lib: parts[0] || '', precision: parts.slice(1).join(' '), plein: !!f, fichier: f ? propre(f.textContent) : '' }); n++;
+        }); return n; };
+        lire(enDoc(await lirePage('/contracts/' + id + '/documents')));
+        for (let pg = 2; pg <= 15; pg++) {
+          const r = await fetch('/contracts/' + id + '/documents?page=' + pg, { credentials: 'same-origin', headers: { Accept: 'text/vnd.turbo-stream.html, text/html' } });
+          const h = await r.text(); const d = enDoc('<table>' + h.replace(/<\/?template>/g, '') + '</table>');
+          if (!r.ok || !lire(d)) break;
+        }
+        return l;
+      };
+      const minAcc = (t) => propre(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+      const EMPL_REGLES = [
+        ['Déclaration de valeur signée', /declaration[\s_-]*(de[\s_-]*)?valeur|\bdv\b|valeur[\s_-]*declaree/],
+        ['Devis signé', /devis|bon[\s_-]*pour[\s_-]*accord|\bbpa\b/],
+        ['Demande d\'arrêté de stationnement', /demande[\s_-]*(d[\s_'-]*)?arrete|accuse[\s_-]*de[\s_-]*reception|\bdodp|occupation[\s_-]*du[\s_-]*domaine/],
+        ['Arrêté de stationnement', /arrete|autorisation[\s_-]*de[\s_-]*stationnement/],
+        ['Panneau', /panneau/],
+        ['Lettre de voiture', /lettre[\s_-]*de[\s_-]*voiture|\blv\b/],
+      ];
+      /* Emplacement proposé : nom du fichier d'abord, puis l'analyse (champ « documents »), puis l'objet et le résumé du mail. */
+      const emplacementPropose = (p, x, a) => {
+        const surNom = EMPL_REGLES.find(([, re]) => re.test(minAcc(p.nom)));
+        if (surNom) return { lib: surNom[0], pourquoi: 'd\'après le nom du fichier' };
+        const an = (a.documents || []).find((d) => d && minAcc(d.piece) === minAcc(p.nom));
+        if (an && an.emplacement) return { lib: an.emplacement, pourquoi: 'proposé par l\'analyse du mail' };
+        if (an && an.emplacement === null) return { lib: '', pourquoi: 'l\'analyse juge que cette pièce n\'a pas à aller dans le dossier' };
+        const t = minAcc([x.objet, a.resume, (a.echange || {}).message].join(' '));
+        // L'objet du mail ne vaut que pour un PDF (une photo jointe à « RE : votre devis » n'est pas le devis signé).
+        if (/pdf/i.test((p.type || '') + ' ' + p.nom) && /sign|accept|bon pour accord|retour/.test(t)) { const r = EMPL_REGLES.find(([, re]) => re.test(t)); if (r) return { lib: r[0], pourquoi: 'd\'après l\'objet du mail' }; }
+        return { lib: 'Autre', pourquoi: 'aucun emplacement particulier reconnu' };
+      };
+      const TAGS_AJOUT = { 'Autre': 'other', 'Lettre de voiture': 'mission_note', 'Arrêté de stationnement': 'parking_decree' };
+      /* Choix possibles pour un dossier : emplacements vides, emplacements pleins (grisés), ajouts libres. */
+      const choixRangement = (docs, propose) => {
+        const opts = [{ v: '', t: '— Ne pas ranger —' }];
+        docs.filter((d) => !d.plein || minAcc(d.lib) !== 'autre').forEach((d) => opts.push({ v: 'slot:' + d.doc, t: d.lib + (d.precision ? ' (' + d.precision + ')' : '') + (d.plein ? ' — déjà rempli' : ''), off: d.plein, lib: d.lib }));
+        Object.keys(TAGS_AJOUT).forEach((k) => opts.push({ v: 'add:' + TAGS_AJOUT[k], t: '➕ Nouveau document « ' + k + ' »', lib: k, ajout: true }));
+        let def = '', note = '';
+        if (propose.lib) {
+          const cible = minAcc(propose.lib);
+          const vides = docs.filter((d) => !d.plein && minAcc(d.lib) === cible), pleins = docs.filter((d) => d.plein && minAcc(d.lib) === cible);
+          if (vides.length) { def = 'slot:' + vides[0].doc; if (vides.length > 1) note = vides.length + ' emplacements « ' + propose.lib + ' » vides : vérifiez le bon (adresse, date).'; }
+          else if (TAGS_AJOUT[propose.lib]) def = 'add:' + TAGS_AJOUT[propose.lib];
+          else { def = 'add:other'; note = pleins.length ? '« ' + propose.lib + ' » est déjà rempli dans le dossier (l\'extension ne remplace jamais un fichier) : proposé en « Autre ».' : 'Pas d\'emplacement « ' + propose.lib + ' » dans ce dossier : proposé en « Autre ».'; }
+        }
+        return { opts, def, note };
+      };
+      const rangerDocument = async (dossierId, choix, fichier) => {
+        const base = '/contracts/' + dossierId + '/documents';
+        const avant = await documentsDuDossier(dossierId);
+        let form, tag = '';
+        if (choix.startsWith('slot:')) {
+          const doc = choix.slice(5); const cible = avant.find((d) => d.doc === doc);
+          if (!cible) throw new Error('emplacement introuvable dans le dossier');
+          if (cible.plein) throw new Error('« ' + cible.lib + ' » est déjà rempli : rien n\'est remplacé');
+          form = enDoc(await lirePage(base + '/' + doc + '/edit')).querySelector('form[action$="/documents/' + doc + '"]');
+        } else {
+          tag = choix.slice(4);
+          form = enDoc(await lirePage(base + '/new')).querySelector('form[action$="/documents"]');
+          if (form && ![...(form.querySelector('select[name="contract[documents_attributes][0][tag]"]') || { options: [] }).options].some((o) => o.value === tag)) throw new Error('type de document « ' + tag + ' » absent du formulaire d\'Ulyss');
+        }
+        if (!form) throw new Error('formulaire Ulyss introuvable');
+        const fd = new FormData(form);
+        if (tag) fd.set('contract[documents_attributes][0][tag]', tag);
+        fd.set('contract[documents_attributes][0][file]', fichier);
+        if (!fd.has('commit')) fd.append('commit', 'Valider');
+        const rep = await fetch(form.getAttribute('action'), { method: 'POST', body: fd, credentials: 'same-origin', headers: { Accept: 'text/vnd.turbo-stream.html, text/html, application/xhtml+xml' } });
+        const apres = await documentsDuDossier(dossierId);
+        const memeNom = (d) => minAcc(d.fichier) === minAcc(fichier.name) || minAcc(d.fichier).replace(/[^a-z0-9.]/g, '') === minAcc(fichier.name).replace(/[^a-z0-9.]/g, '');
+        if (choix.startsWith('slot:')) {
+          const d = apres.find((z) => z.doc === choix.slice(5));
+          if (d && d.plein) return { lib: d.lib, fichier: d.fichier, nomOk: memeNom(d) };
+        } else {
+          const nv = apres.filter((z) => !avant.some((w) => w.doc === z.doc) && z.plein);
+          if (nv.length) return { lib: nv[0].lib, fichier: nv[0].fichier, nomOk: nv.some(memeNom) };
+        }
+        throw new Error('Ulyss n\'a rien enregistré (réponse ' + rep.status + ')');
+      };
       /* Passe un échange client (ou une demande de SAV) à l'état « Terminé » (11/12/2026, 18 h 36, Guillaume : une simple note
          d'information à garder dans le dossier, sans personne en suivi). Formulaire de modification de la demande
          (service_request[state] : new_request / pending / ended), relu ensuite. Éprouvé en production le 11/12 sur l'échange
@@ -2061,6 +2153,46 @@
         return { oct, type, url: URL.createObjectURL(new Blob([oct], { type })), nom: r.nom || p.nom };
       };
       const piecesDuMail = (m, x) => {
+        // Bande « Ranger dans le dossier » sous chaque pièce (14/12/2026) : seulement si le mail est rattaché à un dossier.
+        const a = x.analyse || {};
+        const refDos = (a.reference_dossier || (x.dossier && x.dossier.ref) || '').toUpperCase();
+        let infos = null;   // une lecture du dossier et de son onglet Documents pour toutes les pièces du mail
+        const lireInfos = () => infos || (infos = (async () => { const d = await trouverDossier(refDos, x.dossier && x.dossier.ref === refDos ? x.dossier.id : ''); if (!d) throw new Error('dossier ' + refDos + ' introuvable dans Ulyss'); return { dossier: d, docs: await documentsDuDossier(d.id) }; })());
+        const rangement = refDos ? (p, g, charger) => {
+          const bande = el('div', { 'data-rangement': p.nom, style: 'border-top:1px solid #eef2f7;padding:8px 12px;background:#fafbff;font-size:12px;color:#334155;display:grid;gap:5px' }, '📁 Lecture des documents du dossier ' + refDos + '…');
+          const accepte = g.vue === 'pdf' || (g.vue === 'image' && !/heic/i.test(p.nom + ' ' + (p.type || '')));
+          if (!accepte) { bande.textContent = '📁 Format non accepté par l\'onglet Documents d\'Ulyss (PDF et images seulement) : la pièce reste dans le mail .eml versé.'; bande.style.color = '#64748b'; return bande; }
+          lireInfos().then(({ dossier, docs }) => {
+            const prop = emplacementPropose(p, x, a);
+            const deja = docs.filter((d) => d.plein && minAcc(d.fichier) === minAcc(p.nom));
+            const { opts, def, note } = choixRangement(docs, prop);
+            const sel = el('select', { style: 'font:inherit;font-size:12px;padding:4px 6px;border:1px solid #cbd5e1;border-radius:7px;max-width:100%;flex:1;min-width:180px' },
+              ...opts.map((o) => el('option', { value: o.v, disabled: !!o.off }, o.t)));
+            sel.value = deja.length ? '' : def;
+            const btn = el('button', { type: 'button', style: 'font:inherit;font-size:12px;font-weight:700;padding:4px 12px;border-radius:7px;cursor:pointer;border:1px solid #111a66;background:#111a66;color:#fff' }, 'Ranger');
+            const info = el('div', { style: 'color:#64748b' }, deja.length ? '✔ Un fichier du même nom est déjà dans le dossier (« ' + deja[0].lib + ' »).'
+              : prop.lib ? 'Proposé : « ' + prop.lib + ' » — ' + prop.pourquoi + '.' + (note ? ' ' + note : '') : 'Proposé : ne pas ranger — ' + prop.pourquoi + '.');
+            if (deja.length) info.style.color = '#166534';
+            let arme = false;
+            const desarmer = () => { arme = false; btn.textContent = 'Ranger'; btn.style.background = btn.style.borderColor = '#111a66'; };
+            sel.onchange = desarmer;
+            btn.onclick = async () => {
+              if (!sel.value) { info.textContent = 'Choisissez où ranger la pièce.'; info.style.color = '#b45309'; return; }
+              const libC = sel.options[sel.selectedIndex].textContent;
+              if (!arme) { arme = true; btn.textContent = 'Confirmer : ranger dans ' + libC.replace(/^➕ /, ''); btn.style.background = btn.style.borderColor = '#b45309'; setTimeout(() => { if (arme) desarmer(); }, 6000); return; }
+              arme = false; btn.disabled = sel.disabled = true; btn.textContent = 'Dépôt dans Ulyss…'; info.style.color = '#64748b'; info.textContent = 'Récupération de la pièce puis dépôt, relu ensuite dans l\'onglet Documents…';
+              try {
+                const d = await charger();
+                const r = await rangerDocument(dossier.id, sel.value, new File([d.oct], d.nom || p.nom, { type: d.type }));
+                infos = null;
+                bande.replaceChildren(el('div', { style: 'color:#166534;font-weight:600' }, '✔ Rangé dans « ' + r.lib + ' » du dossier ' + dossier.ref + ' (relu dans Ulyss' + (r.fichier ? ' : ' + r.fichier : '') + ').' + (r.nomOk ? '' : ' Nom du fichier différent dans Ulyss : vérifiez.')),
+                  el('a', { href: '/contracts/' + dossier.id + '/documents', target: '_blank', style: 'color:#1d4ed8' }, 'Ouvrir les documents du dossier ↗'));
+              } catch (e) { btn.disabled = sel.disabled = false; desarmer(); info.textContent = '✖ Non rangé : ' + e.message + '.'; info.style.color = '#b91c1c'; }
+            };
+            bande.replaceChildren(el('div', { style: 'display:flex;gap:6px;align-items:center;flex-wrap:wrap' }, el('b', {}, '📁 Ranger dans ' + dossier.ref + ' :'), sel, btn), info);
+          }).catch((e) => { bande.textContent = '📁 Rangement impossible : ' + e.message; bande.style.color = '#b45309'; });
+          return bande;
+        } : null;
         const zone = el('div', { style: 'margin-top:12px;font-size:12.5px;color:#64748b' }, (x.pieces || []).length ? 'Lecture des pièces jointes…' : '');
         const taille = (t) => t / 1024 > 1024 ? (t / 1048576).toFixed(1) + ' Mo' : Math.max(1, Math.round(t / 1024)) + ' ko';
         const bouton = (t, f, fort) => el('button', { type: 'button', style: 'font:inherit;font-size:12px;font-weight:600;padding:4px 10px;border-radius:7px;cursor:pointer;border:1px solid ' + (fort ? '#111a66;background:#111a66;color:#fff' : '#cbd5e1;background:#fff;color:#1e293b'), onclick: (e) => { e.stopPropagation(); f(e.currentTarget); } }, t);
@@ -2080,6 +2212,7 @@
               el('div', { style: 'flex:1;min-width:0' }, el('div', { style: 'font-size:13px;font-weight:700;color:#0f172a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', title: p.nom }, p.nom), el('div', { style: 'font-size:11.5px;color:#64748b' }, taille(p.taille))),
               g.vue ? bouton('Ouvrir en grand', ouvrir) : '', bouton('Télécharger', telecharger, !g.vue)),
             vue);
+          if (rangement && !(p.integree && !/pdf/i.test(p.type || ''))) c.appendChild(rangement(p, g, charger));
           if (g.vue && p.taille < 15 * 1048576) charger().then((d) => {
             if (g.vue === 'pdf') vue.replaceChildren(el('iframe', { src: d.url + '#view=FitH&toolbar=1&navpanes=0', title: p.nom, style: 'width:100%;height:100%;border:0;background:#fff' }));
             else if (g.vue === 'image') vue.replaceChildren(el('img', { src: d.url, alt: p.nom, style: 'max-width:100%;max-height:' + (seule ? '62vh' : '460px') + ';object-fit:contain;display:block;cursor:zoom-in', onclick: (e) => ouvrir(e.currentTarget) }));
