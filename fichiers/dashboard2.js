@@ -2641,8 +2641,22 @@
         const mails = groupes();
         const enRecherche = !!recherche.trim();
         const compter = (f) => (donnees.mails || []).filter(f).length;
-        const puces = [['a_traiter', 'À traiter', compter(estATraiter)], ...Object.keys(CATS).map((k) => ['cat:' + k, CATS[k].ic + ' ' + CATS[k].lib, compter((m) => m.suivi === 'a_traiter' && m.categorie === k)]), ['traite', 'Traités', compter((m) => m.suivi === 'traite')], ['demarchage', 'Démarchage', compter((m) => (m.analyse || {}).verdict === 'demarchage' || m.suivi === 'ignore')], ['tous', 'Tous', (donnees.mails || []).length]]
-          .map(([k, t, c]) => el('button', { type: 'button', style: 'font:inherit;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;cursor:pointer;border:1px solid ' + (filtreMails === k && !enRecherche ? '#111a66;background:#111a66;color:#fff' : '#cbd5e1;background:#fff;color:#334155'), onclick: () => { filtreMails = k; recherche = ''; champRecherche.value = ''; rendre(); } }, t + ' ' + c));
+        const listePuces = [['a_traiter', 'À traiter', compter(estATraiter)], ...Object.keys(CATS).map((k) => ['cat:' + k, CATS[k].ic + ' ' + CATS[k].lib, compter((m) => m.suivi === 'a_traiter' && m.categorie === k)]), ['traite', 'Traités', compter((m) => m.suivi === 'traite')], ['demarchage', 'Démarchage', compter((m) => (m.analyse || {}).verdict === 'demarchage' || m.suivi === 'ignore')], ['tous', 'Tous', (donnees.mails || []).length]]
+        const boutons = listePuces.map(([k, t, c]) => el('button', { type: 'button', style: 'font:inherit;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;cursor:pointer;border:1px solid ' + (filtreMails === k && !enRecherche ? '#111a66;background:#111a66;color:#fff' : '#cbd5e1;background:#fff;color:#334155'), onclick: () => { filtreMails = k; recherche = ''; champRecherche.value = ''; rendre(); } }, t + ' ' + c));
+        /* (14/12/2026, 18 h 22, Guillaume) : les quatre catégories sont des sous-familles de « À traiter » → regroupées dans un même
+           cadre, sous l'étiquette « À traiter » et son total ; Traités, Démarchage et Tous nettement à part, dans un second cadre.
+           Le filtre ne change pas : « Non classés » = l'ancien onglet « À traiter » (mails à traiter sans catégorie). */
+        const nCat = Object.keys(CATS).length;
+        const totalAT = listePuces.slice(0, nCat + 1).reduce((t, z) => t + z[2], 0);
+        boutons[0].replaceChildren('Non classés ' + listePuces[0][2]);
+        boutons[0].title = 'Mails à traiter sans catégorie de suivi';
+        const puces = [
+          el('div', { style: 'display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px;padding:3px 5px 3px 10px;border:1.5px solid #c7d2fe;background:#f5f7ff;border-radius:999px' },
+            el('span', { style: 'font-size:11px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:#111a66;margin-right:2px', title: 'Tous les mails encore à traiter, classés ou non' }, 'À traiter · ' + totalAT),
+            el('span', { style: 'color:#94a3b8;font-size:12px' }, '›'), ...boutons.slice(0, nCat + 1)),
+          el('span', { style: 'width:1px;height:22px;background:#cbd5e1;margin:0 6px' }),
+          el('div', { style: 'display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px;padding:3px 5px;border:1px solid #e2e8f0;background:#f8fafc;border-radius:999px' }, ...boutons.slice(nCat + 1)),
+        ];
         const etatBoites = Object.entries(donnees.boites || {}).filter(([, b]) => b.erreur).map(([adr, b]) => adr + ' : ' + b.erreur);
         const comptes = Object.entries(donnees.comptes || {}).map(([c, x]) => c + ' ' + quand(new Date(x.dernier * 1000).toISOString())).join(' · ');
         const releve = donnees.releve && donnees.releve.dernier ? 'Boîtes relevées à ' + quand(new Date(donnees.releve.dernier * 1000).toISOString()) : 'Boîtes jamais relevées';
