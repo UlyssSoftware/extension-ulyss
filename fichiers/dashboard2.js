@@ -1161,7 +1161,9 @@
           : prop.libs.length ? 'Proposé : ' + prop.libs.map((l) => '« ' + l + ' »').join(' + ') + ' — ' + prop.pourquoi + '.' + (notes.length ? ' ' + notes.join(' ') : '') : 'Proposé : ne pas ranger — ' + prop.pourquoi + '.');
         return { puces: el('div', { style: 'display:flex;flex-wrap:wrap;gap:4px' }, ...puces), info, choix: () => [...cases].filter(([, z]) => z.c.checked && !z.c.disabled).map(([v, z]) => ({ v, t: z.t.replace(/^➕ /, '') })), bloquer: (b) => cases.forEach((z) => { if (!z.c.disabled || b) z.c.disabled = b; }) };
       };
-      const accepteDocuments = (p) => { const g = genrePiece(p); return !p.integree && (g.vue === 'pdf' || (g.vue === 'image' && !/heic/i.test(p.nom + ' ' + (p.type || '')))); };
+      // Un PDF est toujours une vraie pièce, même envoyé « en ligne » (14/12/2026, mail Pagnoux : PDF marqué intégré) ; seules les images
+      // intégrées (logos, signatures) sont écartées.
+      const accepteDocuments = (p) => { const g = genrePiece(p); return g.vue === 'pdf' || (!p.integree && g.vue === 'image' && !/heic/i.test(p.nom + ' ' + (p.type || ''))); };
       const fichierPiece = async (mailId, p) => {
         const r = await serveurMails({ action: 'piece', id: mailId, n: p.n });
         const b = atob(r.base64); const o = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) o[i] = b.charCodeAt(i);
@@ -1763,7 +1765,7 @@
             const c = el('input', { type: 'checkbox' }); c.checked = ok; c.disabled = !ok; cases.set(p.n, c);   // (14/12) tout coché d'office, images intégrées comprises
             const ko = (p.taille / 1024 > 1024 ? (p.taille / 1048576).toFixed(1) + ' Mo' : Math.max(1, Math.round(p.taille / 1024)) + ' ko');
             return el('label', { style: 'display:flex;gap:6px;align-items:center;margin:1px 0;' + (ok ? '' : 'color:#94a3b8') }, c, '📎 ' + p.nom + ' · ' + ko,
-              !ok ? el('span', { style: 'color:#b45309;font-size:11.5px' }, '— format refusé par Ulyss : reste dans le mail .eml joint') : p.integree ? el('span', { style: 'color:#64748b;font-size:11.5px' }, '— image intégrée au mail (logo, signature…)') : '');
+              !ok ? el('span', { style: 'color:#b45309;font-size:11.5px' }, '— format refusé par Ulyss : reste dans le mail .eml joint') : p.integree && !/pdf/i.test((p.type || '') + ' ' + p.nom) ? el('span', { style: 'color:#64748b;font-size:11.5px' }, '— image intégrée au mail (logo, signature…)') : '');
           }));
         }).catch((e) => zone.replaceChildren(el('span', { style: 'color:#b91c1c' }, 'Pièces jointes illisibles : ' + e.message)));
         return { noeud: zone, pret: pret.catch(() => {}), liste: () => liste, valeur: () => ({ choisies: liste.filter((p) => cases.get(p.n) && cases.get(p.n).checked && !cases.get(p.n).disabled).map((p) => ({ n: p.n, nom: p.nom })),
@@ -2271,7 +2273,7 @@
               el('div', { style: 'flex:1;min-width:0' }, el('div', { style: 'font-size:13px;font-weight:700;color:#0f172a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', title: p.nom }, p.nom), el('div', { style: 'font-size:11.5px;color:#64748b' }, taille(p.taille))),
               g.vue ? bouton('Ouvrir en grand', ouvrir) : '', bouton('Télécharger', telecharger, !g.vue)),
             vue);
-          if (rangement && !(p.integree && !/pdf/i.test(p.type || ''))) c.appendChild(rangement(p, g, charger));
+          if (rangement && !(p.integree && !/pdf/i.test((p.type || '') + ' ' + p.nom))) c.appendChild(rangement(p, g, charger));
           if (g.vue && p.taille < 15 * 1048576) charger().then((d) => {
             if (g.vue === 'pdf') vue.replaceChildren(el('iframe', { src: d.url + '#view=FitH&toolbar=1&navpanes=0', title: p.nom, style: 'width:100%;height:100%;border:0;background:#fff' }));
             else if (g.vue === 'image') vue.replaceChildren(el('img', { src: d.url, alt: p.nom, style: 'max-width:100%;max-height:' + (seule ? '62vh' : '460px') + ';object-fit:contain;display:block;cursor:zoom-in', onclick: (e) => ouvrir(e.currentTarget) }));
