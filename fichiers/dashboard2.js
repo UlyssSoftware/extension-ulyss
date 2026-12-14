@@ -1016,9 +1016,21 @@
         const v = VERDICTS_MAIL[(m.analyse || {}).verdict] || ['?', '#475569', '#e2e8f0'];
         return el('span', { style: 'font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap;color:' + v[1] + ';background:' + v[2] }, v[0]);
       };
-      const garde = (m) => filtreMails === 'tous' ? true : filtreMails === 'a_traiter' ? m.suivi === 'a_traiter' && (m.analyse || {}).verdict !== 'demarchage'
+      /* Catégories de suivi (14/12/2026, Guillaume) : posées à la main, proposées par l'analyse. Un mail classé dans une catégorie
+         sort de « À traiter » et vit dans l'onglet de sa catégorie jusqu'à ce qu'il soit marqué traité. */
+      const CATS = {
+        attente_client: { lib: 'En attente client', ic: '⏳', c: '#b45309', f: '#fffbeb', b: '#fde68a', aide: 'On attend une réponse ou un document du client' },
+        complements: { lib: 'Compléments infos', ic: '➕', c: '#0369a1', f: '#f0f9ff', b: '#bae6fd', aide: 'Le client apporte des informations sur une demande en cours' },
+        rdv_visio: { lib: 'Prise RDV ou visio', ic: '📅', c: '#7c3aed', f: '#f5f3ff', b: '#ddd6fe', aide: 'Visite technique ou visio à caler' },
+        technique: { lib: 'Technique', ic: '🔧', c: '#334155', f: '#f1f5f9', b: '#cbd5e1', aide: 'Accès, monte-meubles, stationnement, objets particuliers…' },
+      };
+      const estATraiter = (m) => m.suivi === 'a_traiter' && (m.analyse || {}).verdict !== 'demarchage' && !CATS[m.categorie];
+      const garde = (m) => filtreMails === 'tous' ? true : filtreMails === 'a_traiter' ? estATraiter(m)
+        : filtreMails.startsWith('cat:') ? m.suivi === 'a_traiter' && m.categorie === filtreMails.slice(4)
         : filtreMails === 'demarchage' ? (m.analyse || {}).verdict === 'demarchage' || m.suivi === 'ignore' : m.suivi === 'traite';
+      const pastilleCat = (k, propose) => { const c = CATS[k]; return c ? el('span', { title: propose ? 'Catégorie proposée par l\'analyse' : c.aide, style: 'font-size:11px;font-weight:700;padding:1px 8px;border-radius:999px;white-space:nowrap;color:' + c.c + ';background:' + (propose ? '#fff' : c.f) + ';border:1px ' + (propose ? 'dashed ' : 'solid ') + c.b }, c.ic + ' ' + (propose ? 'Proposé : ' : '') + c.lib) : ''; };
       const changerSuivi = async (m, suivi, extra) => {
+        if (suivi === 'a_traiter' && !(extra && 'categorie' in extra)) extra = Object.assign({}, extra || {}, { categorie: '' });
         try { const r = await serveurMails(Object.assign({ action: 'suivre', id: m.id, suivi }, extra || {})); Object.assign(m, r.mail);
           // Traité / démarchage : toute la conversation suit (les autres mails encore « à traiter » du même fil).
           if (suivi === 'traite' || suivi === 'ignore') for (const z of filDe(m)) { if (z.id !== m.id && z.suivi === 'a_traiter') { try { Object.assign(z, (await serveurMails({ action: 'suivre', id: z.id, suivi })).mail); } catch (e) { /* le mail suivant */ } } }
@@ -2012,6 +2024,14 @@
           el('div', { style: 'font-size:11px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:#64748b;margin:12px 0 6px' }, 'Message ouvert'));
       };
       // Une action réussie sur un mail vaut pour toute la conversation : les autres mails « à traiter » du fil passent traités.
+      const classerCategorie = async (m, k) => {
+        try {
+          const vise = m.categorie === k ? '' : k;
+          for (const z of filDe(m)) { if (z.id === m.id || (z.suivi === 'a_traiter' && z.categorie !== vise)) Object.assign(z, (await serveurMails({ action: 'suivre', id: z.id, suivi: 'a_traiter', categorie: vise })).mail); }
+          if (modale && modale.m === m) await terminer(vise ? CATS[vise].ic + ' Classé dans « ' + CATS[vise].lib + ' » : ' + (m.objet || '') : '↺ Catégorie retirée, mail revenu dans « À traiter » : ' + (m.objet || ''));
+          else rendre();
+        } catch (e) { alert('Mail non classé : ' + e.message); }
+      };
       const traiterFil = async (m) => { for (const z of filDe(m)) { if (z.id !== m.id && z.suivi === 'a_traiter') { try { Object.assign(z, (await serveurMails({ action: 'suivre', id: z.id, suivi: 'traite' })).mail); } catch (e) { /* suivant */ } } } };
       const detail = (m, cible) => {
         cible.replaceChildren(el('div', { style: 'font-size:12px;color:#64748b;padding:8px 0' }, 'Lecture du mail…'));
@@ -2076,6 +2096,15 @@
               famille('Répondre',
                 tuile('↩️', 'Répondre', 'Depuis ' + x.boite, () => { boutonsRedaction(droite, true); ouvrirFiche('repondre', () => rediger(m, x, a, 'repondre', zoneFiches)); }, { redac: true, fond: '#ecfdf5' }),
                 tuile('↪️', 'Transférer', 'À un collègue ou un partenaire', () => { boutonsRedaction(droite, true); ouvrirFiche('transferer', () => rediger(m, x, a, 'transferer', zoneFiches)); }, { redac: true, fond: '#ecfdf5' })),
+              el('div', {},
+                el('div', { style: 'font-size:11px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:#64748b;margin:0 0 7px 2px' }, 'Catégorie de suivi'),
+                el('div', { style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px' }, ...Object.keys(CATS).map((k) => {
+                  const c = CATS[k], actif = x.categorie === k && x.suivi === 'a_traiter', propose = !actif && (a.categorie === k);
+                  return el('button', { type: 'button', title: c.aide + (actif ? ' — cliquer pour retirer' : ''), onclick: (e) => { e.stopPropagation(); classerCategorie(m, k); },
+                    style: 'font:inherit;cursor:pointer;text-align:left;padding:9px 11px;border-radius:12px;display:flex;flex-direction:column;gap:2px;border:' + (actif ? '2px solid ' + c.c : propose ? '1.5px dashed ' + c.c : '1px solid #dbe2ec') + ';background:' + (actif ? c.f : '#fff') + ';color:' + c.c },
+                    el('span', { style: 'font-size:13px;font-weight:700' }, c.ic + ' ' + c.lib + (actif ? ' ✓' : '')),
+                    el('span', { style: 'font-size:11px;color:#64748b' }, actif ? 'Classé ici — cliquer pour retirer' : propose ? 'Proposé par l\'analyse' : c.aide));
+                }))),
               famille('Classer',
                 x.suivi !== 'traite' ? tuile('✅', 'Marquer traité', 'Rien d\'autre à faire sur ce mail', () => changerSuivi(m, 'traite', ref ? { dossier: { ref } } : null), { fond: '#f0fdf4' }) : tuile('↺', 'Remettre à traiter', 'Le mail revient dans « À traiter »', () => changerSuivi(m, 'a_traiter'), { fond: '#f0fdf4' }),
                 x.suivi !== 'ignore' ? tuile('🚫', 'Démarchage', 'Publicité, sollicitation : à ignorer', () => changerSuivi(m, 'ignore'), { fond: '#f1f5f9' }) : tuile('↺', 'Pas du démarchage', 'Le mail revient dans « À traiter »', () => changerSuivi(m, 'a_traiter'), { fond: '#f1f5f9' })),
@@ -2178,7 +2207,7 @@
         const mails = groupes();
         const enRecherche = !!recherche.trim();
         const compter = (f) => (donnees.mails || []).filter(f).length;
-        const puces = [['a_traiter', 'À traiter', compter((m) => m.suivi === 'a_traiter' && (m.analyse || {}).verdict !== 'demarchage')], ['traite', 'Traités', compter((m) => m.suivi === 'traite')], ['demarchage', 'Démarchage', compter((m) => (m.analyse || {}).verdict === 'demarchage' || m.suivi === 'ignore')], ['tous', 'Tous', (donnees.mails || []).length]]
+        const puces = [['a_traiter', 'À traiter', compter(estATraiter)], ...Object.keys(CATS).map((k) => ['cat:' + k, CATS[k].ic + ' ' + CATS[k].lib, compter((m) => m.suivi === 'a_traiter' && m.categorie === k)]), ['traite', 'Traités', compter((m) => m.suivi === 'traite')], ['demarchage', 'Démarchage', compter((m) => (m.analyse || {}).verdict === 'demarchage' || m.suivi === 'ignore')], ['tous', 'Tous', (donnees.mails || []).length]]
           .map(([k, t, c]) => el('button', { type: 'button', style: 'font:inherit;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;cursor:pointer;border:1px solid ' + (filtreMails === k && !enRecherche ? '#111a66;background:#111a66;color:#fff' : '#cbd5e1;background:#fff;color:#334155'), onclick: () => { filtreMails = k; recherche = ''; champRecherche.value = ''; rendre(); } }, t + ' ' + c));
         const etatBoites = Object.entries(donnees.boites || {}).filter(([, b]) => b.erreur).map(([adr, b]) => adr + ' : ' + b.erreur);
         const comptes = Object.entries(donnees.comptes || {}).map(([c, x]) => c + ' ' + quand(new Date(x.dernier * 1000).toISOString())).join(' · ');
@@ -2197,7 +2226,7 @@
           // démarre sous l'objet ; « traité le … » à droite (le nom de la personne n'est montré que dans la fenêtre du mail).
           const tl = traiteLe(m, false);
           const cell = (txt, st, titre) => el('span', { style: 'min-width:0;text-align:left;justify-self:stretch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;' + st, title: titre || '' }, txt);
-          return el('div', { style: 'display:grid;grid-template-columns:44px 56px 210px minmax(0,1fr) 260px;column-gap:12px;row-gap:3px;align-items:center;padding:8px 4px;border-top:1px solid #eef2f7;cursor:pointer;' + (ouvert === m.id ? 'background:#f8fafc' : ''), onclick: () => ouvrirModale(m) },
+          return el('div', { style: 'display:grid;grid-template-columns:44px 56px 210px minmax(0,1fr) 330px;column-gap:12px;row-gap:3px;align-items:center;padding:8px 4px;border-top:1px solid #eef2f7;cursor:pointer;' + (ouvert === m.id ? 'background:#f8fafc' : ''), onclick: () => ouvrirModale(m) },
             el('span', { style: 'font-size:10.5px;font-weight:700;color:#fff;text-align:center;border-radius:5px;padding:2px 0;background:' + (typeof coul === 'string' ? coul : '#56608a') }, ste || '—'),
             cell(quand(m.recu), 'font-size:12px;color:#64748b;font-variant-numeric:tabular-nums'),
             (() => { const n = filDe(m).length; return el('span', { style: 'min-width:0;display:flex;align-items:center;gap:6px' },
@@ -2206,7 +2235,8 @@
             el('span', { style: 'min-width:0;display:flex;align-items:center;gap:5px;text-align:left;font-size:13px;font-weight:600;color:#0f172a', title: m.objet },
               aDesPieces(m) ? el('span', { title: aDesPieces(m) + ' pièce(s) jointe(s)', style: 'flex:none' }, '📎') : '',
               el('span', { style: 'min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, m.objet || '(sans objet)')),
-            el('span', { style: 'display:flex;gap:4px;align-items:center;justify-content:flex-end;min-width:0' }, pastille(m)),
+            el('span', { style: 'display:flex;gap:4px;align-items:center;justify-content:flex-end;min-width:0' },
+              CATS[m.categorie] && m.suivi === 'a_traiter' ? pastilleCat(m.categorie) : estATraiter(m) && CATS[(m.analyse || {}).categorie] ? pastilleCat(m.analyse.categorie, true) : '', pastille(m)),
             el('div', { style: 'grid-column:4;align-self:start;min-width:0;text-align:left;font-size:12.5px;line-height:1.4;color:#64748b;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden' }, (m.analyse && m.analyse.resume) || m.extrait || ''),
             el('div', { style: 'grid-column:5;align-self:start;text-align:right;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:' + (m.suivi_par === 'ailleurs' ? '#9a3412' : '#166534') }, tl ? '✔ ' + tl : ''));
         }) : el('div', { style: 'font-size:13px;color:#64748b;padding:14px 4px' }, enRecherche ? 'Aucun mail ne correspond à « ' + recherche.trim() + ' ».' : filtreMails === 'a_traiter' ? 'Aucun mail à traiter.' : 'Aucun mail ici.'));
