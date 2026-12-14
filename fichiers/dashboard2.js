@@ -2028,6 +2028,8 @@
         try {
           const vise = m.categorie === k ? '' : k;
           for (const z of filDe(m)) { if (z.id === m.id || (z.suivi === 'a_traiter' && z.categorie !== vise)) Object.assign(z, (await serveurMails({ action: 'suivre', id: z.id, suivi: 'a_traiter', categorie: vise })).mail); }
+          // Relecture : un serveur pas encore à jour (avant le paquet v10) ignore la catégorie sans erreur.
+          if ((m.categorie || '') !== vise) throw new Error('le serveur n\'a pas enregistré la catégorie — le paquet serveur v10 n\'est probablement pas encore déposé');
           if (modale && modale.m === m) await terminer(vise ? CATS[vise].ic + ' Classé dans « ' + CATS[vise].lib + ' » : ' + (m.objet || '') : '↺ Catégorie retirée, mail revenu dans « À traiter » : ' + (m.objet || ''));
           else rendre();
         } catch (e) { alert('Mail non classé : ' + e.message); }
