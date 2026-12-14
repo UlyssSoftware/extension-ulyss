@@ -14,6 +14,41 @@
  */
 (() => {
   'use strict';
+  /*
+   * 14/12/2026 (Guillaume) : « quand on clique sur un module, il n'y ait qu'un module sélectionné avec l'adresse ou celle du
+   * module ». Les écrans pleine page de l'extension (Dashboard V2, Activité commerciale) se posent PAR-DESSUS la page Ulyss
+   * ouverte (ex. Agenda) : son lien restait surligné et le titre de la fenêtre restait « Ulyss - Agenda ».
+   * __extUlyssEcranActif(lien, titre) : un seul lien surligné (celui du module), titre de la fenêtre au nom du module ;
+   * __extUlyssEcranQuitte() : rend à la page Ulyss son lien surligné et son titre.
+   */
+  if (!window.__extUlyssEcranActif) {
+    let retires = [], titreAvant = null, courant = null;
+    window.__extUlyssEcranActif = (lien, titre) => {
+      if (titreAvant === null) titreAvant = document.title;
+      courant = { lien, titre };
+      document.querySelectorAll('#global-sidebar a.sidebar-link.active, #global-sidebar a.sidebar-link[aria-current]').forEach((a) => {
+        if (a === lien) return;
+        if (!/^ext-ulyss-/.test(a.id || '') && !retires.includes(a)) retires.push(a);
+        if (a.classList.contains('active')) a.classList.remove('active'); if (a.hasAttribute('aria-current')) a.removeAttribute('aria-current');
+      });
+      if (lien && !lien.classList.contains('active')) lien.classList.add('active');
+      if (titre && document.title !== titre) document.title = titre;
+    };
+    window.__extUlyssEcranQuitte = () => {
+      if (!courant) return;
+      if (courant.lien) courant.lien.classList.remove('active');
+      retires.forEach((a) => { if (a.isConnected) a.classList.add('active'); });
+      if (titreAvant !== null && document.title === courant.titre) document.title = titreAvant;
+      retires = []; titreAvant = null; courant = null;
+    };
+    // Ulyss (Turbo/Stimulus) peut resurligner son lien ou réécrire le titre : on réapplique tant qu'un écran est ouvert.
+    let prevu = false;
+    new MutationObserver(() => { if (!courant || prevu) return; prevu = true; requestAnimationFrame(() => { prevu = false; if (courant) window.__extUlyssEcranActif(courant.lien && courant.lien.isConnected ? courant.lien : null, courant.titre); }); })
+      .observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+  }
+})();
+(() => {
+  'use strict';
   const HOTES = /^(fraisseix\.staging\.unova\.fr|ulyss\.fr)$/;
   const CLE = 'ext-ulyss-modules';
   const ID_ENTREE = 'ext-ulyss-raccourci-reglages';

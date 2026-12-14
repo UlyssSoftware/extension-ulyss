@@ -2747,7 +2747,7 @@
   }
   let attenteResize = null;
   function reDessin() { clearTimeout(attenteResize); attenteResize = setTimeout(() => { if (ecran) dessiner(); }, 250); }
-  function demonter() { if (veille) { veille.disconnect(); veille = null; } window.removeEventListener('resize', caler); window.removeEventListener('resize', reDessin); if (ecran) { ecran.remove(); ecran = null; if (window.__extUlyssPlacerVersion) setTimeout(window.__extUlyssPlacerVersion, 0); } const e = document.getElementById(ID_ENTREE); if (e) e.classList.remove('active'); }
+  function demonter() { if (veille) { veille.disconnect(); veille = null; } window.removeEventListener('resize', caler); window.removeEventListener('resize', reDessin); if (ecran) { ecran.remove(); ecran = null; if (window.__extUlyssPlacerVersion) setTimeout(window.__extUlyssPlacerVersion, 0); } const e = document.getElementById(ID_ENTREE); if (e) e.classList.remove('active'); if (window.__extUlyssEcranQuitte) window.__extUlyssEcranQuitte(); }
   /*
    * 11/12/2026, 11 h 39 (Guillaume) : « le bouton dashboard V2 vienne remplacer le dashboard initial d'Ulyss… quand les gens
    * ouvrent Ulyss, ils tombent directement sur le dashboard V2 ». Sur /dashboard (page d'accueil d'Ulyss), le V2 s'ouvre
@@ -2770,10 +2770,21 @@
     const lien = zone && [...zone.querySelectorAll(':scope > a.sidebar-link')].find((a) => /^\/dashboard\/?(\?|$)/.test(a.getAttribute('href') || ''));
     if (!lien || lien.dataset.extV2) return;
     lien.dataset.extV2 = '1'; lien.title = 'Dashboard (Dashboard V2 de l\'Extension Ulyss)';
-    lien.addEventListener('click', (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return; e.preventDefault(); e.stopPropagation(); vuAncien = ''; if (location.hash !== ANCRE) history.pushState(history.state, '', location.pathname + location.search + ANCRE); suivreAdresse(); const v = document.getElementById(ID_ENTREE); if (v) v.classList.remove('active'); lien.classList.add('active'); }, true);
+    lien.addEventListener('click', (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return; e.preventDefault(); e.stopPropagation(); vuAncien = ''; if (location.hash !== ANCRE) history.pushState(history.state, '', location.pathname + location.search + ANCRE); suivreAdresse(); }, true);
     const v2 = document.getElementById(ID_ENTREE); if (v2) v2.style.display = 'none';
   }
-  function suivreAdresse() { if (location.hash === ANCRE) { monter(); const e = document.getElementById(ID_ENTREE); if (e) e.classList.add('active'); } else if (ecran) demonter(); }
+  function lienDuModule() {
+    const zone = document.querySelector('#global-sidebar .discret-scroll') || document.getElementById('global-sidebar');
+    const dash = zone && [...zone.querySelectorAll(':scope > a.sidebar-link')].find((a) => a.dataset.extV2);
+    return dash || document.getElementById(ID_ENTREE);   // le lien « Dashboard » d'Ulyss quand le V2 le remplace, sinon l'entrée V2
+  }
+  function suivreAdresse() {
+    if (location.hash === ANCRE) {
+      monter(); const e = document.getElementById(ID_ENTREE), l = lienDuModule();
+      if (e && e !== l) e.classList.remove('active');
+      if (window.__extUlyssEcranActif) window.__extUlyssEcranActif(l, 'Ulyss - Tableau de bord'); else if (l) l.classList.add('active');
+    } else if (ecran) demonter();
+  }
   /** Entrée de la barre latérale, juste sous « Dashboard ». */
   function insererEntree() {
     if (document.getElementById(ID_ENTREE)) return;

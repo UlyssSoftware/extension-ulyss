@@ -352,12 +352,11 @@
     caler(); window.addEventListener('resize', caler);
     const sb = document.getElementById('global-sidebar');
     if (sb && window.ResizeObserver) { veille = new ResizeObserver(caler); veille.observe(sb); }
-    document.title = 'Activité commerciale — Ulyss';
     dessiner(); charger().then(() => releveDuJour((t) => { message = 'Relevé du jour en cours : ' + t + '…'; dessiner(); })).then((r) => { if (r) { message = ''; return charger(); } }).catch((e) => { message = 'Relevé du jour impossible : ' + (e.message || e) + '.'; dessiner(); });
   }
-  function demonter() { if (veille) { veille.disconnect(); veille = null; } window.removeEventListener('resize', caler); if (ecran) { ecran.remove(); ecran = null; } const e = document.getElementById(ID_ENTREE); if (e) e.classList.remove('active'); }
+  function demonter() { if (veille) { veille.disconnect(); veille = null; } window.removeEventListener('resize', caler); if (ecran) { ecran.remove(); ecran = null; } const e = document.getElementById(ID_ENTREE); if (e) e.classList.remove('active'); if (window.__extUlyssEcranQuitte) window.__extUlyssEcranQuitte(); }
   function suivreAdresse() {
-    if (location.hash === ANCRE) { monter(); const e = document.getElementById(ID_ENTREE); if (e) e.classList.add('active'); } else if (ecran) demonter();
+    if (location.hash === ANCRE) { monter(); const e = document.getElementById(ID_ENTREE); if (window.__extUlyssEcranActif) window.__extUlyssEcranActif(e, 'Ulyss - Activité commerciale'); else if (e) e.classList.add('active'); } else if (ecran) demonter();
   }
   /** Entrée de la barre latérale, sous « Dashboard ». */
   function insererEntree() {
