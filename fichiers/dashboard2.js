@@ -1121,6 +1121,26 @@
         }
         return l;
       };
+      /* Rubrique « pièces jointes » du message Ulyss (14/12/2026, Guillaume). Les pièces au format refusé par Ulyss (Word, Excel,
+         HEIC, ZIP…) sont déposées sur le serveur Ulyss Software (conservées 2 ans) et données en LIEN de téléchargement — un lien
+         HTML <a>, qu'Ulyss affiche cliquable (éprouvé le 14/12 sur l'échange d'essai 14752 : une adresse en clair ne l'est pas).
+         Elles restent aussi dans le mail .eml joint. */
+      const rubriquePieces = async (mailId, pj, etape) => {
+        pj = pj || { choisies: [], autres: [] };
+        if (!pj.choisies.length && !(pj.autres || []).length) return '';
+        const lignes = pj.choisies.map((p) => '• ' + p.nom + ' (jointe)');
+        for (const p of pj.autres || []) {
+          const nom = typeof p === 'string' ? p : p.nom;
+          if (typeof p === 'string') { lignes.push('• ' + nom + ' (dans le mail .eml joint)'); continue; }
+          try {
+            if (etape) etape('Dépôt de « ' + nom + ' » (format refusé par Ulyss)…');
+            const r = await serveurMails({ action: 'deposer', id: mailId, n: p.n });
+            const h = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+            lignes.push('• <a href="' + h(r.url) + '">' + h(nom) + '</a> — à télécharger (format non accepté par Ulyss, conservé 2 ans ; aussi dans le mail .eml joint)');
+          } catch (e) { lignes.push('• ' + nom + ' (non jointe : format refusé par Ulyss, elle est dans le mail .eml joint)'); }
+        }
+        return '\n' + VIDE + '\nPIÈCES JOINTES DU MAIL\n' + lignes.join('\n');
+      };
       const fichiersDuMail = async (mailId, pj, etape) => {
         const l = [];
         const e = await serveurMails({ action: 'eml', id: mailId });
@@ -1137,9 +1157,7 @@
       const creerDemande = async (dossierId, chemin, sujetTxt, collabIds, messageTxt, mailId, etape, pj) => {
         // pj = { choisies: [{ n, nom }], autres: [noms non joints] } : pièces jointes du mail à joindre au message.
         pj = pj || { choisies: [], autres: [] };
-        if (mailId && (pj.choisies.length || pj.autres.length)) {
-          messageTxt += '\n' + VIDE + '\nPIÈCES JOINTES DU MAIL\n' + pj.choisies.map((p) => '• ' + p.nom + ' (jointe)').concat(pj.autres.map((n) => '• ' + n + ' (non jointe : format refusé par Ulyss, elle est dans le mail .eml joint)')).join('\n');
-        }
+        if (mailId) messageTxt += await rubriquePieces(mailId, pj, etape);
         const page = enDoc(await lirePage('/contracts/' + dossierId + '/' + chemin + '/new'));
         const form = page.querySelector('form[action$="/' + chemin + '"]');
         const jeton = (form && (form.querySelector('[name="authenticity_token"]') || {}).value) || ((page.querySelector('meta[name="csrf-token"]') || {}).content) || ((document.querySelector('meta[name="csrf-token"]') || {}).content);
@@ -1617,11 +1635,11 @@
             const c = el('input', { type: 'checkbox' }); c.checked = ok; c.disabled = !ok; cases.set(p.n, c);   // (14/12) tout coché d'office, images intégrées comprises
             const ko = (p.taille / 1024 > 1024 ? (p.taille / 1048576).toFixed(1) + ' Mo' : Math.max(1, Math.round(p.taille / 1024)) + ' ko');
             return el('label', { style: 'display:flex;gap:6px;align-items:center;margin:1px 0;' + (ok ? '' : 'color:#94a3b8') }, c, '📎 ' + p.nom + ' · ' + ko,
-              !ok ? el('span', { style: 'color:#b45309;font-size:11.5px' }, '— format refusé par Ulyss, reste dans le .eml') : p.integree ? el('span', { style: 'color:#64748b;font-size:11.5px' }, '— image intégrée au mail (logo, signature…)') : '');
+              !ok ? el('span', { style: 'color:#b45309;font-size:11.5px' }, '— format refusé par Ulyss : mis en lien de téléchargement dans l\'échange (et dans le .eml)') : p.integree ? el('span', { style: 'color:#64748b;font-size:11.5px' }, '— image intégrée au mail (logo, signature…)') : '');
           }));
         }).catch((e) => zone.replaceChildren(el('span', { style: 'color:#b91c1c' }, 'Pièces jointes illisibles : ' + e.message)));
         return { noeud: zone, valeur: () => ({ choisies: liste.filter((p) => cases.get(p.n) && cases.get(p.n).checked && !cases.get(p.n).disabled).map((p) => ({ n: p.n, nom: p.nom })),
-          autres: liste.filter((p) => !p.integree && cases.get(p.n) && cases.get(p.n).disabled).map((p) => p.nom) }) };
+          autres: liste.filter((p) => cases.get(p.n) && cases.get(p.n).disabled).map((p) => ({ n: p.n, nom: p.nom })) }) };
       };
       const verser = (m, x, a, cible) => {
         const ech = a.echange || {};
@@ -1708,7 +1726,8 @@
               const temoin = 'Nouveau mail versé le ' + quand;
               const fichiers = joindre.checked ? await fichiersDuMail(m.id, pieces.valeur(), (t) => { retour.textContent = t; }) : [];
               retour.textContent = 'Ajout au fil dans Ulyss…';
-              const url = await ajouterMessage(exist.url, temoin + '\n' + message.value, temoin, fichiers);
+              const rub = joindre.checked ? await rubriquePieces(m.id, pieces.valeur(), (t) => { retour.textContent = t; }) : '';
+              const url = await ajouterMessage(exist.url, temoin + '\n' + message.value + rub, temoin, fichiers);
               const docsOk = ajouterMessage.docs >= fichiers.length;
               let termineOk = docsOk;
               if (docsOk && noteSeule && !exist.sav) { try { termineOk = await passerTermine(exist.contrat, 'communication_requests', exist.url.split('/').pop()); } catch (e) { termineOk = false; } }
