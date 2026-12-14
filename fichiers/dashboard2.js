@@ -1039,10 +1039,10 @@
         catch (e) { alert('Mail non mis à jour : ' + e.message); }
       };
       const ouvrirDossier = async (ref, bouton) => {
-        bouton.textContent = 'Recherche…';
+        const avant = bouton.textContent; bouton.textContent = 'Recherche…';
         try {
           const id = await idDuNumero(ref);
-          if (id) { window.open('/contracts/' + id, '_blank'); bouton.textContent = 'Ouvrir le dossier ' + ref; }
+          if (id) { window.open('/contracts/' + id, '_blank'); bouton.textContent = avant; }
           else bouton.textContent = 'Dossier ' + ref + ' introuvable dans Ulyss';
         } catch (e) { bouton.textContent = 'Recherche impossible'; }
       };
@@ -1269,7 +1269,7 @@
         fCom.addEventListener('change', () => { if (typeof suiviC !== 'undefined') suiviC.defaut(propre(fCom.value), a.suivi || []); });
         const rdv = a.rdv || {};
         const fInstr = el('textarea', { rows: 2, style: champ + ';width:100%;resize:vertical' });
-        fInstr.value = ['[Saisie Tri mails ' + new Date().toLocaleDateString('fr-FR') + ']', rdv.a_planifier ? 'VISITE À PLANIFIER — l\'accueil rappelle le client pour fixer le RDV' + (rdv.motif === 'devis_local' ? ' (demande de prix, déménagement local)' : rdv.motif === 'demande_explicite' ? ' (visite demandée par le client)' : '') + '.' + (rdv.disponibilites ? ' Disponibilités : ' + rdv.disponibilites + '.' : '') : ''].filter(Boolean).join('\n');
+        fInstr.value = '';   // (14/12/2026, Guillaume) : rien d'écrit d'office dans Instructions — ni marqueur, ni « VISITE À PLANIFIER ».
         const typeDossier = /self/i.test(d0.type_dossier || '') ? 'self' : /garde/i.test(d0.type_dossier || '') ? 'gm' : 'dem';
         // --- Lieux
         const nomLieu = (l, i) => l.dechet.checked ? 'Déchetterie' : ((l.sens.value === 'departure' ? 'Chargement ' : 'Livraison ') + i + (propre(l.cpl.value) ? ' · ' + propre(l.cpl.value) : propre(l.ville.value) ? ' · ' + propre(l.ville.value) : ''));
@@ -1594,7 +1594,7 @@
           if (!liste.length) { zone.replaceChildren(el('span', { style: 'color:#64748b' }, 'Aucune pièce jointe dans ce mail.')); return; }
           zone.replaceChildren(...liste.map((p) => {
             const ok = PJ_ULYSS.test(p.type) || PJ_EXT.test(p.nom);
-            const c = el('input', { type: 'checkbox' }); c.checked = ok && !p.integree; c.disabled = !ok; cases.set(p.n, c);
+            const c = el('input', { type: 'checkbox' }); c.checked = ok; c.disabled = !ok;   // (14/12) tout coché d'office, images intégrées comprises cases.set(p.n, c);
             const ko = (p.taille / 1024 > 1024 ? (p.taille / 1048576).toFixed(1) + ' Mo' : Math.max(1, Math.round(p.taille / 1024)) + ' ko');
             return el('label', { style: 'display:flex;gap:6px;align-items:center;margin:1px 0;' + (ok ? '' : 'color:#94a3b8') }, c, '📎 ' + p.nom + ' · ' + ko,
               !ok ? el('span', { style: 'color:#b45309;font-size:11.5px' }, '— format refusé par Ulyss, reste dans le .eml') : p.integree ? el('span', { style: 'color:#64748b;font-size:11.5px' }, '— image intégrée au mail (logo, signature…)') : '');
@@ -1747,6 +1747,11 @@
        * message, pièces du mail pour un transfert), l'envoi en deux clics, puis — si un dossier est connu — la réponse versée dans
        * Ulyss : ajoutée à l'échange client déjà créé pour ce mail, sinon dans un nouvel échange client. Relu dans les deux cas.
        */
+      const FAVORIS = [
+        { nom: 'David COURTIN', adresse: 'david.courtin.exploitation@gmail.com' },
+        { nom: 'Audrey GIBOUT', adresse: 'comptabilite.gibout@gmail.com' },
+        { nom: 'Caroline DARTHOUT', adresse: 'caroline@limodem.fr' },
+      ];
       const adresseDe = (t) => ((String(t || '').match(/<([^>]+@[^>]+)>/) || [])[1] || (String(t || '').match(/[^\s<>"',;]+@[^\s<>"',;]+/) || [])[0] || '').toLowerCase();
       const ajouterMessage = async (urlDemande, texte, temoin, fichiers) => {
         const page = enDoc(await lirePage(urlDemande));
@@ -1791,7 +1796,8 @@
           if (!props.length) return fermer();
           choix = 0;
           const dessiner = () => boite.replaceChildren(...props.map((c, i) => el('div', { style: 'display:flex;align-items:center;gap:8px;padding:5px 9px;cursor:pointer;font-size:12.5px;' + (i === choix ? 'background:#eef2ff' : ''),
-              onmousedown: (e) => { e.preventDefault(); prendre(c); }, onmouseenter: () => { choix = i; dessiner(); } },
+              onmousedown: (e) => { e.preventDefault(); e.stopPropagation(); prendre(c); }, onclick: (e) => e.stopPropagation(),
+              onmouseenter: (e) => { choix = i; [...boite.children].forEach((z, j) => { z.style.background = j === i ? '#eef2ff' : ''; }); } },
             el('div', { style: 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, c.nom ? el('b', {}, c.nom + ' ') : '', el('span', { style: 'color:#475569' }, c.email)),
             c.envoye ? el('span', { style: 'font-size:11px;color:#166534' }, 'déjà écrit') : '',
             el('span', { title: 'Ne plus proposer cette adresse', style: 'color:#94a3b8;font-size:13px;padding:0 3px', onmousedown: async (e) => { e.preventDefault(); e.stopPropagation(); await serveurMails({ action: 'annuaire', oublier: c.email }).catch(() => {}); chargerAnnuaire(true); montrer(); } }, '×'))));
@@ -1815,6 +1821,14 @@
         const aIn = champ(transfert ? '' : expediteur, transfert ? 'adresse du destinataire' : '');
         const ccIn = champ('', 'facultatif — plusieurs adresses séparées par des virgules');
         const cciIn = champ('', 'copie cachée, facultatif — invisible des autres destinataires');
+        // Destinataires favoris (14/12/2026, Guillaume) : un clic ajoute l'adresse au dernier champ utilisé (À par défaut).
+        let champActif = aIn;
+        [aIn, ccIn, cciIn].forEach((z) => z.addEventListener('focus', () => { champActif = z; }));
+        const ajouterAdresse = (adr) => { const z = champActif; const deja = (z.value.toLowerCase().match(/[^\s,;<>"]+@[^\s,;<>"]+/g) || []); if (deja.includes(adr)) return; z.value = (z.value.replace(/[\s,;]*$/, '') ? z.value.replace(/[\s,;]*$/, '') + ', ' : '') + adr + ', '; z.focus(); };
+        const favoris = el('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;align-items:center' },
+          el('span', { style: 'font-size:11.5px;color:#64748b' }, 'Favoris :'),
+          ...FAVORIS.map((f) => el('button', { type: 'button', title: f.adresse, style: 'font:inherit;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;cursor:pointer;border:1px solid #c7d2fe;background:#eef2ff;color:#1e3a8a',
+            onmousedown: (e) => e.preventDefault(), onclick: (e) => { e.stopPropagation(); ajouterAdresse(f.adresse); } }, '★ ' + f.nom)));
         const autresCc = [...new Set(String(x.cc || '').split(/[,;]/).map(adresseDe).filter((z) => z && z !== expediteur && z !== String(x.boite).toLowerCase()))];
         const tous = !transfert && autresCc.length ? el('button', { type: 'button', class: 'btn', style: 'font-size:12px;padding:2px 8px', onclick: (e) => { ccIn.value = [ccIn.value].concat(autresCc).filter(Boolean).join(', '); e.currentTarget.remove(); } }, 'Répondre à tous (+' + autresCc.length + ')') : '';
         const brut = String(x.objet || '');
@@ -1830,7 +1844,7 @@
           pieces = r.pieces || [];
           if (!pieces.length) { zonePj.replaceChildren(el('span', { style: 'color:#64748b' }, 'Aucune pièce jointe dans ce mail.')); return; }
           zonePj.replaceChildren(...pieces.map((p) => {
-            const c = el('input', { type: 'checkbox' }); c.checked = !p.integree; cases.set(p.n, c);
+            const c = el('input', { type: 'checkbox' }); c.checked = true; cases.set(p.n, c);   // (14/12) transfert : tout coché
             const ko = (p.taille / 1024 > 1024 ? (p.taille / 1048576).toFixed(1) + ' Mo' : Math.max(1, Math.round(p.taille / 1024)) + ' ko');
             return el('label', { style: 'display:flex;gap:6px;align-items:center;margin:1px 0' }, c, '📎 ' + p.nom + ' · ' + ko, p.integree ? el('span', { style: 'color:#64748b;font-size:11.5px' }, '— image intégrée au mail (logo, signature…)') : '');
           }));
@@ -1917,7 +1931,7 @@
         const ligneF = (lib, ...enfants) => el('div', { style: 'display:grid;grid-template-columns:110px minmax(0,1fr);gap:8px;align-items:start;margin:6px 0' }, el('div', { style: 'font-size:12.5px;font-weight:600;color:#334155;padding-top:6px' }, lib), el('div', {}, ...enfants));
         const panneau = el('div', { style: 'margin-top:10px;padding:10px 12px;border:1px solid #c7d2fe;border-radius:10px;background:#f8faff' },
           el('div', { style: 'font-size:13px;font-weight:700;color:#111a66;margin-bottom:4px' }, (transfert ? 'Transférer' : 'Répondre') + ' — depuis ' + x.boite + ' (' + ste + ')'),
-          ligneF('À', completer(aIn)), ligneF('Cc', el('div', { style: 'display:flex;gap:6px;align-items:center' }, completer(ccIn), tous)), ligneF('Cci', completer(cciIn)), ligneF('Objet', objet), ligneF('Message', message,
+          ligneF('', favoris), ligneF('À', completer(aIn)), ligneF('Cc', el('div', { style: 'display:flex;gap:6px;align-items:center' }, completer(ccIn), tous)), ligneF('Cci', completer(cciIn)), ligneF('Objet', objet), ligneF('Message', message,
             el('div', { style: 'font-size:11.5px;color:#64748b;margin-top:3px' }, 'Ajoutés automatiquement sous votre texte : signature ' + ste + ' (logo, téléphone, adresse) puis le message d\'origine ' + (transfert ? 'transféré' : 'cité') + '.')),
           ligneF('Pièces jointes', zonePj), ligneF('Après l\'envoi', el('div', { style: 'padding-top:4px;display:grid;gap:3px' }, optVerser, optTraiter)),
           el('div', { style: 'display:flex;gap:6px;margin-top:8px' }, envoyer, annuler), retour);
@@ -2035,6 +2049,24 @@
         } catch (e) { alert('Mail non classé : ' + e.message); }
       };
       const traiterFil = async (m) => { for (const z of filDe(m)) { if (z.id !== m.id && z.suivi === 'a_traiter') { try { Object.assign(z, (await serveurMails({ action: 'suivre', id: z.id, suivi: 'traite' })).mail); } catch (e) { /* suivant */ } } } };
+      /* Fiche client Ulyss (14/12/2026) : recherche exacte dans /customers/filter par e-mail, puis téléphone, puis nom ; un seul
+         résultat → sa fiche s'ouvre ; plusieurs ou aucun → la page de recherche s'ouvre, rien n'est deviné. */
+      const ouvrirClient = async (cl, x, lien) => {
+        const avant = lien.textContent; lien.textContent = 'Recherche…';
+        const essais = [cl.email || ((x.de || '').match(/[^\s<>"]+@[^\s<>"]+/) || [])[0], cl.telephone, [cl.nom, cl.prenom].filter(Boolean).join(' ')].filter(Boolean);
+        let url = '';
+        for (const q of essais) {
+          try {
+            const d = enDoc(await lirePage('/customers/filter?filter_customer[search]=' + encodeURIComponent(q)));
+            const ids = [...new Set([...d.querySelectorAll('a[href]')].map((a2) => (a2.getAttribute('href').match(/^\/customers\/(\d+)$/) || [])[1]).filter(Boolean))];
+            if (ids.length === 1) { url = '/customers/' + ids[0]; break; }
+            if (ids.length > 1 && !url) url = '/customers/filter?filter_customer[search]=' + encodeURIComponent(q);
+          } catch (e) { /* essai suivant */ }
+        }
+        lien.textContent = avant;
+        if (!url) { lien.textContent = avant + ' — introuvable dans Ulyss'; return; }
+        window.open(url, '_blank');
+      };
       const detail = (m, cible) => {
         cible.replaceChildren(el('div', { style: 'font-size:12px;color:#64748b;padding:8px 0' }, 'Lecture du mail…'));
         cible.dataset.mail = m.id;
@@ -2047,6 +2079,9 @@
           /* Colonne de droite (11/12/2026, 18 h 36, Guillaume : « plus design, boutons mieux organisés, plus compréhensibles ») :
              une carte « Analyse » aérée (résumé, à faire, fiche en deux colonnes), puis les actions en trois familles — Dans
              Ulyss, Répondre, Classer — en grandes tuiles avec une ligne d'explication. Les fiches s'ouvrent sous les tuiles. */
+          const lienFait = (lib, val, f) => val ? el('div', { style: 'min-width:0' },
+            el('div', { style: 'font-size:10.5px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:#94a3b8;margin-bottom:2px' }, lib),
+            el('a', { href: '#', title: 'Ouvrir dans Ulyss', style: 'font-size:13px;color:#1d4ed8;font-weight:600;text-decoration:none;overflow-wrap:anywhere', onclick: (e) => { e.preventDefault(); e.stopPropagation(); f(e.currentTarget); } }, String(val) + ' ↗')) : '';
           const fait = (lib, val, large) => val ? el('div', { style: 'min-width:0;' + (large ? 'grid-column:1/-1' : '') },
             el('div', { style: 'font-size:10.5px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:#94a3b8;margin-bottom:2px' }, lib),
             el('div', { style: 'font-size:13px;color:#0f172a;line-height:1.4;overflow-wrap:anywhere' }, String(val))) : '';
@@ -2082,7 +2117,10 @@
               a.action ? el('div', { style: 'margin-top:10px;padding:9px 12px;border-radius:10px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;font-size:13px;line-height:1.4' }, el('b', {}, 'À faire · '), a.action) : '',
               (a.doutes || []).length ? el('div', { style: 'margin-top:8px;padding:9px 12px;border-radius:10px;background:#fffbeb;border:1px solid #fde68a;color:#92400e;font-size:13px' }, '❓ ' + a.doutes.map((q) => q.question).join(' · ')) : '',
               el('div', { style: 'display:grid;grid-template-columns:1fr 1fr;gap:12px 18px;margin-top:14px' },
-                fait('Dossier cité', a.reference_dossier), fait('Client', client), fait('Téléphone', cl.telephone), fait('Opération', a.dossier && a.dossier.nom_operation),
+                lienFait('Dossier cité', a.reference_dossier || (x.dossier && x.dossier.ref), (z) => ouvrirDossier(a.reference_dossier || x.dossier.ref, z)),
+                lienFait('Client', client, (z) => ouvrirClient(cl, x, z)),
+                cl.telephone ? el('div', { style: 'min-width:0' }, el('div', { style: 'font-size:10.5px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:#94a3b8;margin-bottom:2px' }, 'Téléphone'),
+                  el('a', { href: 'tel:' + String(cl.telephone).replace(/[^\d+]/g, ''), title: 'Appeler', style: 'font-size:13px;color:#1d4ed8;font-weight:600;text-decoration:none' }, '📞 ' + cl.telephone)) : '', fait('Opération', a.dossier && a.dossier.nom_operation),
                 fait('Période', a.dossier && [a.dossier.periode_debut, a.dossier.periode_fin].filter(Boolean).join(' → ')),
                 fait('Visite', a.rdv && a.rdv.a_planifier ? 'à planifier' + (a.rdv.disponibilites ? ' — ' + a.rdv.disponibilites : '') : ''),
                 fait('Lieux', (a.lieux || []).map((l) => l.id + ' ' + [l.code_postal, l.ville].filter(Boolean).join(' ')).join(' · '), true),
@@ -2142,7 +2180,11 @@
       const cleFil = (m) => { const s2 = sujetNorm(m.objet); return s2.length >= 3 ? (m.boite || '') + '|' + s2 : 'id|' + m.id; };
       const parDate = (u, v) => String(u.recu || '').localeCompare(String(v.recu || ''));
       const filDe = (m) => (donnees.mails || []).filter((z) => cleFil(z) === cleFil(m)).sort(parDate);
-      const groupes = () => { const vus = new Map(); visibles().slice().sort((u, v) => parDate(v, u)).forEach((m) => { const k = cleFil(m); if (!vus.has(k)) vus.set(k, m); }); return [...vus.values()]; };
+      // Ordre de la liste (14/12/2026, Guillaume) : plus récents ou plus anciens d'abord, mémorisé sur le poste ; « Traités » trié
+      // par heure de traitement.
+      let ordreAncien = false; try { ordreAncien = localStorage.getItem('ext-ulyss-mails-ordre') === 'ancien'; } catch (e) { /* */ }
+      const cleTri = (m) => filtreMails === 'traite' && m.suivi_le ? new Date(m.suivi_le * 1000).toISOString() : String(m.recu || '');
+      const groupes = () => { const vus = new Map(); visibles().slice().sort((u, v) => cleTri(v).localeCompare(cleTri(u))).forEach((m) => { const k = cleFil(m); if (!vus.has(k)) vus.set(k, m); }); const l = [...vus.values()]; return ordreAncien ? l.reverse() : l; };
       // Échange Ulyss (client ou SAV) déjà créé pour un mail de la conversation : le plus récent.
       const echangeDuFil = (m, x) => {
         const l = filDe(m).map((z) => z.id === m.id && x ? Object.assign({}, z, x) : z).reverse();
@@ -2216,7 +2258,10 @@
         const releve = donnees.releve && donnees.releve.dernier ? 'Boîtes relevées à ' + quand(new Date(donnees.releve.dernier * 1000).toISOString()) : 'Boîtes jamais relevées';
         const btnReleve = el('button', { type: 'button', class: 'btn', onclick: async (e) => { const b = e.currentTarget; b.textContent = 'Relevé…'; b.disabled = true; try { await serveurMails({ action: 'relever' }); donnees = await serveurMails({ action: 'liste' }); rendre(); } catch (x) { b.textContent = x.message; } } }, 'Relever les boîtes');
         const tete = el('div', { style: 'display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:2px 0 8px' }, ...puces,
-          el('span', { style: 'margin-left:auto' }, champRecherche),
+          el('span', { style: 'margin-left:auto;display:flex;gap:6px;align-items:center' },
+            el('button', { type: 'button', title: 'Changer l\'ordre de la liste' + (filtreMails === 'traite' ? ' (Traités : selon l\'heure de traitement)' : ''), style: 'font:inherit;font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;cursor:pointer;border:1px solid #cbd5e1;background:#fff;color:#334155;white-space:nowrap',
+              onclick: () => { ordreAncien = !ordreAncien; try { localStorage.setItem('ext-ulyss-mails-ordre', ordreAncien ? 'ancien' : 'recent'); } catch (e) { /* */ } rendre(); } }, ordreAncien ? '↑ Plus anciens d\'abord' : '↓ Plus récents d\'abord'),
+            champRecherche),
           el('span', { style: 'font-size:11.5px;color:#64748b', title: comptes ? 'Derniers passages des comptes d\'analyse : ' + comptes : 'Aucun compte d\'analyse n\'est encore passé' },
             releve + ((donnees.compteurs || {}).a_analyser ? ' · ' + donnees.compteurs.a_analyser + ' en attente d\'analyse' : '')), btnReleve);
         const alerte = etatBoites.length ? el('div', { style: 'font-size:12px;color:#b91c1c;margin-bottom:6px' }, '⚠ ' + etatBoites.join(' · ')) : '';
