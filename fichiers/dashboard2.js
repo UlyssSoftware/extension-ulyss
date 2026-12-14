@@ -1881,6 +1881,35 @@
         const objet = champ(transfert ? (/^(tr|fwd?)\s*:/i.test(brut) ? brut : 'TR : ' + brut) : (/^(re|rép)\s*:/i.test(brut) ? brut : 'RE : ' + brut));
         const message = el('textarea', { rows: 9, style: 'width:100%;box-sizing:border-box;font:inherit;font-size:13px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;resize:vertical' });
         message.value = transfert ? 'Bonjour,\n\nJe vous transfère le message ci-dessous.\n\nBien cordialement,' : 'Bonjour,\n\n\n\nBien cordialement,';
+        /* Éléments manquants (14/12/2026, Guillaume : « tu adaptes directement les réponses à ce que tu vois manquant…
+           généralement les coordonnées ou les adresses ; le reste, tu ne peux pas juger »). Seuls les coordonnées (nom,
+           téléphone, e-mail) et les adresses de départ / d'arrivée (rue, code postal, ville) sont contrôlées, d'après l'analyse ;
+           s'il en manque, la réponse est préparée d'office, avec un lien pour repartir d'un message vide. */
+        const manquants = (() => {
+          if (transfert || ['demarchage', 'sans_dossier'].includes(a.verdict)) return [];
+          const cl2 = a.client || {}, l = [];
+          if (!propre(cl2.nom) && !propre(cl2.entreprise)) l.push('vos nom et prénom');
+          if (!propre(cl2.telephone) && !propre(cl2.autre_telephone)) l.push('un numéro de téléphone où vous joindre');
+          if (!propre(cl2.email) && !emailClient && technique(expediteur)) l.push('votre adresse e-mail');
+          if (['nouveau_dossier', 'prise_rdv'].includes(a.verdict)) {
+            const lieux = a.lieux || [];
+            const verif = (sens, lib) => {
+              const ls = lieux.filter((z) => z.sens === sens);
+              if (!ls.length) { l.push('l\'adresse complète ' + lib + ' (numéro et rue, code postal, ville)'); return; }
+              ls.forEach((z, i) => {
+                const manque = [!propre(z.rue) ? 'numéro et rue' : '', !propre(z.code_postal) ? 'code postal' : '', !propre(z.ville) ? 'ville' : ''].filter(Boolean);
+                if (manque.length) l.push((manque.length === 3 ? 'l\'adresse complète ' : 'pour l\'adresse ') + lib + (ls.length > 1 ? ' n° ' + (i + 1) : '') + (manque.length === 3 ? ' (numéro et rue, code postal, ville)' : ' : ' + manque.join(', ')));
+              });
+            };
+            verif('departure', 'de départ'); verif('arrival', 'd\'arrivée');
+          }
+          return l;
+        })();
+        const cl3 = a.client || {};
+        const civ = { 'M.': 'Monsieur', M: 'Monsieur', Mme: 'Madame', 'Mme.': 'Madame', 'Me.': '', 'M. et Mme': 'Madame, Monsieur', 'M. et Mme.': 'Madame, Monsieur' }[propre(cl3.civilite)];
+        const salut = !propre(cl3.nom) ? 'Bonjour,' : /,/.test(civ || '') ? 'Bonjour ' + civ + ',' : 'Bonjour ' + (civ ? civ + ' ' : '') + propre(cl3.nom) + ',';
+        const texteManquants = manquants.length ? salut + '\n\nNous vous remercions pour votre message. Afin de pouvoir y donner suite, pourriez-vous nous communiquer :\n' + manquants.map((z) => '- ' + z).join(' ;\n') + '.\n\nDès réception de ces éléments, nous reviendrons vers vous.\n\nBien cordialement,' : '';
+        if (texteManquants) message.value = texteManquants;
         const ste = { FRA: 'Fraisseix Déménagements', LDL: 'Les Déménageurs Limousins', BD: 'Bardon Déménagements' }[m.societe] || m.societe || '';
         // Pièces du mail d'origine (transfert) : toutes cochées, sauf les images intégrées au corps (logos de signature).
         let pieces = [];
@@ -1977,14 +2006,16 @@
         const ligneF = (lib, ...enfants) => el('div', { style: 'display:grid;grid-template-columns:110px minmax(0,1fr);gap:8px;align-items:start;margin:6px 0' }, el('div', { style: 'font-size:12.5px;font-weight:600;color:#334155;padding-top:6px' }, lib), el('div', {}, ...enfants));
         const panneau = el('div', { style: 'margin-top:10px;padding:10px 12px;border:1px solid #c7d2fe;border-radius:10px;background:#f8faff' },
           el('div', { style: 'font-size:13px;font-weight:700;color:#111a66;margin-bottom:4px' }, (transfert ? 'Transférer' : 'Répondre') + ' — depuis ' + x.boite + ' (' + ste + ')'),
-          ligneF('', favoris), ligneF('À', completer(aIn), !transfert && versClient ? el('div', { style: 'font-size:11.5px;color:#0369a1;margin-top:3px' }, 'Formulaire du site : la réponse part au client' + (emailClient ? '' : ' — son adresse n\'a pas été trouvée, saisissez-la') + ' (pas à ' + expediteur + ').') : ''), ligneF('Cc', el('div', { style: 'display:flex;gap:6px;align-items:center' }, completer(ccIn), tous)), ligneF('Cci', completer(cciIn)), ligneF('Objet', objet), ligneF('Message', message,
+          ligneF('', favoris), ligneF('À', completer(aIn), !transfert && versClient ? el('div', { style: 'font-size:11.5px;color:#0369a1;margin-top:3px' }, 'Formulaire du site : la réponse part au client' + (emailClient ? '' : ' — son adresse n\'a pas été trouvée, saisissez-la') + ' (pas à ' + expediteur + ').') : ''), ligneF('Cc', el('div', { style: 'display:flex;gap:6px;align-items:center' }, completer(ccIn), tous)), ligneF('Cci', completer(cciIn)), ligneF('Objet', objet), ligneF('Message', manquants.length ? el('div', { style: 'font-size:12px;color:#1e3a8a;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:6px 10px;margin-bottom:5px' },
+              'Réponse préparée : il manque ' + manquants.length + ' élément' + (manquants.length > 1 ? 's' : '') + ' (coordonnées ou adresses). ',
+              el('a', { href: '#', style: 'color:#1d4ed8', onclick: (e) => { e.preventDefault(); message.value = 'Bonjour,\n\n\n\nBien cordialement,'; message.focus(); message.setSelectionRange(9, 9); e.currentTarget.parentElement.remove(); } }, 'Repartir d\'un message vide')) : '', message,
             el('div', { style: 'font-size:11.5px;color:#64748b;margin-top:3px' }, 'Ajoutés automatiquement sous votre texte : signature ' + ste + ' (logo, téléphone, adresse) puis le message d\'origine ' + (transfert ? 'transféré' : 'cité') + '.')),
           ligneF('Pièces jointes', zonePj), ligneF('Après l\'envoi', el('div', { style: 'padding-top:4px;display:grid;gap:3px' }, optVerser, optTraiter)),
           el('div', { style: 'display:flex;gap:6px;margin-top:8px' }, envoyer, annuler), retour);
         cible.appendChild(panneau);
         chargerAnnuaire();
         (transfert ? aIn : message).focus();
-        if (!transfert) message.setSelectionRange(9, 9);
+        if (!transfert && !texteManquants) message.setSelectionRange(9, 9);
       };
       /* Pièces jointes visibles et ouvrables dans la fiche du mail (11/12/2026, 17 h 58, Guillaume : « il faudrait vraiment
          qu'on reçoive les pièces jointes dans cet outil »). Liste relue dans le .eml conservé (action « pieces ») : elle profite
