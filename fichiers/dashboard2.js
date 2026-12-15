@@ -2430,7 +2430,7 @@
           for (const z of filDe(m)) { if (z.id === m.id || (z.suivi === 'a_traiter' && z.categorie !== vise)) Object.assign(z, (await serveurMails({ action: 'suivre', id: z.id, suivi: 'a_traiter', categorie: vise })).mail); }
           // Relecture : un serveur pas encore à jour (avant le paquet v10) ignore la catégorie sans erreur.
           if ((m.categorie || '') !== vise) throw new Error('le serveur n\'a pas enregistré la catégorie — le paquet serveur v10 n\'est probablement pas encore déposé');
-          if (modale && modale.m === m) await terminer(vise ? CATS[vise].ic + ' Classé dans « ' + CATS[vise].lib + ' » : ' + (m.objet || '') : '↺ Catégorie retirée, mail revenu dans « À traiter » : ' + (m.objet || ''));
+          if (modale && modale.m === m) await terminer(vise ? CATS[vise].ic + ' Classé dans « ' + CATS[vise].lib + ' » : ' + (m.objet || '') : '↺ Catégorie retirée, mail revenu dans « À traiter › Non classés » : ' + (m.objet || ''));
           else rendre();
         } catch (e) { alert('Mail non classé : ' + e.message); }
       };
@@ -2534,6 +2534,8 @@
                     el('span', { style: 'font-size:11px;color:#64748b' }, actif ? 'Classé ici — cliquer pour retirer' : propose ? 'Proposé par l\'analyse' : c.aide));
                 }))),
               famille('Classer',
+                // (15/12/2026, 6 h 51, Guillaume) : sortir un mail de sa catégorie pour le remettre dans les « À traiter » non classés.
+                x.suivi === 'a_traiter' && CATS[x.categorie] ? tuile('↺', 'Remettre dans « À traiter »', 'Retire la catégorie « ' + CATS[x.categorie].lib + ' » : le mail revient dans « Non classés »', () => classerCategorie(m, x.categorie), { fond: '#eef2ff' }) : '',
                 x.suivi !== 'traite' ? tuile('✅', 'Marquer traité', 'Rien d\'autre à faire sur ce mail', () => changerSuivi(m, 'traite', ref ? { dossier: { ref } } : null), { fond: '#f0fdf4' }) : tuile('↺', 'Remettre à traiter', 'Le mail revient dans « À traiter »', () => changerSuivi(m, 'a_traiter'), { fond: '#f0fdf4' }),
                 x.suivi !== 'ignore' ? tuile('🚫', 'Démarchage', 'Publicité, sollicitation : à ignorer', () => changerSuivi(m, 'ignore'), { fond: '#f1f5f9' }) : tuile('↺', 'Pas du démarchage', 'Le mail revient dans « À traiter »', () => changerSuivi(m, 'a_traiter'), { fond: '#f1f5f9' })),
               el('div', { style: 'display:flex;gap:14px;flex-wrap:wrap;font-size:12px' },
@@ -2688,7 +2690,8 @@
               aDesPieces(m) ? el('span', { title: aDesPieces(m) + ' pièce(s) jointe(s)', style: 'flex:none' }, '📎') : '',
               el('span', { style: 'min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, m.objet || '(sans objet)')),
             el('span', { style: 'display:flex;gap:4px;align-items:center;justify-content:flex-end;min-width:0' },
-              CATS[m.categorie] && m.suivi === 'a_traiter' ? pastilleCat(m.categorie) : estATraiter(m) && CATS[(m.analyse || {}).categorie] ? pastilleCat(m.analyse.categorie, true) : '', pastille(m)),
+              CATS[m.categorie] && m.suivi === 'a_traiter' ? el('span', { style: 'display:inline-flex;gap:3px;align-items:center;flex:none' }, pastilleCat(m.categorie),
+                el('button', { type: 'button', title: 'Remettre dans « À traiter » (retirer la catégorie)', style: 'font:inherit;font-size:11px;line-height:1;padding:2px 5px;border-radius:6px;cursor:pointer;border:1px solid #cbd5e1;background:#fff;color:#475569', onclick: (e) => { e.stopPropagation(); e.currentTarget.textContent = '…'; classerCategorie(m, m.categorie); } }, '↺')) : estATraiter(m) && CATS[(m.analyse || {}).categorie] ? pastilleCat(m.analyse.categorie, true) : '', pastille(m)),
             el('div', { style: 'grid-column:4;align-self:start;min-width:0;text-align:left;font-size:12.5px;line-height:1.4;color:#64748b;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden' }, (m.analyse && m.analyse.resume) || m.extrait || ''),
             el('div', { style: 'grid-column:5;align-self:start;text-align:right;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:' + (m.suivi_par === 'ailleurs' ? '#9a3412' : '#166534') }, tl ? '✔ ' + tl : ''));
         }) : el('div', { style: 'font-size:13px;color:#64748b;padding:14px 4px' }, enRecherche ? 'Aucun mail ne correspond à « ' + recherche.trim() + ' ».' : filtreMails === 'a_traiter' ? 'Aucun mail à traiter.' : 'Aucun mail ici.'));
