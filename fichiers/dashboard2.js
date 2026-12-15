@@ -1816,6 +1816,12 @@
         return { noeud: zone, pret: pret.catch(() => {}), liste: () => liste, valeur: () => ({ choisies: liste.filter((p) => cases.get(p.n) && cases.get(p.n).checked && !cases.get(p.n).disabled).map((p) => ({ n: p.n, nom: p.nom })),
           autres: liste.filter((p) => cases.get(p.n) && cases.get(p.n).disabled).map((p) => ({ n: p.n, nom: p.nom })) }) };
       };
+      // Tuiles « Verser en échange client » / « Créer un SAV » : celle du type choisi dans le panneau est mise en avant.
+      const marquerTuiles = (t, racine) => (racine || document).querySelectorAll('[data-tuile-verser]').forEach((b) => {
+        const fort = b.dataset.tuileVerser === t;
+        b.style.background = fort ? '#111a66' : '#fff'; b.style.borderColor = fort ? '#111a66' : '#dbe2ec'; b.style.color = fort ? '#fff' : '#0f172a';
+        const ic = b.firstElementChild; if (ic) ic.style.background = fort ? 'rgba(255,255,255,.14)' : '#eef2ff';
+      });
       const verser = (m, x, a, cible, typeChoisi) => {
         const ech = a.echange || {};
         // typeChoisi : 'sav' ou 'echange' quand la personne choisit elle-même (15/12/2026), sinon la proposition de l'analyse.
@@ -1835,7 +1841,7 @@
         const infoDossier = el('span', { style: 'font-size:12.5px;color:#64748b' }, '');
         const sujetBase = (ech.sujet || x.objet || '').slice(0, 120);
         const sujet = el('input', { type: 'text', value: estSav && !/^SAV/i.test(sujetBase) ? 'SAV — ' + sujetBase : sujetBase, style: champ });
-        type.onchange = () => { setTimeout(() => majTermine && majTermine(), 0); if (type.value === 'after_sales_requests' && !/^SAV/i.test(sujet.value)) sujet.value = 'SAV — ' + sujet.value; if (type.value === 'communication_requests') sujet.value = sujet.value.replace(/^SAV\s*[—-]\s*/i, ''); };
+        type.onchange = () => { marquerTuiles(type.value === 'after_sales_requests' ? 'sav' : 'echange', cible.getRootNode()); setTimeout(() => majTermine && majTermine(), 0); if (type.value === 'after_sales_requests' && !/^SAV/i.test(sujet.value)) sujet.value = 'SAV — ' + sujet.value; if (type.value === 'communication_requests') sujet.value = sujet.value.replace(/^SAV\s*[—-]\s*/i, ''); };
         const message = el('textarea', { rows: 9, style: champ + ';resize:vertical;line-height:1.4' }); message.value = corps;
         const joindre = el('input', { type: 'checkbox', checked: true });
         const pieces = choixPieces(m.id);
@@ -1934,14 +1940,20 @@
         const charger = async () => {
           dossier = null; infoDossier.textContent = 'Recherche du dossier…'; infoDossier.style.color = '#64748b';
           const ref = propre(refIn.value).toUpperCase();
-          if (!/^(DGT[CD][FLB]\d{4}-\d{3}(_\d+)?|SLF\S+)$/.test(ref)) { infoDossier.textContent = 'Indiquez le numéro du dossier (DGT…).'; return; }
+          // (15/12/2026) : numéros de garde-meuble (GMC…) et de self-stockage (SL…) acceptés aussi.
+          if (!/^((DGT|GM|SL)[A-Z]{1,4}\d{4}-\d{3}(_\d+)?|SLF\S+)$/.test(ref)) { infoDossier.textContent = 'Indiquez le numéro du dossier (DGT…, GMC…) ou cherchez par nom.'; infoDossier.style.color = '#b45309'; return; }
           try {
             dossier = await trouverDossier(ref, idConnu && idConnu.ref === ref ? idConnu.id : '');
             if (!dossier) { infoDossier.textContent = 'Dossier ' + ref + ' introuvable dans Ulyss.'; infoDossier.style.color = '#b91c1c'; return; }
             const f = enDoc(await lirePage('/contracts/' + dossier.id + '/' + type.value + '/new')).querySelector('select[name="service_request[collaborator_ids][]"]');
             options = f ? [...f.options].filter((o) => o.value && !/^(Unova|Test)\b/.test(propre(o.textContent))).map((o) => ({ v: o.value, n: propre(o.textContent) })) : [];
             suivi.options(options); suivi.defaut(dossier.commercial, a.suivi || []);
-            infoDossier.textContent = '✔ ' + dossier.ref + ' — ' + (dossier.client || 'client ?') + (dossier.commercial ? ' — commercial : ' + dossier.commercial : '');
+            // Règle Limo Dem (15/12/2026, Guillaume) : pas de SAV pour un garde-meuble (ni un self-stockage) → échange client imposé.
+            const stockage = /^(GM|SL)/.test(dossier.ref);
+            const optSav = [...type.options].find((o) => o.value === 'after_sales_requests');
+            if (optSav) optSav.disabled = stockage;
+            if (stockage && type.value === 'after_sales_requests') { type.value = 'communication_requests'; type.dispatchEvent(new Event('change')); }
+            infoDossier.textContent = '✔ ' + dossier.ref + ' — ' + (dossier.client || 'client ?') + (dossier.commercial ? ' — commercial : ' + dossier.commercial : '') + (stockage ? ' — dossier de stockage : pas de SAV, versé en échange client' : '');
             infoDossier.style.color = '#166534';
             try { echanges = await listeEchanges(dossier.id); } catch (e) { echanges = []; }
             remplirEchanges();
@@ -1953,7 +1965,8 @@
         const annuler = el('button', { type: 'button', class: 'btn' }, 'Fermer');
         annuler.onclick = () => panneau.remove();
         envoyer.onclick = async () => {
-          if (!dossier) { await charger(); if (!dossier) return; }
+          // Le dossier vérifié doit être celui du champ (numéro effacé ou changé depuis → nouvelle vérification).
+          if (!dossier || dossier.ref !== propre(refIn.value).toUpperCase()) { await charger(); if (!dossier) { retour.replaceChildren(el('span', { style: 'color:#b91c1c;font-weight:600' }, '✖ Rien n\'est parti : dossier non vérifié — ' + (infoDossier.textContent || 'indiquez le dossier') + '')); return; } }
           if (!propre(sujet.value) || !propre(message.value)) { retour.textContent = 'Le sujet et le message sont obligatoires.'; retour.style.color = '#b91c1c'; return; }
           const ajout = !!(exist && ajoutCase.checked);
           const lib = ajout ? 'ce mail au fil existant' : type.value === 'after_sales_requests' ? 'la demande de SAV' : 'l\'échange client';
@@ -2538,7 +2551,7 @@
             titre ? el('div', { style: 'font-size:11px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:#64748b;margin-bottom:10px' }, titre) : '', ...enf);
           const zoneFiches = el('div', {});
           const tuile = (icone, titre, sous, f, opts = {}) => {
-            const t = el('button', { type: 'button', 'data-redac': opts.redac ? '1' : undefined, style: 'display:flex;align-items:center;gap:9px;width:auto;min-width:0;white-space:nowrap;text-align:left;font:inherit;cursor:pointer;padding:7px 12px;border-radius:12px;transition:box-shadow .15s,transform .15s;' +
+            const t = el('button', { type: 'button', 'data-redac': opts.redac ? '1' : undefined, 'data-tuile-verser': opts.cle || undefined, style: 'display:flex;align-items:center;gap:9px;width:auto;min-width:0;white-space:nowrap;text-align:left;font:inherit;cursor:pointer;padding:7px 12px;border-radius:12px;transition:box-shadow .15s,transform .15s;' +
               (opts.fort ? 'background:#111a66;border:1px solid #111a66;color:#fff' : 'background:#fff;border:1px solid #dbe2ec;color:#0f172a'),
               onmouseenter: (e) => { e.currentTarget.style.boxShadow = '0 4px 14px rgba(17,26,102,.14)'; }, onmouseleave: (e) => { e.currentTarget.style.boxShadow = 'none'; },
               title: sous || undefined,
@@ -2563,6 +2576,8 @@
             const f = zoneFiches.querySelector('[data-fiche="verser"]'), sel = f && f.querySelector('select[data-type-verser]');
             if (sel) { const v = t === 'sav' ? 'after_sales_requests' : 'communication_requests'; if (sel.value !== v) { sel.value = v; sel.dispatchEvent(new Event('change')); } }
             ouvrirFiche('verser', () => verser(m, x, a, zoneFiches, t));
+            const sel2 = zoneFiches.querySelector('select[data-type-verser]');
+            marquerTuiles(sel2 && sel2.value === 'after_sales_requests' ? 'sav' : 'echange', zoneFiches.getRootNode());
           };
           const client = [cl.civilite, cl.nom, cl.prenom].filter(Boolean).join(' ') + (cl.entreprise ? ' (' + cl.entreprise + ')' : '');
           const estCreation = ['nouveau_dossier', 'prise_rdv'].includes(a.verdict);
@@ -2591,8 +2606,8 @@
                 ref ? tuile('📂', 'Ouvrir le dossier', ref + ' dans un nouvel onglet', (b) => ouvrirDossier(ref, b.querySelector('span:last-child > span:last-child'))) : '',
                 // (15/12/2026, 7 h 16, Guillaume) : deux boutons distincts sur tous les mails, quelle que soit la proposition de l'analyse
                 // (échange client, SAV ou sans dossier) ; la proposition est seulement mise en avant.
-                tuile('💬', 'Verser en échange client', '', () => ouvrirVerser('echange'), { fort: !estCreation && (a.verdict === 'echange_client' || (!!ref && a.verdict !== 'sav')) }),
-                tuile('🛠️', 'Créer un SAV', '', () => ouvrirVerser('sav'), { fort: !estCreation && a.verdict === 'sav' }),
+                tuile('💬', 'Verser en échange client', '', () => ouvrirVerser('echange'), { cle: 'echange', fort: !estCreation && (a.verdict === 'echange_client' || (!!ref && a.verdict !== 'sav')) }),
+                tuile('🛠️', 'Créer un SAV', '', () => ouvrirVerser('sav'), { cle: 'sav', fort: !estCreation && a.verdict === 'sav' }),
                 estCreation ? tuile('✨', 'Créer le dossier', 'Client, lieux, inventaire et échange en une fois', () => ouvrirFiche('creer', () => creer(m, x, a, zoneFiches)), { fort: true }) : ''),
               famille('Répondre',
                 tuile('↩️', 'Répondre', 'Depuis ' + x.boite, () => { boutonsRedaction(droite, true); ouvrirFiche('repondre', () => rediger(m, x, a, 'repondre', zoneFiches)); }, { redac: true, fond: '#ecfdf5' }),
