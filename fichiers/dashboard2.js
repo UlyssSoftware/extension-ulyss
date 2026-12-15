@@ -2056,7 +2056,7 @@
       const FAVORIS = [
         { nom: 'David COURTIN', adresse: 'david.courtin.exploitation@gmail.com' },
         { nom: 'Audrey GIBOUT', adresse: 'comptabilite.gibout@gmail.com' },
-        { nom: 'Caroline DARTHOUT', adresse: 'caroline@limodem.fr' },
+        { nom: 'Caroline DARTHOUT', adresse: 'caroline.darthout@limodem.fr' },
       ];
       const adresseDe = (t) => ((String(t || '').match(/<([^>]+@[^>]+)>/) || [])[1] || (String(t || '').match(/[^\s<>"',;]+@[^\s<>"',;]+/) || [])[0] || '').toLowerCase();
       const posterMessage = async (urlDemande, texte, temoin, fichiers) => {
@@ -2689,8 +2689,54 @@
         clearTimeout(minuteBandeau); minuteBandeau = setTimeout(() => { bandeau = null; rendre(); }, 15000);
         if (modale) fermerModale(); else rendre();
       };
-      const fermerModale = () => { if (!modale) return; modale.fond.remove(); document.removeEventListener('keydown', modale.touches, true); modale = null; ouvert = ''; rendre(); };
+      /* Réduire la fenêtre du mail (15/12/2026, 8 h 51, Guillaume : « réduire la modale… dans un coin de l'écran… aller dans d'autres
+         modules, faire une action et revenir sur le mail sans perdre tout ce qu'on aura pu indiquer »). La fenêtre est déplacée dans un
+         support fixé à la racine de la page (<html>, hors du <body> qu'Ulyss remplace en naviguant) : elle survit au changement de
+         module (navigation Turbo), avec ses champs, ses panneaux ouverts et ses brouillons. Pastille en bas à droite pour la rouvrir.
+         Limite : un rechargement complet de la page (F5) la perd. */
+      let hoteMail = null, pastilleMail = null;
+      const supportFlottant = () => {
+        if (!hoteMail || !hoteMail.isConnected) {
+          hoteMail = document.createElement('div'); hoteMail.id = 'ext-ulyss-mail-flottant';
+          hoteMail.attachShadow({ mode: 'open' }).append(el('style', {}, CSS_ECRAN));
+          document.documentElement.appendChild(hoteMail);
+        }
+        return hoteMail.shadowRoot;
+      };
+      const ottePastille = () => { if (pastilleMail) { pastilleMail.remove(); pastilleMail = null; } };
+      const restaurerModale = () => {
+        if (!modale) return;
+        modale.fond.style.display = 'flex'; modale.reduite = false; ottePastille();
+        document.addEventListener('keydown', modale.touches, true);
+      };
+      const reduireModale = () => {
+        if (!modale) return;
+        const r = supportFlottant();
+        if (modale.fond.getRootNode() !== r) r.appendChild(modale.fond);
+        modale.fond.style.display = 'none'; modale.reduite = true;
+        document.removeEventListener('keydown', modale.touches, true);
+        ottePastille();
+        let arme = false;
+        const fermer = el('button', { type: 'button', title: 'Fermer le mail (ce qui a été saisi sera perdu)', style: 'border:0;background:rgba(255,255,255,.16);color:#fff;border-radius:8px;cursor:pointer;padding:3px 9px;font:inherit;font-size:12px;white-space:nowrap',
+          onclick: (e) => { e.stopPropagation(); if (!arme) { arme = true; fermer.textContent = 'Fermer sans garder ?'; fermer.style.background = '#b91c1c'; setTimeout(() => { arme = false; fermer.textContent = '✕'; fermer.style.background = 'rgba(255,255,255,.16)'; }, 4000); return; } ottePastille(); fermerModale(); } }, '✕');
+        pastilleMail = el('div', { title: 'Rouvrir le mail', style: 'position:fixed;right:18px;bottom:18px;z-index:2147483000;display:flex;align-items:center;gap:9px;max-width:440px;background:#111a66;color:#fff;border-radius:14px;padding:10px 12px;box-shadow:0 10px 30px rgba(15,23,42,.35);font-family:Manrope,system-ui,-apple-system,\'Segoe UI\',Arial,sans-serif;cursor:pointer', onclick: restaurerModale },
+          el('span', { style: 'font-size:16px' }, '📧'),
+          el('span', { style: 'min-width:0;display:flex;flex-direction:column' },
+            el('span', { style: 'font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, (modale.m && modale.m.objet) || '(sans objet)'),
+            el('span', { style: 'font-size:11.5px;opacity:.75' }, 'Mail réduit — cliquer pour le rouvrir')),
+          fermer);
+        r.appendChild(pastilleMail);
+      };
+      const fermerModale = () => { if (!modale) return; ottePastille(); modale.fond.remove(); document.removeEventListener('keydown', modale.touches, true); modale = null; ouvert = ''; rendre(); };
       const ouvrirModale = (m) => {
+        // Un mail réduit avec un panneau en cours (verser, répondre…) : on le rouvre au lieu de l'écraser.
+        if (modale && modale.reduite && modale.m && modale.m.id !== m.id && modale.corps.querySelector('[data-fiche]')) {
+          restaurerModale();
+          const av = el('div', { style: 'margin:8px 0;padding:8px 12px;border-radius:9px;font-size:13px;font-weight:600;color:#92400e;background:#fef3c7;border:1px solid #fcd34d' }, '⚠ Ce mail réduit a un traitement en cours : terminez-le ou fermez-le (✕) avant d\'ouvrir « ' + (m.objet || 'un autre mail') + ' ».');
+          modale.corps.prepend(av); setTimeout(() => av.remove(), 8000);
+          return;
+        }
+        if (modale && modale.reduite) restaurerModale();
         if (!modale) {
           const corps = el('div', { style: 'flex:1;min-height:0;overflow:auto;padding:4px 22px 18px' });
           const tete = el('div', { style: 'display:flex;align-items:center;gap:10px;padding:14px 22px 10px;border-bottom:1px solid #e2e8f0' });
@@ -2718,6 +2764,7 @@
               pastille(mm),
               i >= 0 ? el('span', { style: 'font-size:12px;color:#64748b;white-space:nowrap' }, (i + 1) + ' / ' + l.length) : '',
               nav('‹', -1, i > 0), nav('›', 1, i >= 0 && i < l.length - 1),
+              el('button', { type: 'button', class: 'btn', title: 'Réduire dans un coin de l\'écran : vous pouvez aller dans un autre module et revenir, rien n\'est perdu', style: 'font-size:16px;line-height:1;padding:4px 10px', onclick: reduireModale }, '▁'),
               el('button', { type: 'button', class: 'btn', title: 'Fermer (Échap)', style: 'font-size:16px;line-height:1;padding:4px 10px', onclick: fermerModale }, '✕'));
             modale.corps.scrollTop = 0;
             detail(mm, modale.corps);
