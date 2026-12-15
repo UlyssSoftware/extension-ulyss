@@ -1805,9 +1805,10 @@
         return { noeud: zone, pret: pret.catch(() => {}), liste: () => liste, valeur: () => ({ choisies: liste.filter((p) => cases.get(p.n) && cases.get(p.n).checked && !cases.get(p.n).disabled).map((p) => ({ n: p.n, nom: p.nom })),
           autres: liste.filter((p) => cases.get(p.n) && cases.get(p.n).disabled).map((p) => ({ n: p.n, nom: p.nom })) }) };
       };
-      const verser = (m, x, a, cible) => {
+      const verser = (m, x, a, cible, typeChoisi) => {
         const ech = a.echange || {};
-        const estSav = a.verdict === 'sav';
+        // typeChoisi : 'sav' ou 'echange' quand la personne choisit elle-même (15/12/2026), sinon la proposition de l'analyse.
+        const estSav = typeChoisi ? typeChoisi === 'sav' : a.verdict === 'sav';
         const date = (() => { const t = new Date(x.recu || m.recu); return isNaN(t) ? '' : t.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }); })();
         const corps = messageUlyss([
           { titre: 'Résumé', lignes: [ech.message || a.resume || ''] },
@@ -1817,7 +1818,7 @@
           { titre: 'Mail d\'origine', separateur: true, lignes: enteteMail(x, date).concat(['']).concat(nettoyerMail(x.texte)) },
         ]);
         const champ = 'width:100%;box-sizing:border-box;font:inherit;font-size:13px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px';
-        const type = el('select', { style: champ + ';width:auto' }, el('option', { value: 'communication_requests' }, 'Échange client'), el('option', { value: 'after_sales_requests' }, 'Demande de SAV'));
+        const type = el('select', { 'data-type-verser': '1', style: champ + ';width:auto' }, el('option', { value: 'communication_requests' }, 'Échange client'), el('option', { value: 'after_sales_requests' }, 'Demande de SAV'));
         type.value = estSav ? 'after_sales_requests' : 'communication_requests';
         const refIn = el('input', { type: 'text', value: a.reference_dossier || (x.dossier && x.dossier.ref) || '', placeholder: 'DGT…', style: champ + ';width:170px;text-transform:uppercase' });
         const infoDossier = el('span', { style: 'font-size:12.5px;color:#64748b' }, '');
@@ -2529,11 +2530,12 @@
             const t = el('button', { type: 'button', 'data-redac': opts.redac ? '1' : undefined, style: 'display:flex;align-items:center;gap:12px;width:100%;text-align:left;font:inherit;cursor:pointer;padding:11px 13px;border-radius:12px;transition:box-shadow .15s,transform .15s;' +
               (opts.fort ? 'background:#111a66;border:1px solid #111a66;color:#fff' : 'background:#fff;border:1px solid #dbe2ec;color:#0f172a'),
               onmouseenter: (e) => { e.currentTarget.style.boxShadow = '0 4px 14px rgba(17,26,102,.14)'; }, onmouseleave: (e) => { e.currentTarget.style.boxShadow = 'none'; },
+              title: sous || undefined,
               onclick: (e) => { e.stopPropagation(); f(e.currentTarget); } },
               el('span', { style: 'flex:none;width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:17px;background:' + (opts.fort ? 'rgba(255,255,255,.14)' : (opts.fond || '#eef2ff')) }, icone),
               el('span', { style: 'min-width:0;display:flex;flex-direction:column;gap:1px' },
-                el('span', { style: 'font-size:13.5px;font-weight:700' }, titre),
-                sous ? el('span', { style: 'font-size:11.5px;opacity:.72;line-height:1.3' }, sous) : ''));
+                // (15/12/2026, Guillaume : « enlève toutes les légendes sous les boutons ») : légende en info-bulle seulement.
+                el('span', { style: 'font-size:13.5px;font-weight:700' }, titre)));
             return t;
           };
           const famille = (titre, ...tuiles) => { const l = tuiles.filter(Boolean); return l.length ? el('div', {},
@@ -2544,6 +2546,12 @@
             let f = zoneFiches.querySelector('[data-fiche="' + clef + '"]');
             if (!f) { const avant = zoneFiches.childElementCount; fn(); f = zoneFiches.childElementCount > avant ? zoneFiches.lastElementChild : null; if (f) f.dataset.fiche = clef; }
             if (f) setTimeout(() => f.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+          };
+          // Panneau « Verser » déjà ouvert : le bouton choisi bascule son type (échange client ↔ SAV).
+          const ouvrirVerser = (t) => {
+            const f = zoneFiches.querySelector('[data-fiche="verser"]'), sel = f && f.querySelector('select[data-type-verser]');
+            if (sel) { const v = t === 'sav' ? 'after_sales_requests' : 'communication_requests'; if (sel.value !== v) { sel.value = v; sel.dispatchEvent(new Event('change')); } }
+            ouvrirFiche('verser', () => verser(m, x, a, zoneFiches, t));
           };
           const client = [cl.civilite, cl.nom, cl.prenom].filter(Boolean).join(' ') + (cl.entreprise ? ' (' + cl.entreprise + ')' : '');
           const estCreation = ['nouveau_dossier', 'prise_rdv'].includes(a.verdict);
@@ -2569,8 +2577,10 @@
             el('div', { style: 'display:flex;flex-direction:column;gap:14px' },
               famille('Dans Ulyss',
                 ref ? tuile('📂', 'Ouvrir le dossier', ref + ' dans un nouvel onglet', (b) => ouvrirDossier(ref, b.querySelector('span:last-child > span:last-child'))) : '',
-                // (14/12/2026, 18 h 18, Guillaume) : proposé sur tous les mails, même quand l'analyse n'y voit pas de besoin.
-                tuile(a.verdict === 'sav' ? '🛠️' : '💬', a.verdict === 'sav' ? 'Créer le SAV' : ['echange_client'].includes(a.verdict) || ref ? 'Verser en échange client' : 'Verser en échange client ou SAV', ['echange_client', 'sav'].includes(a.verdict) || ref ? 'Ajouter ce mail et ses pièces au dossier' : 'Pas proposé par l\'analyse : à choisir vous-même', () => ouvrirFiche('verser', () => verser(m, x, a, zoneFiches)), { fort: !estCreation && (['echange_client', 'sav'].includes(a.verdict) || !!ref) }),
+                // (15/12/2026, 7 h 16, Guillaume) : deux boutons distincts sur tous les mails, quelle que soit la proposition de l'analyse
+                // (échange client, SAV ou sans dossier) ; la proposition est seulement mise en avant.
+                tuile('💬', 'Verser en échange client', '', () => ouvrirVerser('echange'), { fort: !estCreation && (a.verdict === 'echange_client' || (!!ref && a.verdict !== 'sav')) }),
+                tuile('🛠️', 'Créer un SAV', '', () => ouvrirVerser('sav'), { fort: !estCreation && a.verdict === 'sav' }),
                 estCreation ? tuile('✨', 'Créer le dossier', 'Client, lieux, inventaire et échange en une fois', () => ouvrirFiche('creer', () => creer(m, x, a, zoneFiches)), { fort: true }) : ''),
               famille('Répondre',
                 tuile('↩️', 'Répondre', 'Depuis ' + x.boite, () => { boutonsRedaction(droite, true); ouvrirFiche('repondre', () => rediger(m, x, a, 'repondre', zoneFiches)); }, { redac: true, fond: '#ecfdf5' }),
@@ -2579,10 +2589,10 @@
                 el('div', { style: 'font-size:11px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:#64748b;margin:0 0 7px 2px' }, 'Catégorie de suivi'),
                 el('div', { style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px' }, ...Object.keys(CATS).map((k) => {
                   const c = CATS[k], actif = x.categorie === k && x.suivi === 'a_traiter', propose = !actif && (a.categorie === k);
-                  return el('button', { type: 'button', title: c.aide + (actif ? ' — cliquer pour retirer' : ''), onclick: (e) => { e.stopPropagation(); classerCategorie(m, k); },
+                  return el('button', { type: 'button', title: c.aide + (actif ? ' — classé ici, cliquer pour retirer' : propose ? ' — proposé par l\'analyse' : ''), onclick: (e) => { e.stopPropagation(); classerCategorie(m, k); },
                     style: 'font:inherit;cursor:pointer;text-align:left;padding:9px 11px;border-radius:12px;display:flex;flex-direction:column;gap:2px;border:' + (actif ? '2px solid ' + c.c : propose ? '1.5px dashed ' + c.c : '1px solid #dbe2ec') + ';background:' + (actif ? c.f : '#fff') + ';color:' + c.c },
                     el('span', { style: 'font-size:13px;font-weight:700' }, c.ic + ' ' + c.lib + (actif ? ' ✓' : '')),
-                    el('span', { style: 'font-size:11px;color:#64748b' }, actif ? 'Classé ici — cliquer pour retirer' : propose ? 'Proposé par l\'analyse' : c.aide));
+                    '');
                 }))),
               famille('Classer',
                 // (15/12/2026, 6 h 51, Guillaume) : sortir un mail de sa catégorie pour le remettre dans les « À traiter » non classés.
