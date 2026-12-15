@@ -1306,11 +1306,15 @@
         return lots;
       };
       const mo = (n) => (n / 1048576).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' Mo';
-      const fichiersDuMail = async (mailId, pj, etape) => {
+      // avecEml (15/12/2026) : la case « Joindre le mail d'origine (.eml) » ne commande plus que le .eml ; les pièces cochées partent
+      // toujours (avant, la décocher retirait aussi les photos, sans avertissement — dossier CLANET, envois 3 et 4).
+      const fichiersDuMail = async (mailId, pj, etape, avecEml = true) => {
         const l = [];
-        const e = await serveurMails({ action: 'eml', id: mailId });
-        const bin = atob(e.base64); const oct = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) oct[i] = bin.charCodeAt(i);
-        l.push(new File([oct], e.nom || 'mail.eml', { type: 'message/rfc822' }));
+        if (avecEml) {
+          const e = await serveurMails({ action: 'eml', id: mailId });
+          const bin = atob(e.base64); const oct = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) oct[i] = bin.charCodeAt(i);
+          l.push(new File([oct], e.nom || 'mail.eml', { type: 'message/rfc822' }));
+        }
         for (const p of (pj && pj.choisies) || []) {
           if (etape) etape('Récupération de la pièce jointe « ' + p.nom + ' »…');
           const e2 = await serveurMails({ action: 'piece', id: mailId, n: p.n });
@@ -1319,7 +1323,7 @@
         }
         return l;
       };
-      const creerDemande = async (dossierId, chemin, sujetTxt, collabIds, messageTxt, mailId, etape, pj) => {
+      const creerDemande = async (dossierId, chemin, sujetTxt, collabIds, messageTxt, mailId, etape, pj, avecEml = true) => {
         // pj = { choisies: [{ n, nom }], autres: [noms non joints] } : pièces jointes du mail à joindre au message.
         pj = pj || { choisies: [], autres: [] };
         if (mailId) messageTxt += await rubriquePieces(mailId, pj, etape);
@@ -1338,9 +1342,10 @@
         let nomEml = '', lots = [[]];
         if (mailId) {
           if (etape) etape('Récupération du mail d\'origine et des pièces jointes…');
-          const fichiers = await fichiersDuMail(mailId, pj, etape);
-          nomEml = fichiers[0].name;
+          const fichiers = await fichiersDuMail(mailId, pj, etape, avecEml);
+          nomEml = avecEml && fichiers.length ? fichiers[0].name : '';
           lots = decouperLots(fichiers);
+          if (!lots.length) lots = [[]];
           lots[0].forEach((f, k) => fd.append('service_request[service_request_items_attributes][0][documents_attributes][' + k + '][file]', f));
         }
         if (etape) etape('Enregistrement de ' + (chemin === 'after_sales_requests' ? 'la demande de SAV' : 'l\'échange client') + '…');
@@ -1351,7 +1356,7 @@
         if (nouveaux.length !== 1) throw new Error(nouveaux.length ? 'plusieurs nouvelles demandes trouvées, à vérifier dans le dossier' : 'Ulyss n\'a rien enregistré (réponse ' + rep.status + (rep.status === 422 && pj.choisies.length ? ' — une pièce jointe a peut-être été refusée : décochez-la et réessayez' : '') + ')');
         const url = '/contracts/' + dossierId + '/' + chemin + '/' + nouveaux[0];
         const dDet = enDoc(await lirePage(url)); const det = dDet.body.textContent.replace(/\s+/g, ' ');
-        const attendus = nomEml ? 1 + pj.choisies.length : 0;
+        const attendus = mailId ? (nomEml ? 1 : 0) + pj.choisies.length : 0;
         let nbDocs = Math.max(0, ...[...dDet.body.querySelectorAll('*')].map((e) => (propre(e.textContent).match(/^(\d+) documents?$/i) || [])[1]).filter(Boolean).map(Number));
         const manques = [];
         for (let k = 1; k < lots.length; k++) {
@@ -1359,7 +1364,7 @@
           if (etape) etape('Envoi des pièces jointes ' + (k + 1) + '/' + lots.length + '…');
           try { nbDocs += await posterMessage(url, t2, t2, lots[k]); } catch (e) { manques.push(lots[k].map((f) => f.name).join(', ') + ' : ' + e.message); }
         }
-        return { manques, url, id: nouveaux[0], nomEml, nbDocs, attendus, sujetOk: det.indexOf(propre(sujetTxt).slice(0, 60)) >= 0, docOk: (!nomEml || nbDocs >= attendus) && !manques.length };
+        return { manques, url, id: nouveaux[0], nomEml, nbDocs, attendus, sujetOk: det.indexOf(propre(sujetTxt).slice(0, 60)) >= 0, docOk: nbDocs >= attendus && !manques.length };
       };
       /*
        * Création complète d'un dossier depuis un mail « Nouveau devis » / « Prise de RDV » (11/12/2026, feu vert de Guillaume) :
@@ -1954,9 +1959,9 @@
             if (ajout) {
               const quand = new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'medium' });
               const temoin = 'Nouveau mail versé le ' + quand;
-              const fichiers = joindre.checked ? await fichiersDuMail(m.id, pieces.valeur(), (t) => { retour.textContent = t; }) : [];
+              const fichiers = await fichiersDuMail(m.id, pieces.valeur(), (t) => { retour.textContent = t; }, joindre.checked);
               retour.textContent = 'Ajout au fil dans Ulyss…';
-              const rub = joindre.checked ? await rubriquePieces(m.id, pieces.valeur(), (t) => { retour.textContent = t; }) : '';
+              const rub = await rubriquePieces(m.id, pieces.valeur(), (t) => { retour.textContent = t; });
               const url = await ajouterMessage(exist.url, temoin + '\n' + message.value + rub, temoin, fichiers, (t) => { retour.textContent = t; });
               const docsOk = ajouterMessage.docs >= fichiers.length && !ajouterMessage.manques.length;
               const rg = await rangerApres((t) => { retour.textContent = t; });
@@ -1972,7 +1977,7 @@
             }
             const ids = noteSeule ? { ok: [], ko: [] } : suivi.ids(options);
             if (ids.ko.length) throw new Error('personne introuvable dans Ulyss pour le suivi : ' + ids.ko.join(', '));
-            const res = await creerDemande(dossier.id, chemin, sujet.value, ids.ok, message.value, joindre.checked ? m.id : '', (t) => { retour.textContent = t; }, joindre.checked ? pieces.valeur() : null);
+            const res = await creerDemande(dossier.id, chemin, sujet.value, ids.ok, message.value, m.id, (t) => { retour.textContent = t; }, pieces.valeur(), joindre.checked);
             const url = res.url, nomEml = res.nomEml, sujetOk = res.sujetOk, docOk = res.docOk;
             const rg = await rangerApres((t) => { retour.textContent = t; });
             let termineOk = true;
