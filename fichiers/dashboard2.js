@@ -1822,6 +1822,23 @@
         b.style.background = fort ? '#111a66' : '#fff'; b.style.borderColor = fort ? '#111a66' : '#dbe2ec'; b.style.color = fort ? '#fff' : '#0f172a';
         const ic = b.firstElementChild; if (ic) ic.style.background = fort ? 'rgba(255,255,255,.14)' : '#eef2ff';
       });
+      // Premier message d'un échange versé depuis un mail (commun à Verser et à Répondre / Transférer).
+      const corpsDuMail = (m, x, a) => {
+        const ech = a.echange || {};
+        const date = (() => { const t = new Date(x.recu || m.recu); return isNaN(t) ? '' : t.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }); })();
+        return messageUlyss([
+          { titre: 'Résumé', lignes: [ech.message || a.resume || ''] },
+          { titre: 'Note du bureau', lignes: x.note_bureau ? [x.note_bureau + (x.note_bureau_par ? ' (' + x.note_bureau_par + ')' : '')] : [] },
+          { titre: 'À faire', lignes: actionsUtiles(ech.actions).map((z) => '• ' + z) },
+          { titre: 'Mail d\'origine', separateur: true, lignes: enteteMail(x, date).concat(['']).concat(nettoyerMail(x.texte)) },
+        ]);
+      };
+      // Pièces du mail à joindre d'office (formats acceptés par Ulyss, hors logos et signatures) ; les autres sont citées.
+      const piecesPourUlyss = async (mailId) => {
+        const l = ((await serveurMails({ action: 'pieces', id: mailId })) || {}).pieces || [];
+        const ok = (p) => PJ_ULYSS.test(p.type) || PJ_EXT.test(p.nom);
+        return { choisies: l.filter((p) => ok(p) && !estDecor(p)).map((p) => ({ n: p.n, nom: p.nom })), autres: l.filter((p) => !ok(p)).map((p) => ({ n: p.n, nom: p.nom })) };
+      };
       const verser = (m, x, a, cible, typeChoisi) => {
         const ech = a.echange || {};
         // typeChoisi : 'sav' ou 'echange' quand la personne choisit elle-même (15/12/2026), sinon la proposition de l'analyse.
@@ -2393,11 +2410,35 @@
             ]);
             let url;
             const d = await destU.valider(); ref = d.dossier.ref;
-            if (d.existant) url = await ajouterMessage(d.existant.url, texteU, temoin);
-            else {
-              const res = await creerDemande(d.dossier.id, d.chemin, (transfert ? 'Transfert : ' : 'Réponse : ') + objet.value.replace(/^(re|tr|rép|fwd?)\s*:\s*/i, ''), [], texteU, '', (t) => { ligneU.textContent = t; }, null);
+            /* (15/12/2026, 9 h 36, Guillaume) : « il faudrait que l'échange client se crée d'abord avec le mail du client et que ma
+               réponse vienne comme si on ajoutait un message, qu'on puisse bien voir l'historique de l'échange ». Nouvel échange →
+               créé avec le mail du client (résumé, mail d'origine, .eml, pièces), puis la réponse en message suivant. Échange existant
+               qui ne contient pas encore ce mail → le mail du client y est ajouté d'abord. */
+            const etapeU = (t) => { ligneU.textContent = t; };
+            const urlDe = (u) => String(u || '').replace(location.origin, '');
+            // Ce mail est-il déjà dans l'échange ? Son champ « échange » ou son journal (« … versé … (https://…/communication_requests/n) »).
+            const mailDejaDedans = d.existant && (urlDe(x.echange || m.echange) === urlDe(d.existant.url) || String((x.note || '') + ' ' + (m.note || '')).indexOf(urlDe(d.existant.url)) >= 0);
+            if (d.existant) {
+              url = d.existant.url;
+              if (!mailDejaDedans) {
+                etapeU('Ajout du mail du client à l\'échange…');
+                const pj = await piecesPourUlyss(m.id);
+                const temoinMail = 'Mail du client reçu le ' + (() => { const t = new Date(x.recu || m.recu); return isNaN(t) ? '' : t.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }); })() + ' — versé le ' + new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'medium' });
+                const fichiers = await fichiersDuMail(m.id, pj, etapeU, true);
+                const rub = await rubriquePieces(m.id, pj, etapeU) + noteEmlLourd(x.boite);
+                await ajouterMessage(url, temoinMail + '\n' + corpsDuMail(m, x, a) + rub, temoinMail, fichiers, etapeU);
+              }
+              etapeU('Ajout de ' + (transfert ? 'votre transfert' : 'votre réponse') + '…');
+              await ajouterMessage(url, texteU, temoin);
+            } else {
+              etapeU('Création de l\'échange avec le mail du client…');
+              const base = ((a.echange || {}).sujet || x.objet || '').slice(0, 120);
+              const sujetE = d.chemin === 'after_sales_requests' && !/^SAV/i.test(base) ? 'SAV — ' + base : base;
+              const res = await creerDemande(d.dossier.id, d.chemin, sujetE, [], corpsDuMail(m, x, a), m.id, etapeU, await piecesPourUlyss(m.id), true);
               if (!res.sujetOk) throw new Error('échange créé mais sujet non retrouvé à la relecture — à vérifier');
               url = res.url;
+              etapeU('Ajout de ' + (transfert ? 'votre transfert' : 'votre réponse') + '…');
+              await ajouterMessage(url, texteU, temoin);
             }
             ligneU.replaceChildren(el('span', { style: 'color:#166534;font-weight:600' }, '✔ Versé dans Ulyss (' + ref + ') — '), el('a', { href: url, target: '_blank', style: 'color:#1d4ed8' }, 'ouvrir'));
             await serveurMails({ action: 'suivre', id: m.id, suivi: m.suivi, echange: url.replace(location.origin, ''), note: (x.note ? x.note + ' · ' : '') + temoin + ', versé dans Ulyss (' + location.origin + url + ')' }).then((z) => Object.assign(m, z.mail)).catch(() => {});
