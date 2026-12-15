@@ -1795,6 +1795,24 @@
         const jour = (d) => { const z = String(d).match(/(\d\d)\/(\d\d)\/(\d{4})/); return z ? z[3] + z[2] + z[1] : ''; };
         return [...vus.values()].sort((u, v) => jour(v.date).localeCompare(jour(u.date)));
       };
+      /* (15/12/2026, 10 h 22, Guillaume : « vu que le client est trouvé, que ça propose au moins les dossiers de ce client ») :
+         une seule recherche par mail, partagée par la carte d'analyse, le panneau « Verser » et Répondre / Transférer. Dossiers
+         de la société de la boîte d'abord (lettre F/L/B du numéro) ; s'il n'y en a aucun, tous ceux du client. */
+      const memoDosCli = new Map();
+      const dossiersClientMail = (m, x, a) => {
+        if (memoDosCli.has(m.id)) return memoDosCli.get(m.id);
+        const cl2 = a.client || {}, ex = a.expediteur || {};
+        const email = propre(cl2.email || ex.email || ((x.de || '').match(/<([^>]+)>/) || [])[1] || (/@/.test(x.de || '') ? x.de : ''));
+        const tel = String(cl2.telephone || ex.telephone || '').replace(/\D/g, '').replace(/^(33|0033)/, '0').replace(/(\d\d)(?=\d)/g, '$1 ');
+        const lettre = { FRA: 'F', LDL: 'L', BD: 'B' }[m.societe] || { FRA: 'F', LDL: 'L', BD: 'B' }[a.societe] || '';
+        const pr = dossiersDuClient(email, tel, propre(cl2.nom || '')).then((tous) => {
+          const memeSte = lettre ? tous.filter((r) => new RegExp('^DGT[CD]' + lettre, 'i').test(r.ref)) : tous;
+          return (memeSte.length ? memeSte : tous).map((r) => Object.assign({ ste: ({ F: 'FRA', L: 'LDL', B: 'BD' })[(String(r.ref).match(/^DGT[CD]([FLB])/i) || [])[1]] || (/^(GM|SL)/i.test(r.ref) ? 'FLS' : '') }, r));
+        });
+        pr.catch(() => memoDosCli.delete(m.id));
+        memoDosCli.set(m.id, pr);
+        return pr;
+      };
       /* Pièces jointes du mail : cochées d'office si Ulyss les accepte (PDF, JPG, PNG — relevé le 11/12/2026 : Word, Excel,
          HEIC et texte font refuser TOUT le message) et si ce ne sont pas des images intégrées au corps (logos de signature). */
       const PJ_ULYSS = /^(application\/pdf|image\/(jpe?g|png))$/i, PJ_EXT = /\.(pdf|jpe?g|png)$/i;
@@ -1861,7 +1879,7 @@
         const champ = 'width:100%;box-sizing:border-box;font:inherit;font-size:13px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px';
         const type = el('select', { 'data-type-verser': '1', style: champ + ';width:auto' }, el('option', { value: 'communication_requests' }, 'Échange client'), el('option', { value: 'after_sales_requests' }, 'Demande de SAV'));
         type.value = estSav ? 'after_sales_requests' : 'communication_requests';
-        const refIn = el('input', { type: 'text', value: a.reference_dossier || (x.dossier && x.dossier.ref) || '', placeholder: 'DGT…', style: champ + ';width:170px;text-transform:uppercase' });
+        const refIn = el('input', { type: 'text', 'data-ref-dossier': '1', value: a.reference_dossier || (x.dossier && x.dossier.ref) || '', placeholder: 'DGT…', style: champ + ';width:170px;text-transform:uppercase' });
         const infoDossier = el('span', { style: 'font-size:12.5px;color:#64748b' }, '');
         const sujetBase = (ech.sujet || x.objet || '').slice(0, 120);
         const sujet = el('input', { type: 'text', value: estSav && !/^SAV/i.test(sujetBase) ? 'SAV — ' + sujetBase : sujetBase, style: champ });
@@ -2051,22 +2069,15 @@
         suivi.defaut('', a.suivi || []);
         cible.appendChild(panneau);
         if (lie && !refIn.value && lie.ref) refIn.value = lie.ref;
+        if (!propre(refIn.value) && x.dossierPropose) { refIn.value = x.dossierPropose.ref; idConnu = { ref: x.dossierPropose.ref, id: x.dossierPropose.id }; }
         if (propre(refIn.value)) charger();
         else {
           // Pas de numéro dans le mail : recherche des dossiers du client (e-mail de l'expéditeur, téléphone, nom).
-          const cl2 = a.client || {}, ex = a.expediteur || {};
-          const email = propre(cl2.email || ex.email || ((x.de || '').match(/<([^>]+)>/) || [])[1] || (/@/.test(x.de || '') ? x.de : ''));
-          const tel = String(cl2.telephone || ex.telephone || '').replace(/\D/g, '').replace(/^(33|0033)/, '0').replace(/(\d\d)(?=\d)/g, '$1 ');
           infoDossier.textContent = 'Recherche des dossiers du client…';
-          // La lettre du numéro donne la société (DGT·F = Fraisseix, ·L = LDL, ·B = Bardon) : on ne garde que les dossiers de
-          // la société de la boîte qui a reçu le mail (ou de l'analyse), s'il y en a.
-          const lettre = { FRA: 'F', LDL: 'L', BD: 'B' }[m.societe] || { FRA: 'F', LDL: 'L', BD: 'B' }[a.societe] || '';
-          dossiersDuClient(email, tel, propre(cl2.nom || '')).then((tous) => {
-            const memeSte = lettre ? tous.filter((r) => new RegExp('^DGT[CD]' + lettre, 'i').test(r.ref)) : tous;
-            const liste = memeSte.length ? memeSte : tous;
+          dossiersClientMail(m, x, a).then((liste) => {
             if (!liste.length) { infoDossier.textContent = 'Aucun dossier trouvé pour ce client : indiquez le numéro.'; infoDossier.style.color = '#b45309'; return; }
             const choisir = (r) => { refIn.value = r.ref; idConnu = { ref: r.ref, id: r.id }; charger(); };
-            if (liste.length === 1) { infoDossier.textContent = ''; choisir(liste[0]); zoneCandidats.replaceChildren(el('div', { style: 'color:#64748b' }, 'Seul dossier trouvé pour ce client (par ' + (email ? 'e-mail' : tel ? 'téléphone' : 'nom') + ').')); return; }
+            if (liste.length === 1) { infoDossier.textContent = ''; choisir(liste[0]); zoneCandidats.replaceChildren(el('div', { style: 'color:#64748b' }, 'Seul dossier trouvé pour ce client.')); return; }
             infoDossier.textContent = liste.length + ' dossiers trouvés pour ce client : choisissez le bon.'; infoDossier.style.color = '#b45309';
             zoneCandidats.replaceChildren(...liste.slice(0, 8).map((r) => el('label', { style: 'display:flex;gap:6px;align-items:center;cursor:pointer;margin:2px 0' }, el('input', { type: 'radio', name: 'dos-' + m.id, onchange: () => choisir(r) }), el('b', {}, r.ref), ' · ' + [r.client, r.date, r.operation, r.etat, r.commercial ? 'commercial : ' + r.commercial : 'sans commercial'].filter(Boolean).join(' · '))));
           }).catch((e) => { infoDossier.textContent = 'Recherche impossible : ' + e.message; });
@@ -2188,12 +2199,13 @@
       const destinationUlyss = (m, x, a, opts = {}) => {
         const champ = 'font:inherit;font-size:12.5px;padding:5px 8px;border:1px solid #cbd5e1;border-radius:7px;background:#fff';
         const exist0 = opts.exist || null, dosFil = dossierDuFil(m);
-        const ref0 = (exist0 && exist0.ref) || (x.dossier && x.dossier.ref) || (dosFil && dosFil.ref) || a.reference_dossier || '';
-        let idConnu = x.dossier && x.dossier.ref ? { ref: String(x.dossier.ref).toUpperCase(), id: x.dossier.id } : dosFil && dosFil.id ? { ref: String(dosFil.ref).toUpperCase(), id: dosFil.id } : null;
+        const dp = x.dossierPropose || null;
+        const ref0 = (exist0 && exist0.ref) || (x.dossier && x.dossier.ref) || (dosFil && dosFil.ref) || a.reference_dossier || (dp && dp.ref) || '';
+        let idConnu = x.dossier && x.dossier.ref ? { ref: String(x.dossier.ref).toUpperCase(), id: x.dossier.id } : dosFil && dosFil.id ? { ref: String(dosFil.ref).toUpperCase(), id: dosFil.id } : dp ? { ref: dp.ref, id: dp.id } : null;
         let dossier = null, echanges = [];
         const type = el('select', { 'data-type-dest': '1', style: champ + ';width:auto' }, el('option', { value: 'communication_requests' }, 'Échange client'), el('option', { value: 'after_sales_requests' }, 'Demande de SAV'));
         type.value = exist0 && exist0.sav ? 'after_sales_requests' : (opts.sav || a.verdict === 'sav') ? 'after_sales_requests' : 'communication_requests';
-        const refIn = el('input', { type: 'text', value: ref0, placeholder: 'N° de dossier (DGT…, GMC…)', style: champ + ';width:170px;text-transform:uppercase' });
+        const refIn = el('input', { type: 'text', 'data-ref-dossier': '1', value: ref0, placeholder: 'N° de dossier (DGT…, GMC…)', style: champ + ';width:170px;text-transform:uppercase' });
         const info = el('span', { style: 'font-size:12px;color:#64748b' });
         const nomIn = el('input', { type: 'search', placeholder: 'ou nom du client…', style: champ + ';width:200px' });
         const zoneCand = el('div', { style: 'font-size:12px' });
@@ -2233,20 +2245,31 @@
           try {
             const liste = await dossiersParNom(nom);
             if (!liste.length) { zoneCand.replaceChildren(el('div', { style: 'color:#b45309' }, 'Aucun dossier trouvé pour « ' + nom + ' ».')); return; }
-            zoneCand.replaceChildren(el('div', { style: 'color:#475569;font-weight:600;margin:4px 0 2px' }, liste.length + ' dossier' + (liste.length > 1 ? 's' : '') + ' pour « ' + nom + ' » : choisissez le bon.'),
-              el('div', { style: 'display:grid;gap:2px;max-height:200px;overflow:auto' }, ...liste.map((r) => el('label', { style: 'display:flex;gap:6px;align-items:center;cursor:pointer;padding:3px 6px;border-radius:6px;border:1px solid #eef2f7;background:#fff' },
-                el('input', { type: 'radio', name: 'dest-' + m.id, onchange: () => { refIn.value = r.ref; idConnu = { ref: r.ref, id: r.id }; verifier(); } }),
-                r.ste ? el('span', { style: 'font-size:10.5px;font-weight:700;color:#fff;border-radius:4px;padding:1px 5px;background:' + ({ FRA: '#1e3a8a', LDL: '#b91c1c', BD: '#ea580c', FLS: '#0f766e' }[r.ste] || '#56608a') }, r.ste) : '',
-                el('b', {}, r.ref), el('span', { style: 'color:#334155' }, ' · ' + [r.client, r.date, r.operation, r.tarif, r.etat].filter(Boolean).join(' · '))))));
+            montrerCand(liste, liste.length + ' dossier' + (liste.length > 1 ? 's' : '') + ' pour « ' + nom + ' » : choisissez le bon.');
           } catch (e) { zoneCand.replaceChildren(el('div', { style: 'color:#b91c1c' }, 'Recherche impossible : ' + e.message)); }
         };
+        const montrerCand = (liste, titre) => zoneCand.replaceChildren(el('div', { style: 'color:#475569;font-weight:600;margin:4px 0 2px' }, titre),
+          el('div', { style: 'display:grid;gap:2px;max-height:200px;overflow:auto' }, ...liste.map((r) => el('label', { style: 'display:flex;gap:6px;align-items:center;cursor:pointer;padding:3px 6px;border-radius:6px;border:1px solid #eef2f7;background:#fff' },
+            el('input', { type: 'radio', name: 'dest-' + m.id, onchange: () => { refIn.value = r.ref; idConnu = { ref: r.ref, id: r.id }; verifier(); } }),
+            r.ste ? el('span', { style: 'font-size:10.5px;font-weight:700;color:#fff;border-radius:4px;padding:1px 5px;background:' + ({ FRA: '#1e3a8a', LDL: '#b91c1c', BD: '#ea580c', FLS: '#0f766e' }[r.ste] || '#56608a') }, r.ste) : '',
+            el('b', {}, r.ref), el('span', { style: 'color:#334155' }, ' · ' + [r.client, r.date, r.operation, r.tarif, r.etat].filter(Boolean).join(' · '))))));
         nomIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); chercher(); } });
         const noeud = el('div', { style: 'display:grid;gap:6px' },
           el('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, el('span', { style: 'font-weight:600;width:52px' }, 'Type'), type),
           el('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, el('span', { style: 'font-weight:600;width:52px' }, 'Dossier'), refIn, el('button', { type: 'button', class: 'btn', onclick: verifier }, 'Vérifier'), info),
           el('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding-left:60px' }, nomIn, el('button', { type: 'button', class: 'btn', onclick: chercher }, '🔎 Chercher')),
           el('div', { style: 'padding-left:60px' }, zoneCand), ligneEch);
-        if (ref0) setTimeout(verifier, 0); else info.textContent = 'Indiquez le numéro du dossier ou cherchez par nom.';
+        if (ref0) setTimeout(verifier, 0);
+        else {
+          // Client reconnu, pas de numéro : ses dossiers sont proposés d'office (15/12/2026).
+          info.textContent = 'Recherche des dossiers du client…';
+          dossiersClientMail(m, x, a).then((liste) => {
+            if (!liste.length) { info.textContent = 'Aucun dossier trouvé pour ce client : indiquez le numéro ou cherchez par nom.'; info.style.color = '#b45309'; return; }
+            info.textContent = liste.length > 1 ? 'Choisissez le dossier ci-dessous.' : ''; info.style.color = '#b45309';
+            montrerCand(liste, liste.length + ' dossier' + (liste.length > 1 ? 's' : '') + ' de ce client' + (liste.length > 1 ? ' : choisissez le bon.' : ' :'));
+            if (liste.length === 1) { const r = liste[0]; refIn.value = r.ref; idConnu = { ref: r.ref, id: r.id }; const rd = zoneCand.querySelector('input[type=radio]'); if (rd) rd.checked = true; verifier(); }
+          }).catch((e) => { info.textContent = 'Recherche impossible : ' + e.message + ' — indiquez le numéro ou cherchez par nom.'; info.style.color = '#b91c1c'; });
+        }
         return {
           noeud,
           // Renvoie { dossier, chemin, existant } ou lève une erreur claire (numéro changé depuis la vérification → nouvelle vérification).
@@ -2742,6 +2765,42 @@
             marquerTuiles(sel2 && sel2.value === 'after_sales_requests' ? 'sav' : 'echange', zoneFiches.getRootNode());
           };
           const client = [cl.civilite, cl.nom, cl.prenom].filter(Boolean).join(' ') + (cl.entreprise ? ' (' + cl.entreprise + ')' : '');
+          /* Dossiers du client (15/12/2026, 10 h 22, Guillaume : « pourquoi ça identifie un client mais pas un numéro de dossier ?
+             … vu que le client est trouvé, que ça propose au moins les dossiers de ce client »). Le mail ne cite pas de numéro :
+             l'analyse ne lit pas Ulyss, l'outil cherche donc les dossiers du client (e-mail, puis téléphone, puis nom). Un clic choisit
+             le dossier : il est repris par « Verser », « Créer un SAV », « Répondre » et « Transférer » (et par une fiche déjà ouverte).
+             Un seul dossier → choisi d'office, affiché comme tel. Rien n'est écrit dans Ulyss à ce stade. */
+          const refCitee = a.reference_dossier || (x.dossier && x.dossier.ref) || '';
+          const zoneDosClient = (!refCitee && (cl.nom || cl.email || cl.telephone || /@/.test(x.de || ''))) ? el('div', { style: 'min-width:0;grid-column:1/-1' },
+            el('div', { style: 'font-size:10.5px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:#94a3b8;margin-bottom:2px' }, 'Dossiers du client'),
+            el('div', { 'data-dossiers-client': '1', style: 'font-size:12.5px;color:#64748b' }, 'Recherche dans Ulyss…')) : '';
+          if (zoneDosClient) {
+            const corps = zoneDosClient.lastElementChild;
+            const choisirDos = (r, ligne) => {
+              x.dossierPropose = { ref: r.ref, id: r.id };
+              corps.querySelectorAll('[data-dos]').forEach((z) => { const on = z === ligne; z.style.borderColor = on ? '#111a66' : '#e2e8f0'; z.style.background = on ? '#eef2ff' : '#fff'; z.querySelector('[data-coche]').textContent = on ? '●' : '○'; });
+              // Fiche déjà ouverte (Verser, Répondre…) sans numéro ou avec un autre : elle prend ce dossier.
+              zoneFiches.querySelectorAll('input[data-ref-dossier]').forEach((i) => { if (propre(i.value).toUpperCase() !== r.ref) { i.value = r.ref; i.dispatchEvent(new Event('change')); } });
+            };
+            dossiersClientMail(m, x, a).then((liste) => {
+              if (cible.dataset.mail !== m.id) return;
+              if (!liste.length) { corps.textContent = 'Aucun dossier trouvé dans Ulyss pour ce client (e-mail, téléphone, nom).'; corps.style.color = '#b45309'; return; }
+              corps.style.color = '';
+              const lignes = liste.slice(0, 8).map((r) => {
+                const ligne = el('div', { 'data-dos': r.ref, title: 'Choisir ce dossier', style: 'display:flex;gap:7px;align-items:center;cursor:pointer;padding:4px 8px;border-radius:8px;border:1px solid #e2e8f0;background:#fff;margin:2px 0;font-size:12.5px;color:#0f172a' },
+                  el('span', { 'data-coche': '1', style: 'color:#111a66;width:10px' }, '○'),
+                  r.ste ? el('span', { style: 'font-size:10.5px;font-weight:700;color:#fff;border-radius:4px;padding:1px 5px;background:' + ({ FRA: '#1e3a8a', LDL: '#b91c1c', BD: '#ea580c', FLS: '#0f766e' }[r.ste] || '#56608a') }, r.ste) : '',
+                  el('b', {}, r.ref), el('span', { style: 'color:#475569;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, [r.date, r.operation, r.etat, r.commercial].filter(Boolean).join(' · ')),
+                  r.id ? el('a', { href: '/contracts/' + r.id, target: '_blank', title: 'Ouvrir le dossier dans Ulyss', style: 'margin-left:auto;color:#1d4ed8;text-decoration:none', onclick: (e) => e.stopPropagation() }, '↗') : '');
+                ligne.onclick = (e) => { e.stopPropagation(); choisirDos(r, ligne); };
+                return ligne;
+              });
+              corps.replaceChildren(el('div', { style: 'color:#64748b;margin-bottom:2px' }, liste.length === 1 ? 'Un seul dossier pour ce client : retenu pour Verser / Répondre.' : liste.length + ' dossiers (du plus récent au plus ancien) : cliquez le bon, il sera repris pour Verser / Répondre.' + (liste.length > 8 ? ' Les 8 premiers sont affichés.' : '')), ...lignes);
+              const deja = x.dossierPropose && lignes.find((z) => z.dataset.dos === x.dossierPropose.ref);
+              if (deja) choisirDos(liste.find((r) => r.ref === deja.dataset.dos), deja);
+              else if (liste.length === 1) choisirDos(liste[0], lignes[0]);
+            }).catch((e) => { if (cible.dataset.mail === m.id) { corps.textContent = 'Recherche impossible : ' + e.message; corps.style.color = '#b91c1c'; } });
+          }
           const estCreation = ['nouveau_dossier', 'prise_rdv'].includes(a.verdict);
           const droite = el('div', { style: 'display:flex;flex-direction:column;gap:14px;min-width:0' },
             blocNote(m, x),
@@ -2753,6 +2812,7 @@
               el('div', { style: 'display:grid;grid-template-columns:1fr 1fr;gap:12px 18px;margin-top:14px' },
                 lienFait('Dossier cité', a.reference_dossier || (x.dossier && x.dossier.ref), (z) => ouvrirDossier(a.reference_dossier || x.dossier.ref, z)),
                 lienFait('Client', client, (z) => ouvrirClient(cl, x, z)),
+                zoneDosClient,
                 cl.telephone ? el('div', { style: 'min-width:0' }, el('div', { style: 'font-size:10.5px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:#94a3b8;margin-bottom:2px' }, 'Téléphone'),
                   el('a', { href: 'tel:' + String(cl.telephone).replace(/[^\d+]/g, ''), title: 'Appeler', style: 'font-size:13px;color:#1d4ed8;font-weight:600;text-decoration:none' }, '📞 ' + cl.telephone)) : '', fait('Opération', a.dossier && a.dossier.nom_operation),
                 fait('Période', a.dossier && [a.dossier.periode_debut, a.dossier.periode_fin].filter(Boolean).join(' → ')),
