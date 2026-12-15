@@ -470,21 +470,27 @@
     header{background:#1A2D4B;padding:14px 22px 13px;border-bottom:3px solid #CAAE47}
     header small{display:block;font-size:11px;font-weight:600;letter-spacing:3px;color:#CAAE47}
     header b{display:block;font-family:'Cormorant Garamond','Cormorant Infant',Georgia,serif;font-size:27px;line-height:30px;font-weight:600;color:#fff;margin-top:2px}
-    article{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;border-top:1px solid #E4DDC8}
+    article{flex:0 0 auto;display:flex;flex-direction:column;justify-content:center;border-top:1px solid #E4DDC8}
+    .page article:first-child{border-top:0}
+    .fenetre{flex:1;min-height:0;overflow:hidden;position:relative}
+    .piste{display:flex;height:100%;transition:transform .9s ease-in-out}
+    .page{flex:0 0 100%;height:100%;box-sizing:border-box;display:flex;flex-direction:column;justify-content:space-evenly;overflow:hidden}
+    .points{display:flex;justify-content:center;gap:8px;padding:8px 0 12px;background:#FAF7EE}
+    .points i{width:8px;height:8px;border-radius:50%;background:#DDD6C2;transition:background .4s} .points i.on{background:#CAAE47}
     .haut{display:flex;align-items:center;justify-content:space-between}
     .logo{background:#1A2D4B;color:#CAAE47;font-family:'Cormorant Garamond','Cormorant Infant',Georgia,serif;letter-spacing:3px;border-radius:3px;border-bottom:2px solid #CAAE47;text-align:center}
     .logo i{display:block;font-style:normal;font-family:Montserrat,'Segoe UI',Arial,sans-serif;color:#fff;font-weight:400;letter-spacing:2px}
     .droite{display:flex;flex-direction:column;align-items:flex-end}
     .et{color:#B8901C} .et i{color:#DDD6C2;font-style:normal}
     .qui{color:#4A5568} .qui strong{color:#1A2D4B}
-    p{margin:0;font-family:'Cormorant Garamond','Cormorant Infant',Georgia,serif;font-weight:500;color:#1A2D4B;display:block;overflow:hidden} p .defile{display:block}
+    p{margin:0;font-family:'Cormorant Garamond','Cormorant Infant',Georgia,serif;font-weight:500;color:#1A2D4B;display:block}
     .equipe{display:flex} .m{display:flex;flex-direction:column;align-items:center} .m img{border-radius:50%;object-fit:cover;border-style:solid;border-color:#CAAE47;background:#24395C} .m span{font-weight:600}
     .sans{align-self:flex-start;border:1px dashed #CAAE47;border-radius:8px;color:#4A5568} .sans strong{color:#1A2D4B}
     .vide{flex:1}
     /* jusqu'à 3 avis : grand ; 4 à 6 : compact (6 avis tiennent dans la hauteur) */
     .grand article{padding:18px 24px;gap:14px} .grand .logo{font-size:19px;padding:6px 12px 5px} .grand .logo i{font-size:7px}
     .grand .et{font-size:23px;line-height:24px;letter-spacing:3px} .grand .qui{font-size:13.5px;line-height:17px} .grand .droite{gap:3px}
-    .grand p{font-size:23px;line-height:28px;max-height:140px} .grand .equipe{gap:6px} .grand .m{width:92px;gap:6px} .grand .m img{width:66px;height:66px;border-width:3px} .grand .m span{font-size:15px;line-height:18px}
+    .grand p{font-size:var(--t,23px);line-height:1.22} .grand .equipe{gap:6px} .grand .m{width:92px;gap:6px} .grand .m img{width:66px;height:66px;border-width:3px} .grand .m span{font-size:15px;line-height:18px}
     .grand .sans{padding:9px 14px;font-size:13px;line-height:18px}
     .compact article{padding:8px 22px;gap:5px} .compact .logo{font-size:14px;padding:4px 9px 3px} .compact .logo i{font-size:5.5px}
     .compact .et{font-size:17px;line-height:18px;letter-spacing:2px} .compact .qui{font-size:11.5px;line-height:14px} .compact .droite{gap:2px}
@@ -502,53 +508,51 @@
     const racine = hote.attachShadow({ mode: 'open' });
     racine.append(el('style', {}, CSS_DEPOT));
     const limite = plus(etat.aujourdhui, -(JOURS_AFFICHES - 1));
-    const montres = Object.values(etat.avis || {}).filter((a) => SUIVIES.includes(a.s) && !a.masque && a.date >= limite).slice(0, 6);
-    const bande = el('div', { class: 'bande ' + (montres.length <= 3 ? 'grand' : 'compact') },
+    // 15/12/2026, 17 h 23 (Guillaume) : avis en entier, 3 par page au plus, la page glisse toutes les 8 s (12 avis au plus).
+    const montres = Object.values(etat.avis || {}).filter((a) => SUIVIES.includes(a.s) && !a.masque && a.date >= limite).sort((u, v) => String(v.date).localeCompare(String(u.date))).slice(0, 12);
+    const bande = el('div', { class: 'bande grand' },
       el('header', {}, el('small', {}, 'AVIS CLIENTS GOOGLE'), el('b', {}, 'Les avis de la semaine')));
     const images = [];
+    const articles = [];
     montres.forEach((a) => {
       const f = TOUTES.find((x) => x.s === a.s) || { nom: a.s };
       const mots = f.nom.replace(/\s*Déménagements?\s*/i, '').trim().toUpperCase() || f.nom.toUpperCase();
       const d = a.dem ? new Date(a.dem + 'T12:00:00') : null;
       const equipe = a.equipe || [];
-      bande.append(el('article', {},
+      articles.push(el('article', {},
         el('div', { class: 'haut' },
           el('div', { class: 'logo', title: f.nom, style: f.pastille ? 'background:' + f.pastille[2] + ';border-bottom-color:' + f.pastille[3] + ';color:' + f.pastille[4] : '' }, el('i', {}, f.pastille ? f.pastille[0] : 'DÉMÉNAGEMENTS'), f.pastille ? f.pastille[1] : mots),
           el('div', { class: 'droite' },
             el('div', { class: 'et' }, '★'.repeat(a.note), el('i', {}, '★'.repeat(5 - a.note))),
             el('div', { class: 'qui' }, el('strong', {}, nomCourt(a.auteur)), d ? ` · déménagement du ${d.getDate()} ${MOIS_COURTS[d.getMonth()]}` : ''))),
-        a.texte ? el('p', {}, el('span', { class: 'defile' }, '« ' + a.texte + ' »')) : '',
+        a.texte ? el('p', {}, '« ' + a.texte + ' »') : '',
         equipe.length
           ? el('div', { class: 'equipe' }, equipe.slice(0, 5).map((m) => { const img = el('img', { alt: '', src: SILHOUETTE }); images.push([img, m.id]); return el('div', { class: 'm' }, img, el('span', {}, m.prenom)); }))
           : el('div', { class: 'sans' }, 'Équipe non identifiée.', el('br'), el('strong', {}, 'Vous reconnaissez ce déménagement ? Dites-le au bureau.'))));
     });
-    if (!montres.length) bande.append(el('div', { class: 'vide' }));
+    const pages = [];
+    for (let k = 0; k < articles.length; k += 3) pages.push(el('div', { class: 'page' }, ...articles.slice(k, k + 3)));
+    const piste = el('div', { class: 'piste' }, ...pages);
+    const points = pages.length > 1 ? el('div', { class: 'points' }, ...pages.map(() => el('i'))) : null;
+    if (pages.length) bande.append(el('div', { class: 'fenetre' }, piste), points || '');
+    else bande.append(el('div', { class: 'vide' }));
+    let minuteur = 0;
     const cadre = el('div', { class: 'cadre' }, bande);
     const ajuster = () => { const k = Math.min(1, (window.innerHeight - 40) / 1080); bande.style.transform = `scale(${k})`; cadre.style.width = 480 * k + 'px'; cadre.style.height = 1080 * k + 'px'; };
-    const fermer = () => { window.removeEventListener('resize', ajuster); hote.remove(); };
-    const legende = el('div', { class: 'legende' }, montres.length ? `${montres.length} avis affiché${montres.length > 1 ? 's' : ''} sur la bande (480 × 1080, un quart d'écran). Photos : fiches collaborateur d'Ulyss.` : 'Aucun avis de moins de 7 jours : la bande reste vide.');
+    const fermer = () => { clearInterval(minuteur); window.removeEventListener('resize', ajuster); hote.remove(); };
+    const legende = el('div', { class: 'legende' }, montres.length ? `${montres.length} avis sur la bande (480 × 1080, un quart d'écran), 3 par page${pages.length > 1 ? ', ' + pages.length + ' pages qui glissent toutes les 8 secondes' : ''}. Photos : fiches collaborateur d'Ulyss.` : 'Aucun avis de moins de 7 jours : la bande reste vide.');
     racine.append(el('div', { class: 'voile', onclick: (e) => { if (e.target === e.currentTarget) fermer(); } }, cadre, legende, el('button', { class: 'fermer', onclick: fermer }, 'Fermer ✕')));
     ajuster(); window.addEventListener('resize', ajuster);
-    (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(() => defilerAvis(bande));
+    (document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve()).then(() => {
+      // Avis en entier : une page trop haute voit son texte réduit pas à pas (23 → 15 px). Comme la page TV du serveur.
+      pages.forEach((pg) => { let t = 23; pg.style.setProperty('--t', t + 'px'); while (pg.scrollHeight > pg.clientHeight + 1 && t > 15) { t -= 1; pg.style.setProperty('--t', t + 'px'); } });
+      let i = 0;
+      const montrer = () => { piste.style.transform = 'translateX(' + (-100 * i) + '%)'; if (points) [...points.children].forEach((z, k) => { z.className = k === i ? 'on' : ''; }); };
+      montrer();
+      if (pages.length > 1) minuteur = setInterval(() => { if (!hote.isConnected) { clearInterval(minuteur); return; } i = (i + 1) % pages.length; montrer(); }, 8000);
+    });
     // photos lues une à une, après l'affichage
     (async () => { for (const [img, id] of images) { if (!hote.isConnected) return; const src = await photoFiche(id); if (src) img.src = src; } })();
-  }
-
-  function defilerAvis(racine) {
-    // 10/12/2026 (Guillaume) : un avis trop long pour sa case défile doucement (pause en haut, descente, pause, remontée).
-    [].forEach.call(racine.querySelectorAll('p > .defile'), function (s) {
-      var p = s.parentNode, d = s.scrollHeight - p.clientHeight;
-      if (d <= 2 || !s.animate) return;
-      p.style.webkitMaskImage = p.style.maskImage = 'linear-gradient(to bottom, #000 calc(100% - 16px), transparent)';
-      var t = d / 16, tot = 4 + t + 3 + 1.5;
-      s.animate([
-        { transform: 'translateY(0)', offset: 0 },
-        { transform: 'translateY(0)', offset: 4 / tot },
-        { transform: 'translateY(-' + d + 'px)', offset: (4 + t) / tot },
-        { transform: 'translateY(-' + d + 'px)', offset: (7 + t) / tot },
-        { transform: 'translateY(0)', offset: 1 }
-      ], { duration: tot * 1000, iterations: Infinity, easing: 'ease-in-out' });
-    });
   }
 
   /** Entrée de la barre latérale, bâtie comme les modules d'Ulyss, sous « Taux de charge » (ou sous le premier module). */
