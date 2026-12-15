@@ -1822,13 +1822,21 @@
         b.style.background = fort ? '#111a66' : '#fff'; b.style.borderColor = fort ? '#111a66' : '#dbe2ec'; b.style.color = fort ? '#fff' : '#0f172a';
         const ic = b.firstElementChild; if (ic) ic.style.background = fort ? 'rgba(255,255,255,.14)' : '#eef2ff';
       });
+      /* Note du bureau versée À PART (15/12/2026, 9 h 47, Guillaume : « que la note de bureau ne vienne pas se mettre dans l'historique
+         du mail… que tu ajoutes un message dans le même échange client, mais vraiment à part, beaucoup plus lisible »). Ajoutée en
+         message séparé juste après le mail du client, si elle n'a pas déjà été reportée. Renvoie true si elle est dans l'échange. */
+      const verserNote = async (url, x) => {
+        if (!x.note_bureau || x.note_bureau_versee) return false;
+        const temoin = 'Note du bureau du ' + new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'medium' });
+        await ajouterMessage(url, temoin + (x.note_bureau_par ? ' (' + x.note_bureau_par + ')' : '') + '\n' + x.note_bureau, temoin, []);
+        return true;
+      };
       // Premier message d'un échange versé depuis un mail (commun à Verser et à Répondre / Transférer).
       const corpsDuMail = (m, x, a) => {
         const ech = a.echange || {};
         const date = (() => { const t = new Date(x.recu || m.recu); return isNaN(t) ? '' : t.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }); })();
         return messageUlyss([
           { titre: 'Résumé', lignes: [ech.message || a.resume || ''] },
-          { titre: 'Note du bureau', lignes: x.note_bureau ? [x.note_bureau + (x.note_bureau_par ? ' (' + x.note_bureau_par + ')' : '')] : [] },
           { titre: 'À faire', lignes: actionsUtiles(ech.actions).map((z) => '• ' + z) },
           { titre: 'Mail d\'origine', separateur: true, lignes: enteteMail(x, date).concat(['']).concat(nettoyerMail(x.texte)) },
         ]);
@@ -1846,7 +1854,6 @@
         const date = (() => { const t = new Date(x.recu || m.recu); return isNaN(t) ? '' : t.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }); })();
         const corps = messageUlyss([
           { titre: 'Résumé', lignes: [ech.message || a.resume || ''] },
-          { titre: 'Note du bureau', lignes: x.note_bureau ? [x.note_bureau + (x.note_bureau_par ? ' (' + x.note_bureau_par + ')' : '')] : [] },
           // L'échange client est lui-même la trace dans le dossier : pas d'action « consigner l'échange » (Guillaume, 11/12).
           { titre: 'À faire', lignes: actionsUtiles(ech.actions).map((z) => '• ' + z) },
           { titre: 'Mail d\'origine', separateur: true, lignes: enteteMail(x, date).concat(['']).concat(nettoyerMail(x.texte)) },
@@ -1911,7 +1918,7 @@
           }
           return res;
         };
-        const noteDansMessage = () => !!x.note_bureau && message.value.indexOf(x.note_bureau.slice(0, 80)) >= 0;
+        let noteOk = false;
         const texteRange = (r) => r.ok.length ? ' ; documents rangés : ' + r.ok.join(', ') : '';
         const zoneCandidats = el('div', { style: 'font-size:12.5px;margin-top:4px' });
         /* Recherche par nom de client (14/12/2026, 18 h 18, Guillaume : « pouvoir faire une recherche par nom de client en plus de la
@@ -2000,11 +2007,12 @@
               const rub = await rubriquePieces(m.id, pieces.valeur(), (t) => { retour.textContent = t; }) + noteEmlLourd(x.boite);
               const url = await ajouterMessage(exist.url, temoin + '\n' + message.value + rub, temoin, fichiers, (t) => { retour.textContent = t; });
               const docsOk = ajouterMessage.docs >= fichiers.length && !ajouterMessage.manques.length;
+              try { noteOk = await verserNote(exist.url, x); } catch (e) { /* signalé par l'état de la note */ }
               const rg = await rangerApres((t) => { retour.textContent = t; });
               let termineOk = docsOk && !rg.ko.length;
               if (docsOk && noteSeule && !exist.sav) { try { termineOk = await passerTermine(exist.contrat, 'communication_requests', exist.url.split('/').pop()); } catch (e) { termineOk = false; } }
               const quoi = 'Mail ajouté ' + (exist.sav ? 'à la demande de SAV' : 'à l\'échange client') + ' « ' + (exist.sujet || '') + ' » de ' + dossier.ref + (noteSeule && termineOk ? ' (échange passé en « Terminé »)' : '') + texteRange(rg) + (rg.ko.length ? ' ; NON RANGÉ : ' + rg.ko.join(' ; ') : '');
-              await serveurMails({ action: 'suivre', id: m.id, suivi: termineOk ? 'traite' : 'a_traiter', dossier: { ref: dossier.ref, id: Number(dossier.id) }, echange: exist.url, note_bureau_versee: noteDansMessage() ? 1 : undefined,
+              await serveurMails({ action: 'suivre', id: m.id, suivi: termineOk ? 'traite' : 'a_traiter', dossier: { ref: dossier.ref, id: Number(dossier.id) }, echange: exist.url, note_bureau_versee: noteOk ? 1 : undefined,
                 note: (termineOk ? '' : 'À VÉRIFIER : ' + (docsOk ? 'échange pas passé en « Terminé »' : 'pièces retrouvées ' + ajouterMessage.docs + ' sur ' + fichiers.length + (ajouterMessage.manques.length ? ' — refusées par Ulyss : ' + ajouterMessage.manques.join(' ; ') : '')) + ' — ') + quoi + ' le ' + new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) + ' (' + location.origin + url + ')' }).then((r) => Object.assign(m, r.mail)).catch(() => {});
               envoyer.textContent = 'Envoyé';
               if (termineOk) { await traiterFil(m); await terminer('✔ ' + quoi + (fichiers.length ? ', mail joint' + (fichiers.length > 1 ? ' + ' + (fichiers.length - 1) + ' pièce(s)' : '') : '') + ' — mail passé en « Traité »', url); }
@@ -2015,12 +2023,13 @@
             if (ids.ko.length) throw new Error('personne introuvable dans Ulyss pour le suivi : ' + ids.ko.join(', '));
             const res = await creerDemande(dossier.id, chemin, sujet.value, ids.ok, message.value, m.id, (t) => { retour.textContent = t; }, pieces.valeur(), joindre.checked);
             const url = res.url, nomEml = res.nomEml, sujetOk = res.sujetOk, docOk = res.docOk;
+            try { noteOk = await verserNote(url, x); } catch (e) { /* signalé par l'état de la note */ }
             const rg = await rangerApres((t) => { retour.textContent = t; });
             let termineOk = true;
             if (noteSeule) { retour.textContent = 'Passage de l\'échange en « Terminé »…'; try { termineOk = await passerTermine(dossier.id, chemin, res.id); } catch (e) { termineOk = false; } }
             const quoi = (chemin === 'after_sales_requests' ? 'Demande de SAV' : 'Échange client') + ' créé' + (chemin === 'after_sales_requests' ? 'e' : '') + ' dans ' + dossier.ref + (noteSeule && termineOk ? ' et passé en « Terminé »' : '') + texteRange(rg);
             const manque = [!sujetOk ? 'sujet non retrouvé à la relecture' : '', !docOk ? 'documents joints non retrouvés (' + res.nbDocs + ' sur ' + res.attendus + ')' + ((res.manques || []).length ? ' — refusés par Ulyss : ' + res.manques.join(' ; ') : '') : '', !termineOk ? 'échange créé mais pas passé en « Terminé » (à faire à la main)' : '', rg.ko.length ? 'documents non rangés : ' + rg.ko.join(' ; ') : ''].filter(Boolean);
-            await serveurMails({ action: 'suivre', id: m.id, suivi: manque.length ? 'a_traiter' : 'traite', dossier: { ref: dossier.ref, id: Number(dossier.id) }, echange: url, note_bureau_versee: noteDansMessage() ? 1 : undefined,
+            await serveurMails({ action: 'suivre', id: m.id, suivi: manque.length ? 'a_traiter' : 'traite', dossier: { ref: dossier.ref, id: Number(dossier.id) }, echange: url, note_bureau_versee: noteOk ? 1 : undefined,
               note: (manque.length ? 'À VÉRIFIER : ' + manque.join(', ') + ' — ' : '') + quoi + ' le ' + new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) + ' (' + location.origin + url + ')' }).then((r) => Object.assign(m, r.mail)).catch(() => {});
             retour.replaceChildren(el('span', { style: 'color:' + (manque.length ? '#b45309' : '#166534') + ';font-weight:600' }, (manque.length ? '⚠ ' + quoi + ', à vérifier : ' + manque.join(', ') : '✔ ' + quoi + (nomEml ? ', mail joint' + (res.attendus > 1 ? ' + ' + (res.attendus - 1) + ' pièce(s)' : '') : '')) + ' — '), el('a', { href: url, target: '_blank', style: 'color:#1d4ed8' }, 'ouvrir dans Ulyss'));
             envoyer.textContent = 'Envoyé';
@@ -2428,6 +2437,7 @@
                 const rub = await rubriquePieces(m.id, pj, etapeU) + noteEmlLourd(x.boite);
                 await ajouterMessage(url, temoinMail + '\n' + corpsDuMail(m, x, a) + rub, temoinMail, fichiers, etapeU);
               }
+              if (await verserNote(url, x).catch(() => false)) await serveurMails({ action: 'suivre', id: m.id, suivi: m.suivi, note_bureau_versee: 1 }).then((z) => { Object.assign(m, z.mail); Object.assign(x, z.mail); }).catch(() => {});
               etapeU('Ajout de ' + (transfert ? 'votre transfert' : 'votre réponse') + '…');
               await ajouterMessage(url, texteU, temoin);
             } else {
@@ -2437,6 +2447,7 @@
               const res = await creerDemande(d.dossier.id, d.chemin, sujetE, [], corpsDuMail(m, x, a), m.id, etapeU, await piecesPourUlyss(m.id), true);
               if (!res.sujetOk) throw new Error('échange créé mais sujet non retrouvé à la relecture — à vérifier');
               url = res.url;
+              if (await verserNote(url, x).catch(() => false)) await serveurMails({ action: 'suivre', id: m.id, suivi: m.suivi, note_bureau_versee: 1 }).then((z) => { Object.assign(m, z.mail); Object.assign(x, z.mail); }).catch(() => {});
               etapeU('Ajout de ' + (transfert ? 'votre transfert' : 'votre réponse') + '…');
               await ajouterMessage(url, texteU, temoin);
             }
