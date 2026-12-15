@@ -2332,13 +2332,16 @@
         const dosFil = dossierDuFil(m);
         let ref = (exist && exist.ref) || (x.dossier && x.dossier.ref) || (dosFil && dosFil.ref) || a.reference_dossier || '';
         const demandeExistante = exist ? [exist.url, exist.contrat, exist.sav ? 'after_sales_requests' : 'communication_requests'] : [];
-        const verserCase = el('input', { type: 'checkbox' }); verserCase.checked = true;
+        // (15/12/2026, 9 h 16, Guillaume) : mail classé « Sans dossier » (ou démarchage) → case non cochée d'office, sauf si la
+        // conversation a déjà un échange dans Ulyss.
+        const verserCase = el('input', { type: 'checkbox' }); verserCase.checked = !!exist || !['sans_dossier', 'demarchage'].includes(a.verdict);
         const traiterCase = el('input', { type: 'checkbox' }); traiterCase.checked = x.suivi !== 'traite';
         const destU = destinationUlyss(m, x, a, { exist: exist ? Object.assign({}, exist, { ref: exist.ref || ref }) : null });
         const optVerser = el('div', { style: 'display:grid;gap:7px;padding:9px 11px;border-radius:10px;border:1px solid #c7d2fe;background:#eef2ff;font-size:12.5px;color:#1e1b4b' },
           el('label', { style: 'display:flex;gap:8px;align-items:center;cursor:pointer;font-weight:700' }, verserCase, 'Mettre ' + (transfert ? 'ce transfert' : 'cette réponse') + ' dans Ulyss (échange client ou SAV)'),
           destU.noeud);
         verserCase.onchange = () => { destU.noeud.style.display = verserCase.checked ? 'grid' : 'none'; };
+        verserCase.onchange();
         const optTraiter = x.suivi !== 'traite' ? el('label', { style: 'display:flex;gap:6px;align-items:center;font-size:12.5px' }, traiterCase, 'Marquer le mail « traité » et le ranger dans « Traités Ulyss »') : '';
         const retour = el('div', { style: 'font-size:12.5px;margin-top:6px' });
         const envoyer = el('button', { type: 'button', class: 'btn', style: 'background:#111a66;color:#fff;border-color:#111a66' }, transfert ? 'Transférer' : 'Envoyer la réponse');
