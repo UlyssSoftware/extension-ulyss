@@ -1815,27 +1815,56 @@
       };
       /* Téléphone de la fiche client Ulyss quand le mail n'en donne pas (15/12/2026). Recherche /customers/filter par e-mail, puis
          par nom ; un seul client trouvé, sinon rien (pas de devinette). Numéro lu dans sa ligne de la liste, sinon dans sa fiche. */
+      /* Fiche client Ulyss du mail (15/12/2026, 10 h 48) : la recherche d'Ulyss est approchée (l'e-mail « lorene-1405@… » ramène
+         5 clients). On ne garde que la ligne dont la colonne Mail est EXACTEMENT l'e-mail du mail (ou le téléphone exact), puis
+         par nom (tous les mots dans la colonne Nom) ; sinon, client du dossier connu (lien /customers/ de la fiche dossier).
+         Un seul client retenu, sinon rien. Colonnes relevées le 15/12 : Structure · Nom · Civilité · Mail · Téléphone · Type. */
+      const memoCli = new Map();
+      const clientUlyss = (m, x, a) => {
+        if (memoCli.has(m.id)) return memoCli.get(m.id);
+        const cl2 = a.client || {}, ex = a.expediteur || {};
+        const email = propre(cl2.email || ex.email || ((x.de || '').match(/<([^>]+)>/) || [])[1] || (/@/.test(x.de || '') ? x.de : '')).toLowerCase();
+        const chiffres = (t) => String(t || '').replace(/\D/g, '').replace(/^33/, '0');
+        const tel = chiffres(cl2.telephone);
+        const mots = nomNorm([cl2.nom, cl2.prenom].filter(Boolean).join(' ')).split(/\s+/).filter(Boolean);
+        const lireLignes = async (q) => {
+          const d = enDoc(await lirePage('/customers/filter?filter_customer%5Bsearch%5D=' + encodeURIComponent(q)));
+          return [...d.querySelectorAll('tbody tr')].filter((tr) => /\/customers\/\d+/.test(tr.innerHTML)).map((tr) => {
+            const c = [...tr.cells].map((z) => propre(z.textContent));
+            return { id: tr.innerHTML.match(/\/customers\/(\d+)/)[1], nom: c[1] || '', mail: (c[3] || '').toLowerCase(), tel: c[4] || '', cellules: c };
+          });
+        };
+        const unique = (l) => { const ids = [...new Set(l.map((r) => r.id))]; return ids.length === 1 ? l.find((r) => r.id === ids[0]) : null; };
+        const pr = (async () => {
+          if (email) { const r = unique((await lireLignes(email)).filter((z) => z.mail === email || z.cellules.some((c) => c.toLowerCase() === email))); if (r) return r; }
+          if (tel.length >= 9) { const r = unique((await lireLignes(cl2.telephone)).filter((z) => chiffres(z.tel) === tel)); if (r) return r; }
+          if (mots.length) { const r = unique((await lireLignes(mots.join(' '))).filter((z) => mots.every((w) => nomNorm(z.nom).indexOf(w) >= 0))); if (r) return r; }
+          const idDos = (x.dossier && x.dossier.id) || (x.dossierPropose && x.dossierPropose.id);
+          if (idDos) {
+            const f = enDoc(await lirePage('/contracts/' + idDos));
+            const ids = [...new Set([...f.querySelectorAll('a[href]')].map((z) => (z.getAttribute('href').match(/^\/customers\/(\d+)$/) || [])[1]).filter(Boolean))];
+            if (ids.length === 1) return { id: ids[0], nom: '', mail: '', tel: '' };
+          }
+          return null;
+        })();
+        pr.catch(() => memoCli.delete(m.id));
+        memoCli.set(m.id, pr);
+        return pr;
+      };
       const RE_TEL = /(?:\+33[\s.]?|\b0)[1-9](?:[\s.-]?\d{2}){4}\b/;
       const memoTel = new Map();
       const telephoneUlyss = (m, x, a) => {
         if (memoTel.has(m.id)) return memoTel.get(m.id);
-        const cl2 = a.client || {}, ex = a.expediteur || {};
-        const email = propre(cl2.email || ex.email || ((x.de || '').match(/<([^>]+)>/) || [])[1] || '');
-        const nom = [cl2.nom, cl2.prenom].filter(Boolean).join(' ');
+        const forme = (t) => t.replace(/[\s.-]/g, '').replace(/^\+33/, '0').replace(/(\d\d)(?=\d)/g, '$1 ');
         const pr = (async () => {
-          for (const q of [email, nom].filter(Boolean)) {
-            const d = enDoc(await lirePage('/customers/filter?filter_customer%5Bsearch%5D=' + encodeURIComponent(q)));
-            const lignes = [...d.querySelectorAll('tbody tr')].filter((tr) => /\/customers\/\d+/.test(tr.innerHTML));
-            const ids = [...new Set(lignes.map((tr) => tr.innerHTML.match(/\/customers\/(\d+)/)[1]))];
-            if (ids.length !== 1) continue;
-            const t = ([...lignes[0].cells].map((c) => c.textContent).join('  ').match(RE_TEL) || [])[0];   // cellules séparées : sinon « …fr06… » colle
-            if (t) return t.replace(/[\s.-]/g, '').replace(/^\+33/, '0').replace(/(\d\d)(?=\d)/g, '$1 ');
-            const fiche = enDoc(await lirePage('/customers/' + ids[0]));
-            const t2 = ((fiche.querySelector('main') || fiche.body).innerText || [...(fiche.querySelector('main') || fiche.body).querySelectorAll('*')].map((z) => z.childNodes.length === 1 ? z.textContent : '').join('  ')).match(RE_TEL);
-            if (t2) return t2[0].replace(/[\s.-]/g, '').replace(/^\+33/, '0').replace(/(\d\d)(?=\d)/g, '$1 ');
-            continue;
-          }
-          return '';
+          const r = await clientUlyss(m, x, a);
+          if (!r) return '';
+          const t = (String(r.tel).match(RE_TEL) || [])[0];
+          if (t) return forme(t);
+          const fiche = enDoc(await lirePage('/customers/' + r.id));
+          const z = fiche.querySelector('main') || fiche.body;
+          const t2 = [...z.querySelectorAll('*')].map((e) => e.childNodes.length === 1 ? e.textContent : '').join('  ').match(RE_TEL);
+          return t2 ? forme(t2[0]) : '';
         })();
         pr.catch(() => memoTel.delete(m.id));
         memoTel.set(m.id, pr);
@@ -2733,21 +2762,16 @@
       const traiterFil = async (m) => { for (const z of filDe(m)) { if (z.id !== m.id && z.suivi === 'a_traiter') { try { Object.assign(z, (await serveurMails({ action: 'suivre', id: z.id, suivi: 'traite' })).mail); } catch (e) { /* suivant */ } } } };
       /* Fiche client Ulyss (14/12/2026) : recherche exacte dans /customers/filter par e-mail, puis téléphone, puis nom ; un seul
          résultat → sa fiche s'ouvre ; plusieurs ou aucun → la page de recherche s'ouvre, rien n'est deviné. */
-      const ouvrirClient = async (cl, x, lien) => {
+      const ouvrirClient = async (m, x, a, lien) => {
         const avant = lien.textContent; lien.textContent = 'Recherche…';
-        const essais = [cl.email || ((x.de || '').match(/[^\s<>"]+@[^\s<>"]+/) || [])[0], cl.telephone, [cl.nom, cl.prenom].filter(Boolean).join(' ')].filter(Boolean);
-        let url = '';
-        for (const q of essais) {
-          try {
-            const d = enDoc(await lirePage('/customers/filter?filter_customer[search]=' + encodeURIComponent(q)));
-            const ids = [...new Set([...d.querySelectorAll('a[href]')].map((a2) => (a2.getAttribute('href').match(/^\/customers\/(\d+)$/) || [])[1]).filter(Boolean))];
-            if (ids.length === 1) { url = '/customers/' + ids[0]; break; }
-            if (ids.length > 1 && !url) url = '/customers/filter?filter_customer[search]=' + encodeURIComponent(q);
-          } catch (e) { /* essai suivant */ }
-        }
+        let r = null; try { r = await clientUlyss(m, x, a); } catch (e) { r = null; }
         lien.textContent = avant;
-        if (!url) { lien.textContent = avant + ' — introuvable dans Ulyss'; return; }
-        window.open(url, '_blank');
+        if (r) { window.open('/customers/' + r.id, '_blank'); return; }
+        // Pas de fiche certaine : la recherche s'ouvre (e-mail du mail), rien n'est deviné.
+        const cl = a.client || {};
+        const q = cl.email || ((x.de || '').match(/[^\s<>"]+@[^\s<>"]+/) || [])[0] || [cl.nom, cl.prenom].filter(Boolean).join(' ');
+        if (!q) { lien.textContent = avant + ' — introuvable dans Ulyss'; return; }
+        window.open('/customers/filter?filter_customer[search]=' + encodeURIComponent(q), '_blank');
       };
       const detail = (m, cible) => {
         cible.replaceChildren(el('div', { style: 'font-size:12px;color:#64748b;padding:8px 0' }, 'Lecture du mail…'));
@@ -2857,7 +2881,7 @@
               (a.doutes || []).length ? el('div', { style: 'margin-top:8px;padding:9px 12px;border-radius:10px;background:#fffbeb;border:1px solid #fde68a;color:#92400e;font-size:13px' }, '❓ ' + a.doutes.map((q) => q.question).join(' · ')) : '',
               el('div', { style: 'display:grid;grid-template-columns:1fr 1fr;gap:12px 18px;margin-top:14px' },
                 lienFait('Dossier cité', a.reference_dossier || (x.dossier && x.dossier.ref), (z) => ouvrirDossier(a.reference_dossier || x.dossier.ref, z)),
-                lienFait('Client', client, (z) => ouvrirClient(cl, x, z)),
+                lienFait('Client', client, (z) => ouvrirClient(m, x, a, z)),
                 zoneDosClient,
                 zoneTel, fait('Opération', a.dossier && a.dossier.nom_operation),
                 fait('Période', a.dossier && [a.dossier.periode_debut, a.dossier.periode_fin].filter(Boolean).join(' → ')),
