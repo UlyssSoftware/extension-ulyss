@@ -1329,7 +1329,7 @@
         }
         return l;
       };
-      const creerDemande = async (dossierId, chemin, sujetTxt, collabIds, messageTxt, mailId, etape, pj, avecEml = true) => {
+      const creerDemande = async (dossierId, chemin, sujetTxt, collabIds, messageTxt, mailId, etape, pj, avecEml = true, fichiersEnPlus = []) => {
         // pj = { choisies: [{ n, nom }], autres: [noms non joints] } : pièces jointes du mail à joindre au message.
         pj = pj || { choisies: [], autres: [] };
         if (mailId) messageTxt += await rubriquePieces(mailId, pj, etape);
@@ -1355,6 +1355,11 @@
           if (!lots.length) lots = [[]];
           lots[0].forEach((f, k) => fd.append('service_request[service_request_items_attributes][0][documents_attributes][' + k + '][file]', f));
         }
+        if (!mailId && fichiersEnPlus.length) {   // Nouveau mail : ses fichiers joints (15/12/2026)
+          lots = decouperLots(fichiersEnPlus);
+          if (!lots.length) lots = [[]];
+          lots[0].forEach((f, k) => fd.append('service_request[service_request_items_attributes][0][documents_attributes][' + k + '][file]', f));
+        }
         if (etape) etape('Enregistrement de ' + (chemin === 'after_sales_requests' ? 'la demande de SAV' : 'l\'échange client') + '…');
         const rep = await fetch(form.getAttribute('action'), { method: 'POST', body: fd, credentials: 'same-origin', headers: { Accept: 'text/vnd.turbo-stream.html, text/html, application/xhtml+xml' } });
         if (etape) etape('Relecture dans Ulyss…');
@@ -1363,7 +1368,7 @@
         if (nouveaux.length !== 1) throw new Error(nouveaux.length ? 'plusieurs nouvelles demandes trouvées, à vérifier dans le dossier' : 'Ulyss n\'a rien enregistré (réponse ' + rep.status + (rep.status === 422 && pj.choisies.length ? ' — une pièce jointe a peut-être été refusée : décochez-la et réessayez' : '') + ')');
         const url = '/contracts/' + dossierId + '/' + chemin + '/' + nouveaux[0];
         const dDet = enDoc(await lirePage(url)); const det = dDet.body.textContent.replace(/\s+/g, ' ');
-        const attendus = mailId ? (nomEml ? 1 : 0) + pj.choisies.length : 0;
+        const attendus = mailId ? (nomEml ? 1 : 0) + pj.choisies.length : fichiersEnPlus.length;
         let nbDocs = Math.max(0, ...[...dDet.body.querySelectorAll('*')].map((e) => (propre(e.textContent).match(/^(\d+) documents?$/i) || [])[1]).filter(Boolean).map(Number));
         const manques = [];
         for (let k = 1; k < lots.length; k++) {
@@ -2233,6 +2238,46 @@
         });
         return enveloppe;
       };
+      /* Fichiers joints depuis le poste (15/12/2026, 16 h 42, Guillaume : « mettre une pièce jointe dans tout envoi de mail, aussi
+         bien en réponse, transfert, mais également nouveau mail »). Bouton « 📎 Joindre des fichiers » (ou glisser-déposer sur la
+         zone), une étiquette par fichier avec sa taille et ✕. Les photos lourdes sont allégées comme pour Ulyss. Total plafonné à
+         9 Mo (limite d'envoi, pièces du mail d'origine comprises côté serveur). Mêmes fichiers joints au message versé dans Ulyss. */
+      const PJ_MAX = 9 * 1048576;
+      const joindreFichiers = () => {
+        let liste = [];
+        const entree = el('input', { type: 'file', multiple: true, style: 'display:none' });
+        const etiquettes = el('div', { style: 'display:flex;flex-wrap:wrap;gap:6px;align-items:center' });
+        const total = el('span', { style: 'font-size:11.5px;color:#64748b' });
+        const ajouter = async (fs) => {
+          for (const f0 of fs) {
+            let f = f0; try { f = await allegerImage(f0); } catch (e) { f = f0; }
+            if (!liste.some((z) => z.name === f.name && z.size === f.size)) liste.push(f);
+          }
+          dessiner();
+        };
+        const dessiner = () => {
+          const t = liste.reduce((n, f) => n + f.size, 0);
+          etiquettes.replaceChildren(...liste.map((f) => el('span', { style: 'display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:3px 6px 3px 10px;border-radius:999px;background:#f1f5f9;border:1px solid #e2e8f0;color:#0f172a;max-width:320px' },
+            el('span', { style: 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, '📎 ' + f.name), el('span', { style: 'color:#64748b;flex:none' }, f.size < 1048576 ? Math.max(1, Math.round(f.size / 1024)) + ' ko' : mo(f.size)),
+            el('button', { type: 'button', title: 'Retirer ce fichier', style: 'border:0;background:none;cursor:pointer;color:#64748b;font-size:13px;padding:0 2px', onclick: () => { liste = liste.filter((z) => z !== f); dessiner(); } }, '✕'))),
+            el('button', { type: 'button', class: 'btn', style: 'font-size:12px;padding:3px 10px', onclick: () => entree.click() }, '📎 Joindre des fichiers'));
+          total.textContent = liste.length ? liste.length + ' fichier' + (liste.length > 1 ? 's' : '') + ' · ' + mo(t) + (t > PJ_MAX ? ' — trop lourd : 9 Mo au plus en tout' : '') + ' · vous pouvez aussi glisser des fichiers ici' : 'Vous pouvez aussi glisser des fichiers ici.';
+          total.style.color = t > PJ_MAX ? '#b91c1c' : '#64748b';
+        };
+        entree.onchange = () => { ajouter([...entree.files]); entree.value = ''; };
+        const noeud = el('div', { style: 'display:grid;gap:4px;padding:6px 8px;border:1px dashed #cbd5e1;border-radius:9px' }, etiquettes, total, entree);
+        noeud.addEventListener('dragover', (e) => { e.preventDefault(); noeud.style.background = '#eef2ff'; });
+        noeud.addEventListener('dragleave', () => { noeud.style.background = ''; });
+        noeud.addEventListener('drop', (e) => { e.preventDefault(); noeud.style.background = ''; ajouter([...(e.dataTransfer.files || [])]); });
+        dessiner();
+        const b64 = (f) => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1] || ''); r.onerror = () => ko(new Error('lecture de ' + f.name + ' impossible')); r.readAsDataURL(f); });
+        return {
+          noeud,
+          fichiers: () => liste.slice(),
+          poids: () => liste.reduce((n, f) => n + f.size, 0),
+          pourEnvoi: async () => Promise.all(liste.map(async (f) => ({ nom: f.name, type: f.type || 'application/octet-stream', contenu: await b64(f) }))),
+        };
+      };
       /* Destination dans Ulyss, commune à Répondre / Transférer (15/12/2026, 8 h 58, Guillaume : « il faut vraiment que les usages
          soient exactement pareils quand on fait une réponse et à verser dans un échange client par la suite, ou quand on fait simplement
          verser un échange client ou SAV »). Mêmes règles que le panneau « Verser » : numéro vérifié (DGT…, GMC…, SL…) avec le client
@@ -2410,6 +2455,7 @@
         const objet = champ('', 'objet du mail');
         const message = el('textarea', { rows: 10, style: 'width:100%;box-sizing:border-box;font:inherit;font-size:13px;padding:8px 9px;border:1px solid #cbd5e1;border-radius:8px;resize:vertical' });
         message.value = 'Bonjour,\n\n\n\nBien cordialement,';
+        const joints = joindreFichiers();
         const sig = el('div', {});
         const dessinerSig = () => {
           const z = exps.find((y) => y.adresse === de.value) || {}; const coul = STES[z.societe] || '#56608a';
@@ -2460,7 +2506,7 @@
             el('button', { type: 'button', class: 'btn', title: 'Fermer (Échap) — rien n\'est envoyé', style: 'font-size:16px;line-height:1;padding:4px 10px', onclick: fermer }, '✕')),
           el('div', { style: 'padding:10px 22px 18px' },
             ligne('De', de), ligne('', favoris), ligne('À', completer(aIn)), ligne('Cc', completer(ccIn)), ligne('Cci', completer(cciIn)), ligne('Objet', objet),
-            ligne('Message', message), ligne('Signature', sig), ligne('Après l\'envoi', blocUlyss),
+            ligne('Message', message), ligne('Pièces jointes', joints.noeud), ligne('Signature', sig), ligne('Après l\'envoi', blocUlyss),
             el('div', { style: 'display:flex;align-items:center;gap:12px;margin-top:12px' }, envoyer, el('button', { type: 'button', class: 'btn', onclick: fermer }, 'Annuler'), info)));
         const fond = el('div', { style: 'position:fixed;inset:0;z-index:2147483001;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center', onclick: () => {} }, boite);
         envoyer.onclick = async () => {
@@ -2468,11 +2514,12 @@
           if (!adrs(aIn.value).length) { info.style.color = '#b91c1c'; info.textContent = 'Indiquez au moins un destinataire (À).'; return; }
           if (!objet.value.trim()) { info.style.color = '#b91c1c'; info.textContent = 'L\'objet est obligatoire.'; return; }
           if (!message.value.trim()) { info.style.color = '#b91c1c'; info.textContent = 'Le message est vide.'; return; }
+          if (joints.poids() > PJ_MAX) { info.style.color = '#b91c1c'; info.textContent = 'Pièces jointes trop lourdes : ' + mo(joints.poids()) + ' (9 Mo au plus en tout).'; return; }
           let dest = null;
           if (verserN.checked) { try { dest = await destN.valider(); } catch (e) { info.style.color = '#b91c1c'; info.textContent = '✖ ' + e.message.replace(/^./, (c) => c.toUpperCase()) + ' (ou décochez « Mettre ce mail dans Ulyss »).'; return; } }
           envoyer.disabled = true; envoyer.textContent = 'Envoi…'; info.style.color = '#475569'; info.textContent = 'Envoi depuis ' + de.value + '…';
           let r;
-          try { r = await serveurMails({ action: 'envoyer', mode: 'nouveau', boite: de.value, a: aIn.value, cc: ccIn.value, cci: cciIn.value, objet: objet.value, texte: message.value }); }
+          try { r = await serveurMails({ action: 'envoyer', mode: 'nouveau', boite: de.value, a: aIn.value, cc: ccIn.value, cci: cciIn.value, objet: objet.value, texte: message.value, fichiers: await joints.pourEnvoi() }); }
           catch (e) { envoyer.disabled = false; envoyer.textContent = 'Envoyer'; info.style.color = '#b91c1c'; info.textContent = '✖ Non envoyé : ' + (/Mail inconnu/.test(e.message) ? 'le serveur n\'a pas encore la mise à jour « Nouveau mail » (paquet à déposer).' : e.message); return; }
           // Rien n'est annoncé sans l'accusé du serveur (identifiant Brevo ou destinataires relus).
           if (!r || !r.envoi || !(r.envoi.a || []).length) { envoyer.disabled = false; envoyer.textContent = 'Envoyer'; info.style.color = '#b91c1c'; info.textContent = '✖ Le serveur n\'a pas confirmé l\'envoi : vérifiez dans la boîte avant de réessayer.'; return; }
@@ -2483,23 +2530,25 @@
             const zSte = (exps.find((y) => y.adresse === de.value) || {}).societe || '';
             const temoin = 'Mail envoyé le ' + new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'medium' });
             const texteU = messageUlyss([
-              { titre: '', lignes: [temoin, 'De : ' + de.value + (zSte ? ' (' + zSte + ')' : ''), 'À : ' + r.envoi.a.join(', ') + (r.envoi.cc && r.envoi.cc.length ? ' · Cc : ' + r.envoi.cc.join(', ') : '') + (r.envoi.cci && r.envoi.cci.length ? ' · Cci : ' + r.envoi.cci.join(', ') : ''), 'Objet : ' + objet.value] },
+              { titre: '', lignes: [temoin, 'De : ' + de.value + (zSte ? ' (' + zSte + ')' : ''), 'À : ' + r.envoi.a.join(', ') + (r.envoi.cc && r.envoi.cc.length ? ' · Cc : ' + r.envoi.cc.join(', ') : '') + (r.envoi.cci && r.envoi.cci.length ? ' · Cci : ' + r.envoi.cci.join(', ') : ''), 'Objet : ' + objet.value]
+                .concat(r.envoi.pieces && r.envoi.pieces.length ? ['Pièces jointes : ' + r.envoi.pieces.join(', ')] : []) },
               { titre: 'Message', lignes: String(message.value).replace(/\r/g, '').split('\n').map((z) => z.trimEnd()) },
             ]);
             try {
               if (dest.existant) {
                 info.textContent = 'Mail envoyé. Ajout à l\'échange dans Ulyss…';
-                await ajouterMessage(dest.existant.url, texteU, temoin);   // relu : lève une erreur si Ulyss n'a rien enregistré
+                await ajouterMessage(dest.existant.url, texteU, temoin, joints.fichiers());   // relu : lève une erreur si Ulyss n'a rien enregistré
                 urlU = dest.existant.url;
               } else {
                 info.textContent = 'Mail envoyé. Création de l\'échange dans Ulyss…';
                 const sujetE = dest.chemin === 'after_sales_requests' && !/^SAV/i.test(objet.value) ? 'SAV — ' + objet.value : objet.value;
-                const res = await creerDemande(dest.dossier.id, dest.chemin, sujetE.slice(0, 120), dest.collab.ok, texteU, null, (t) => { info.textContent = 'Mail envoyé. ' + t; });
+                const res = await creerDemande(dest.dossier.id, dest.chemin, sujetE.slice(0, 120), dest.collab.ok, texteU, null, (t) => { info.textContent = 'Mail envoyé. ' + t; }, null, false, joints.fichiers());
                 if (!res.sujetOk) throw new Error('échange créé mais sujet non retrouvé à la relecture — à vérifier');
+                if (!res.docOk) alerteU = 'pièces jointes retrouvées dans Ulyss : ' + res.nbDocs + ' sur ' + res.attendus + ((res.manques || []).length ? ' — refusées : ' + res.manques.join(' ; ') : '');
                 urlU = res.url;
               }
               // Suivi et « Terminé » : mêmes règles que « Verser » et « Répondre ».
-              if (dest.collab.ko.length) alerteU = 'pas mis en suivi (absent de la liste Ulyss) : ' + dest.collab.ko.join(', ');
+              if (dest.collab.ko.length) alerteU = (alerteU ? alerteU + ' · ' : '') + 'pas mis en suivi (absent de la liste Ulyss) : ' + dest.collab.ko.join(', ');
               if (dest.termine) {
                 info.textContent = 'Mail envoyé. Passage de l\'échange en « Terminé »…';
                 let ok = false; try { ok = await passerTermine(dest.dossier.id, 'communication_requests', urlU.split('/').pop()); } catch (e) { ok = false; }
@@ -2606,7 +2655,8 @@
         // Pièces du mail d'origine (transfert) : toutes cochées, sauf les images intégrées au corps (logos de signature).
         let pieces = [];
         const cases = new Map();
-        const zonePj = el('div', { style: 'font-size:12.5px;padding-top:5px' }, transfert ? el('span', { style: 'color:#64748b' }, 'Lecture des pièces jointes…') : el('span', { style: 'color:#64748b' }, 'Aucune (une réponse ne renvoie pas les pièces reçues).'));
+        const zonePj = el('div', { style: 'font-size:12.5px;padding-top:5px' }, transfert ? el('span', { style: 'color:#64748b' }, 'Lecture des pièces jointes…') : el('span', { style: 'color:#64748b' }, 'Pièces du mail reçu : aucune (une réponse ne les renvoie pas).'));
+        const joints = joindreFichiers();
         if (transfert) serveurMails({ action: 'pieces', id: m.id }).then((r) => {
           pieces = r.pieces || [];
           if (!pieces.length) { zonePj.replaceChildren(el('span', { style: 'color:#64748b' }, 'Aucune pièce jointe dans ce mail.')); return; }
@@ -2643,18 +2693,21 @@
           if (!dest.length) { retour.textContent = 'Indiquez au moins un destinataire.'; retour.style.color = '#b91c1c'; return; }
           if (!propre(message.value)) { retour.textContent = 'Le message est vide.'; retour.style.color = '#b91c1c'; return; }
           const choisies = pieces.filter((p) => cases.get(p.n) && cases.get(p.n).checked).map((p) => p.n);
+          const poidsOrig = pieces.filter((p) => choisies.includes(p.n)).reduce((t, p) => t + (p.taille || 0), 0);
+          if (joints.poids() + poidsOrig > PJ_MAX) { retour.textContent = '✖ Pièces jointes trop lourdes : ' + mo(joints.poids() + poidsOrig) + ' (9 Mo au plus en tout). Retirez un fichier.'; retour.style.color = '#b91c1c'; return; }
+          const nbPj = choisies.length + joints.fichiers().length;
           if (!arme) {
             // La destination Ulyss est vérifiée AVANT l'envoi du mail (plus de « mail parti mais pas versé » faute de dossier).
             if (verserCase.checked) { try { await destU.valider(); } catch (e) { retour.textContent = '✖ ' + e.message.replace(/^./, (c) => c.toUpperCase()) + ' (ou décochez « Mettre … dans Ulyss »).'; retour.style.color = '#b91c1c'; return; } }
             arme = true; envoyer.style.background = envoyer.style.borderColor = '#b45309';
-            envoyer.textContent = 'Confirmer l\'envoi à ' + dest.join(', ') + (choisies.length ? ' (' + choisies.length + ' pièce' + (choisies.length > 1 ? 's' : '') + ')' : '');
+            envoyer.textContent = 'Confirmer l\'envoi à ' + dest.join(', ') + (nbPj ? ' (' + nbPj + ' pièce' + (nbPj > 1 ? 's' : '') + ')' : '');
             retour.style.color = '#64748b'; retour.textContent = 'Le mail partira de ' + x.boite + ' au nom de ' + ste + '. Cliquez à nouveau pour confirmer.';
             return;
           }
           arme = false; envoyer.disabled = true; envoyer.textContent = 'Envoi…'; retour.style.color = '#64748b'; retour.textContent = 'Envoi du mail…';
           let r;
           try {
-            r = await serveurMails({ action: 'envoyer', id: m.id, mode, a: aIn.value, cc: ccIn.value, cci: cciIn.value, objet: objet.value, texte: message.value, pieces: choisies, traiter: traiterCase.checked && x.suivi !== 'traite' });
+            r = await serveurMails({ action: 'envoyer', id: m.id, mode, a: aIn.value, cc: ccIn.value, cci: cciIn.value, objet: objet.value, texte: message.value, pieces: choisies, fichiers: await joints.pourEnvoi(), traiter: traiterCase.checked && x.suivi !== 'traite' });
           } catch (e) {
             retour.textContent = '✖ Mail non envoyé : ' + e.message; retour.style.color = '#b91c1c';
             envoyer.disabled = false; envoyer.textContent = transfert ? 'Transférer' : 'Envoyer la réponse'; envoyer.style.background = envoyer.style.borderColor = '#111a66';
@@ -2704,7 +2757,7 @@
               }
               if (await verserNote(url, x).catch(() => false)) await serveurMails({ action: 'suivre', id: m.id, suivi: m.suivi, note_bureau_versee: 1 }).then((z) => { Object.assign(m, z.mail); Object.assign(x, z.mail); }).catch(() => {});
               etapeU('Ajout de ' + (transfert ? 'votre transfert' : 'votre réponse') + '…');
-              await ajouterMessage(url, texteU, temoin);
+              await ajouterMessage(url, texteU, temoin, joints.fichiers());
             } else {
               etapeU('Création de l\'échange avec le mail du client…');
               const base = ((a.echange || {}).sujet || x.objet || '').slice(0, 120);
@@ -2714,7 +2767,7 @@
               url = res.url;
               if (await verserNote(url, x).catch(() => false)) await serveurMails({ action: 'suivre', id: m.id, suivi: m.suivi, note_bureau_versee: 1 }).then((z) => { Object.assign(m, z.mail); Object.assign(x, z.mail); }).catch(() => {});
               etapeU('Ajout de ' + (transfert ? 'votre transfert' : 'votre réponse') + '…');
-              await ajouterMessage(url, texteU, temoin);
+              await ajouterMessage(url, texteU, temoin, joints.fichiers());
             }
             // Suivi et « Terminé » (15/12/2026, 16 h 37) : mêmes règles que « Verser ».
             if (d.collab.ko.length) alertes.push('pas mis en suivi (absent de la liste Ulyss) : ' + d.collab.ko.join(', '));
@@ -2738,7 +2791,7 @@
               'Réponse préparée' + (reponseIA ? ' à la question du client' : '') + (manquants.length ? (reponseIA ? ' + ' : ' : ') + 'il manque ' + manquants.length + ' élément' + (manquants.length > 1 ? 's' : '') + ' (coordonnées ou adresses)' : '') + ' — relisez avant d\'envoyer. ',
               el('a', { href: '#', style: 'color:#1d4ed8', onclick: (e) => { e.preventDefault(); message.value = 'Bonjour,\n\n\n\nBien cordialement,'; message.focus(); message.setSelectionRange(9, 9); e.currentTarget.parentElement.remove(); } }, 'Repartir d\'un message vide')) : '', message,
             el('div', { style: 'font-size:11.5px;color:#64748b;margin-top:3px' }, 'Ajoutés automatiquement sous votre texte : signature ' + ste + ' (logo, téléphone, adresse) puis le message d\'origine ' + (transfert ? 'transféré' : 'cité') + '.')),
-          ligneF('Pièces jointes', zonePj), ligneF('Après l\'envoi', el('div', { style: 'padding-top:4px;display:grid;gap:3px' }, optVerser, optTraiter)),
+          ligneF('Pièces jointes', el('div', { style: 'display:grid;gap:6px' }, zonePj, joints.noeud)), ligneF('Après l\'envoi', el('div', { style: 'padding-top:4px;display:grid;gap:3px' }, optVerser, optTraiter)),
           el('div', { style: 'display:flex;gap:6px;margin-top:8px' }, envoyer, annuler), retour);
         cible.appendChild(panneau);
         chargerAnnuaire();
