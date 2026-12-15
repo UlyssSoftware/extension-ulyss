@@ -2057,6 +2057,7 @@
         { nom: 'David COURTIN', adresse: 'david.courtin.exploitation@gmail.com' },
         { nom: 'Audrey GIBOUT', adresse: 'comptabilite.gibout@gmail.com' },
         { nom: 'Caroline DARTHOUT', adresse: 'caroline.darthout@limodem.fr' },
+        { nom: 'Isabelle COUDERT', adresse: 'coudert.isabelle@gmail.com' },   // 15/12/2026, Guillaume
       ];
       const adresseDe = (t) => ((String(t || '').match(/<([^>]+@[^>]+)>/) || [])[1] || (String(t || '').match(/[^\s<>"',;]+@[^\s<>"',;]+/) || [])[0] || '').toLowerCase();
       const posterMessage = async (urlDemande, texte, temoin, fichiers) => {
@@ -2107,7 +2108,7 @@
         let props = [], choix = 0;
         const morceau = () => { const v = champ.value, i = Math.max(v.lastIndexOf(','), v.lastIndexOf(';')); return { debut: v.slice(0, i + 1), mot: v.slice(i + 1).trim() }; };
         const fermer = () => { boite.style.display = 'none'; props = []; };
-        const prendre = (c) => { const { debut } = morceau(); champ.value = (debut ? debut.replace(/\s*$/, ' ') : '') + c.email + ', '; fermer(); champ.focus(); };
+        const prendre = (c) => { const { debut } = morceau(); champ.value = (debut ? debut.replace(/\s*$/, ' ') : '') + c.email + ', '; fermer(); champ.focus(); champ.dispatchEvent(new Event('change')); };
         const montrer = async () => {
           const { debut, mot } = morceau();
           const q = plat(mot);
@@ -2257,7 +2258,7 @@
         // Destinataires favoris (14/12/2026, Guillaume) : un clic ajoute l'adresse au dernier champ utilisé (À par défaut).
         let champActif = aIn;
         [aIn, ccIn, cciIn].forEach((z) => z.addEventListener('focus', () => { champActif = z; }));
-        const ajouterAdresse = (adr) => { const z = champActif; const deja = (z.value.toLowerCase().match(/[^\s,;<>"]+@[^\s,;<>"]+/g) || []); if (deja.includes(adr)) return; z.value = (z.value.replace(/[\s,;]*$/, '') ? z.value.replace(/[\s,;]*$/, '') + ', ' : '') + adr + ', '; z.focus(); };
+        const ajouterAdresse = (adr) => { const z = champActif; const deja = (z.value.toLowerCase().match(/[^\s,;<>"]+@[^\s,;<>"]+/g) || []); if (deja.includes(adr)) return; z.value = (z.value.replace(/[\s,;]*$/, '') ? z.value.replace(/[\s,;]*$/, '') + ', ' : '') + adr + ', '; z.focus(); z.dispatchEvent(new Event('change')); };
         const favoris = el('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;align-items:center' },
           el('span', { style: 'font-size:11.5px;color:#64748b' }, 'Favoris :'),
           ...FAVORIS.map((f) => el('button', { type: 'button', title: f.adresse, style: 'font:inherit;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;cursor:pointer;border:1px solid #c7d2fe;background:#eef2ff;color:#1e3a8a',
@@ -2268,6 +2269,19 @@
         const objet = champ(transfert ? (/^(tr|fwd?)\s*:/i.test(brut) ? brut : 'TR : ' + brut) : (/^(re|rép)\s*:/i.test(brut) ? brut : 'RE : ' + brut));
         const message = el('textarea', { rows: 9, style: 'width:100%;box-sizing:border-box;font:inherit;font-size:13px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:7px;resize:vertical' });
         message.value = transfert ? 'Bonjour,\n\nJe vous transfère le message ci-dessous.\n\nBien cordialement,' : 'Bonjour,\n\n\n\nBien cordialement,';
+        /* Transfert entre collègues (15/12/2026, 9 h 06, Guillaume : « quand on transfère un mail et qu'il n'y a que des adresses
+           présentes dans les favoris, marque simplement pour info dans le corps du message »). Le texte n'est remplacé que s'il est
+           encore l'un des deux textes d'office (jamais un texte retouché à la main). */
+        const TXT_TR = 'Bonjour,\n\nJe vous transfère le message ci-dessous.\n\nBien cordialement,', TXT_INFO = 'Pour info.';
+        const majTransfert = () => {
+          if (!transfert) return;
+          const adr = [aIn, ccIn].flatMap(   // destinataires visibles (une copie cachée à soi-même ne compte pas)
+(z) => (z.value.toLowerCase().match(/[^\s,;<>"]+@[^\s,;<>"]+/g) || []));
+          const favs = FAVORIS.map((f) => f.adresse.toLowerCase());
+          const voulu = adr.length && adr.every((z) => favs.includes(z)) ? TXT_INFO : TXT_TR;
+          if ([TXT_TR, TXT_INFO].includes(message.value.trim()) && message.value.trim() !== voulu) message.value = voulu;
+        };
+        [aIn, ccIn, cciIn].forEach((z) => ['input', 'change', 'blur'].forEach((ev) => z.addEventListener(ev, majTransfert)));
         /* Éléments manquants (14/12/2026, Guillaume : « tu adaptes directement les réponses à ce que tu vois manquant…
            généralement les coordonnées ou les adresses ; le reste, tu ne peux pas juger »). Seuls les coordonnées (nom,
            téléphone, e-mail) et les adresses de départ / d'arrivée (rue, code postal, ville) sont contrôlées, d'après l'analyse ;
