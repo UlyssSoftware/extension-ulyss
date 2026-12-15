@@ -1008,7 +1008,10 @@
           : (m.analyse && m.analyse.source === 'filtre' ? 'par le tri automatique' : 'par une personne non notée (avant le 11/12 à 18 h 30)');
         return (m.suivi === 'ignore' ? 'Classé démarchage' : 'Traité') + (j ? ' le ' + j : '') + (qui ? ' ' + qui : '');
       };
-      const aDesPieces = (m) => (m.pieces || []).filter((p) => !p.integree || /pdf/i.test(p.type || '')).length;
+      // Pièce « décor » (logo, signature) : intégrée au corps, pas un PDF, et légère. Une image intégrée de plus de 300 ko est une vraie
+      // photo (téléphones qui insèrent les photos dans le corps — 15/12/2026, mail de 5 photos de 2 à 3,6 Mo marquées « intégrées »).
+      const estDecor = (p) => !!p.integree && !/pdf/i.test((p.type || '') + ' ' + (p.nom || '')) && !((p.taille || 0) > 300000);
+      const aDesPieces = (m) => (m.pieces || []).filter((p) => !estDecor(p)).length;
       const nomDe = (de) => (String(de).match(/^\s*"?([^"<]+?)"?\s*</) || [])[1] || String(de).replace(/[<>]/g, '');
       const pastille = (m) => {
         if (m.etat === 'a_analyser' || m.etat === 'en_analyse') return el('span', { style: 'font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;background:#f1f5f9;color:#64748b;white-space:nowrap' }, m.etat === 'en_analyse' ? 'Analyse en cours' : 'En attente d\'analyse');
@@ -1132,6 +1135,8 @@
             ajouter(EMPL_REGLES.filter(([lib, re]) => re.test(t) && !(lib === 'Arrêté de stationnement' && /demande[\s_-]*(d[\s_'-]*)?arrete/.test(t))).map(([l]) => l), 'texte du mail');
         }
         if (an && an.emplacement === null && !libs.length) return { libs: [], pourquoi: 'l\'analyse juge que cette pièce n\'a pas à aller dans le dossier' };
+        // Une photo sans emplacement reconnu n'est pas cochée d'office (15/12/2026 : 5 photos de meubles auraient rempli l'onglet Documents).
+        if (!libs.length && !estPdf) return { libs: [], pourquoi: 'photo sans emplacement reconnu : rien de coché, cochez si elle doit aller dans les documents' };
         if (!libs.length) return { libs: ['Autre'], pourquoi: 'aucun emplacement particulier reconnu' };
         return { libs, pourquoi: 'd\'après ' + pourquoi.join(', ') };
       };
@@ -1163,7 +1168,7 @@
       };
       // Un PDF est toujours une vraie pièce, même envoyé « en ligne » (14/12/2026, mail Pagnoux : PDF marqué intégré) ; seules les images
       // intégrées (logos, signatures) sont écartées.
-      const accepteDocuments = (p) => { const g = genrePiece(p); return g.vue === 'pdf' || (!p.integree && g.vue === 'image' && !/heic/i.test(p.nom + ' ' + (p.type || ''))); };
+      const accepteDocuments = (p) => { const g = genrePiece(p); return g.vue === 'pdf' || (!estDecor(p) && g.vue === 'image' && !/heic/i.test(p.nom + ' ' + (p.type || ''))); };
       const fichierPiece = async (mailId, p) => {
         const r = await serveurMails({ action: 'piece', id: mailId, n: p.n });
         const b = atob(r.base64); const o = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) o[i] = b.charCodeAt(i);
@@ -1271,6 +1276,36 @@
         }
         return '\n' + VIDE + '\nPIÈCES JOINTES DU MAIL\n' + lignes.join('\n');
       };
+      /* Envois lourds (15/12/2026, 7 h 04, Guillaume : versement d'un mail de 5 photos, 12,6 Mo + .eml ≈ 30 Mo en un seul envoi →
+         « Ulyss n'a pas enregistré le message »). 1) Photos de plus de 1,2 Mo redimensionnées (2 400 px au plus) et recompressées en
+         JPEG ; l'original reste dans le .eml. 2) Envoi découpé en lots de 9 Mo au plus : premier message avec le texte, puis
+         « Suite des pièces jointes (k/N) » dans le même échange, chacun relu. */
+      const LOT_MAX = 9 * 1048576;
+      const allegerImage = async (f) => {
+        if (!/^image\/(jpe?g|png|webp|bmp)$/i.test(f.type || '') && !/\.(jpe?g|png|webp|bmp)$/i.test(f.name)) return f;
+        if (f.size <= 1.2 * 1048576) return f;
+        try {
+          const img = await createImageBitmap(f, { imageOrientation: 'from-image' });
+          const k = Math.min(1, 2400 / Math.max(img.width, img.height));
+          const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+          const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+          const b = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.85));
+          if (!b || b.size >= f.size) return f;
+          return new File([b], f.name.replace(/\.(png|webp|bmp|jpeg)$/i, '.jpg'), { type: 'image/jpeg' });
+        } catch (e) { return f; }
+      };
+      const decouperLots = (fichiers) => {
+        // Les fichiers plus gros qu'un lot (ex. un .eml qui contient toutes les photos) partent seuls, en dernier : si Ulyss les
+        // refuse, le texte et les autres pièces sont déjà enregistrés et le refus est signalé.
+        const gros = fichiers.filter((f) => f.size > LOT_MAX);
+        const lots = []; let cur = [], t = 0;
+        fichiers.filter((f) => f.size <= LOT_MAX).forEach((f) => { if (cur.length && t + f.size > LOT_MAX) { lots.push(cur); cur = []; t = 0; } cur.push(f); t += f.size; });
+        if (cur.length) lots.push(cur);
+        if (!lots.length && gros.length) lots.push([]);   // le premier message (texte) part toujours sans fichier trop lourd
+        gros.forEach((f) => lots.push([f]));
+        return lots;
+      };
+      const mo = (n) => (n / 1048576).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' Mo';
       const fichiersDuMail = async (mailId, pj, etape) => {
         const l = [];
         const e = await serveurMails({ action: 'eml', id: mailId });
@@ -1280,7 +1315,7 @@
           if (etape) etape('Récupération de la pièce jointe « ' + p.nom + ' »…');
           const e2 = await serveurMails({ action: 'piece', id: mailId, n: p.n });
           const b2 = atob(e2.base64); const o2 = new Uint8Array(b2.length); for (let i = 0; i < b2.length; i++) o2[i] = b2.charCodeAt(i);
-          l.push(new File([o2], e2.nom || p.nom, { type: e2.type || 'application/octet-stream' }));
+          l.push(await allegerImage(new File([o2], e2.nom || p.nom, { type: e2.type || 'application/octet-stream' })));
         }
         return l;
       };
@@ -1300,20 +1335,13 @@
         collabIds.forEach((v) => fd.append('service_request[collaborator_ids][]', v));
         fd.append('service_request[team_collaborator_ids][]', '');
         fd.append('service_request[service_request_items_attributes][0][message]', messageTxt);
-        let nomEml = '';
+        let nomEml = '', lots = [[]];
         if (mailId) {
-          if (etape) etape('Récupération du mail d\'origine…');
-          const e = await serveurMails({ action: 'eml', id: mailId });
-          const bin = atob(e.base64); const oct = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) oct[i] = bin.charCodeAt(i);
-          nomEml = e.nom || 'mail.eml';
-          fd.append('service_request[service_request_items_attributes][0][documents_attributes][0][file]', new File([oct], nomEml, { type: 'message/rfc822' }));
-          let k = 1;
-          for (const p of pj.choisies) {
-            if (etape) etape('Récupération de la pièce jointe « ' + p.nom + ' »…');
-            const e2 = await serveurMails({ action: 'piece', id: mailId, n: p.n });
-            const b2 = atob(e2.base64); const o2 = new Uint8Array(b2.length); for (let i = 0; i < b2.length; i++) o2[i] = b2.charCodeAt(i);
-            fd.append('service_request[service_request_items_attributes][0][documents_attributes][' + (k++) + '][file]', new File([o2], e2.nom || p.nom, { type: e2.type || 'application/octet-stream' }));
-          }
+          if (etape) etape('Récupération du mail d\'origine et des pièces jointes…');
+          const fichiers = await fichiersDuMail(mailId, pj, etape);
+          nomEml = fichiers[0].name;
+          lots = decouperLots(fichiers);
+          lots[0].forEach((f, k) => fd.append('service_request[service_request_items_attributes][0][documents_attributes][' + k + '][file]', f));
         }
         if (etape) etape('Enregistrement de ' + (chemin === 'after_sales_requests' ? 'la demande de SAV' : 'l\'échange client') + '…');
         const rep = await fetch(form.getAttribute('action'), { method: 'POST', body: fd, credentials: 'same-origin', headers: { Accept: 'text/vnd.turbo-stream.html, text/html, application/xhtml+xml' } });
@@ -1324,8 +1352,14 @@
         const url = '/contracts/' + dossierId + '/' + chemin + '/' + nouveaux[0];
         const dDet = enDoc(await lirePage(url)); const det = dDet.body.textContent.replace(/\s+/g, ' ');
         const attendus = nomEml ? 1 + pj.choisies.length : 0;
-        const nbDocs = Math.max(0, ...[...dDet.body.querySelectorAll('*')].map((e) => (propre(e.textContent).match(/^(\d+) documents?$/i) || [])[1]).filter(Boolean).map(Number));
-        return { url, id: nouveaux[0], nomEml, nbDocs, attendus, sujetOk: det.indexOf(propre(sujetTxt).slice(0, 60)) >= 0, docOk: !nomEml || nbDocs >= attendus };
+        let nbDocs = Math.max(0, ...[...dDet.body.querySelectorAll('*')].map((e) => (propre(e.textContent).match(/^(\d+) documents?$/i) || [])[1]).filter(Boolean).map(Number));
+        const manques = [];
+        for (let k = 1; k < lots.length; k++) {
+          const t2 = 'Suite des pièces jointes (' + (k + 1) + '/' + lots.length + ') — ' + propre(sujetTxt).slice(0, 60) + ' — ' + new Date().toLocaleString('fr-FR');
+          if (etape) etape('Envoi des pièces jointes ' + (k + 1) + '/' + lots.length + '…');
+          try { nbDocs += await posterMessage(url, t2, t2, lots[k]); } catch (e) { manques.push(lots[k].map((f) => f.name).join(', ') + ' : ' + e.message); }
+        }
+        return { manques, url, id: nouveaux[0], nomEml, nbDocs, attendus, sujetOk: det.indexOf(propre(sujetTxt).slice(0, 60)) >= 0, docOk: (!nomEml || nbDocs >= attendus) && !manques.length };
       };
       /*
        * Création complète d'un dossier depuis un mail « Nouveau devis » / « Prise de RDV » (11/12/2026, feu vert de Guillaume) :
@@ -1765,7 +1799,7 @@
             const c = el('input', { type: 'checkbox' }); c.checked = ok; c.disabled = !ok; cases.set(p.n, c);   // (14/12) tout coché d'office, images intégrées comprises
             const ko = (p.taille / 1024 > 1024 ? (p.taille / 1048576).toFixed(1) + ' Mo' : Math.max(1, Math.round(p.taille / 1024)) + ' ko');
             return el('label', { style: 'display:flex;gap:6px;align-items:center;margin:1px 0;' + (ok ? '' : 'color:#94a3b8') }, c, '📎 ' + p.nom + ' · ' + ko,
-              !ok ? el('span', { style: 'color:#b45309;font-size:11.5px' }, '— format refusé par Ulyss : reste dans le mail .eml joint') : p.integree && !/pdf/i.test((p.type || '') + ' ' + p.nom) ? el('span', { style: 'color:#64748b;font-size:11.5px' }, '— image intégrée au mail (logo, signature…)') : '');
+              !ok ? el('span', { style: 'color:#b45309;font-size:11.5px' }, '— format refusé par Ulyss : reste dans le mail .eml joint') : estDecor(p) ? el('span', { style: 'color:#64748b;font-size:11.5px' }, '— image intégrée au mail (logo, signature…)') : '');
           }));
         }).catch((e) => zone.replaceChildren(el('span', { style: 'color:#b91c1c' }, 'Pièces jointes illisibles : ' + e.message)));
         return { noeud: zone, pret: pret.catch(() => {}), liste: () => liste, valeur: () => ({ choisies: liste.filter((p) => cases.get(p.n) && cases.get(p.n).checked && !cases.get(p.n).disabled).map((p) => ({ n: p.n, nom: p.nom })),
@@ -1922,14 +1956,14 @@
               const fichiers = joindre.checked ? await fichiersDuMail(m.id, pieces.valeur(), (t) => { retour.textContent = t; }) : [];
               retour.textContent = 'Ajout au fil dans Ulyss…';
               const rub = joindre.checked ? await rubriquePieces(m.id, pieces.valeur(), (t) => { retour.textContent = t; }) : '';
-              const url = await ajouterMessage(exist.url, temoin + '\n' + message.value + rub, temoin, fichiers);
-              const docsOk = ajouterMessage.docs >= fichiers.length;
+              const url = await ajouterMessage(exist.url, temoin + '\n' + message.value + rub, temoin, fichiers, (t) => { retour.textContent = t; });
+              const docsOk = ajouterMessage.docs >= fichiers.length && !ajouterMessage.manques.length;
               const rg = await rangerApres((t) => { retour.textContent = t; });
               let termineOk = docsOk && !rg.ko.length;
               if (docsOk && noteSeule && !exist.sav) { try { termineOk = await passerTermine(exist.contrat, 'communication_requests', exist.url.split('/').pop()); } catch (e) { termineOk = false; } }
               const quoi = 'Mail ajouté ' + (exist.sav ? 'à la demande de SAV' : 'à l\'échange client') + ' « ' + (exist.sujet || '') + ' » de ' + dossier.ref + (noteSeule && termineOk ? ' (échange passé en « Terminé »)' : '') + texteRange(rg) + (rg.ko.length ? ' ; NON RANGÉ : ' + rg.ko.join(' ; ') : '');
               await serveurMails({ action: 'suivre', id: m.id, suivi: termineOk ? 'traite' : 'a_traiter', dossier: { ref: dossier.ref, id: Number(dossier.id) }, echange: exist.url, note_bureau_versee: noteDansMessage() ? 1 : undefined,
-                note: (termineOk ? '' : 'À VÉRIFIER : ' + (docsOk ? 'échange pas passé en « Terminé »' : 'pièces retrouvées ' + ajouterMessage.docs + ' sur ' + fichiers.length) + ' — ') + quoi + ' le ' + new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) + ' (' + location.origin + url + ')' }).then((r) => Object.assign(m, r.mail)).catch(() => {});
+                note: (termineOk ? '' : 'À VÉRIFIER : ' + (docsOk ? 'échange pas passé en « Terminé »' : 'pièces retrouvées ' + ajouterMessage.docs + ' sur ' + fichiers.length + (ajouterMessage.manques.length ? ' — refusées par Ulyss : ' + ajouterMessage.manques.join(' ; ') : '')) + ' — ') + quoi + ' le ' + new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) + ' (' + location.origin + url + ')' }).then((r) => Object.assign(m, r.mail)).catch(() => {});
               envoyer.textContent = 'Envoyé';
               if (termineOk) { await traiterFil(m); await terminer('✔ ' + quoi + (fichiers.length ? ', mail joint' + (fichiers.length > 1 ? ' + ' + (fichiers.length - 1) + ' pièce(s)' : '') : '') + ' — mail passé en « Traité »', url); }
               else retour.replaceChildren(el('span', { style: 'color:#b45309;font-weight:600' }, '⚠ ' + quoi + ' — ' + (docsOk ? 'échange pas passé en « Terminé », à faire à la main' : 'pièces jointes retrouvées : ' + ajouterMessage.docs + ' sur ' + fichiers.length + ', à vérifier') + ' — '), el('a', { href: url, target: '_blank', style: 'color:#1d4ed8' }, 'ouvrir dans Ulyss'));
@@ -1943,7 +1977,7 @@
             let termineOk = true;
             if (noteSeule) { retour.textContent = 'Passage de l\'échange en « Terminé »…'; try { termineOk = await passerTermine(dossier.id, chemin, res.id); } catch (e) { termineOk = false; } }
             const quoi = (chemin === 'after_sales_requests' ? 'Demande de SAV' : 'Échange client') + ' créé' + (chemin === 'after_sales_requests' ? 'e' : '') + ' dans ' + dossier.ref + (noteSeule && termineOk ? ' et passé en « Terminé »' : '') + texteRange(rg);
-            const manque = [!sujetOk ? 'sujet non retrouvé à la relecture' : '', !docOk ? 'documents joints non retrouvés (' + res.nbDocs + ' sur ' + res.attendus + ')' : '', !termineOk ? 'échange créé mais pas passé en « Terminé » (à faire à la main)' : '', rg.ko.length ? 'documents non rangés : ' + rg.ko.join(' ; ') : ''].filter(Boolean);
+            const manque = [!sujetOk ? 'sujet non retrouvé à la relecture' : '', !docOk ? 'documents joints non retrouvés (' + res.nbDocs + ' sur ' + res.attendus + ')' + ((res.manques || []).length ? ' — refusés par Ulyss : ' + res.manques.join(' ; ') : '') : '', !termineOk ? 'échange créé mais pas passé en « Terminé » (à faire à la main)' : '', rg.ko.length ? 'documents non rangés : ' + rg.ko.join(' ; ') : ''].filter(Boolean);
             await serveurMails({ action: 'suivre', id: m.id, suivi: manque.length ? 'a_traiter' : 'traite', dossier: { ref: dossier.ref, id: Number(dossier.id) }, echange: url, note_bureau_versee: noteDansMessage() ? 1 : undefined,
               note: (manque.length ? 'À VÉRIFIER : ' + manque.join(', ') + ' — ' : '') + quoi + ' le ' + new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) + ' (' + location.origin + url + ')' }).then((r) => Object.assign(m, r.mail)).catch(() => {});
             retour.replaceChildren(el('span', { style: 'color:' + (manque.length ? '#b45309' : '#166534') + ';font-weight:600' }, (manque.length ? '⚠ ' + quoi + ', à vérifier : ' + manque.join(', ') : '✔ ' + quoi + (nomEml ? ', mail joint' + (res.attendus > 1 ? ' + ' + (res.attendus - 1) + ' pièce(s)' : '') : '')) + ' — '), el('a', { href: url, target: '_blank', style: 'color:#1d4ed8' }, 'ouvrir dans Ulyss'));
@@ -2000,7 +2034,7 @@
         { nom: 'Caroline DARTHOUT', adresse: 'caroline@limodem.fr' },
       ];
       const adresseDe = (t) => ((String(t || '').match(/<([^>]+@[^>]+)>/) || [])[1] || (String(t || '').match(/[^\s<>"',;]+@[^\s<>"',;]+/) || [])[0] || '').toLowerCase();
-      const ajouterMessage = async (urlDemande, texte, temoin, fichiers) => {
+      const posterMessage = async (urlDemande, texte, temoin, fichiers) => {
         const page = enDoc(await lirePage(urlDemande));
         const form = [...page.querySelectorAll('form')].find((f) => /request_items$/.test(f.getAttribute('action') || '') && f.querySelector('textarea'));
         if (!form) throw new Error('formulaire de réponse introuvable dans la demande Ulyss');
@@ -2010,12 +2044,29 @@
         // Pièces (.eml du mail, pièces jointes) : documents_attributes[n][file], comme à la création.
         const champFichier = (form.querySelector('input[type=file]') || {}).name || 'service_request_item[documents_attributes][0][file]';
         (fichiers || []).forEach((f, i) => fd.append(champFichier.replace(/\[\d+\]\[file\]$/, '[' + i + '][file]'), f));
-        await fetch(form.getAttribute('action'), { method: 'POST', body: fd, credentials: 'same-origin', headers: { Accept: 'text/vnd.turbo-stream.html, text/html, application/xhtml+xml' } });
+        let statut = 0;
+        try { statut = (await fetch(form.getAttribute('action'), { method: 'POST', body: fd, credentials: 'same-origin', headers: { Accept: 'text/vnd.turbo-stream.html, text/html, application/xhtml+xml' } })).status; } catch (e) { statut = 'réseau'; }
         const dd = enDoc(await lirePage(urlDemande));
-        if (dd.body.textContent.replace(/\s+/g, ' ').indexOf(temoin) < 0) throw new Error('Ulyss n\'a pas enregistré le message (relecture)');
+        const poids = (fichiers || []).reduce((t, f) => t + f.size, 0);
+        if (dd.body.textContent.replace(/\s+/g, ' ').indexOf(temoin) < 0) throw new Error('Ulyss n\'a pas enregistré le message (relecture ; réponse ' + statut + (statut === 413 ? ' : envoi trop lourd' : '') + (poids ? ', ' + (fichiers || []).length + ' fichier(s), ' + mo(poids) : '') + ')');
         // Pièces relues : liens « active_storage » du message ajouté (relevé en production le 11/12/2026 : 2 pièces → 2 liens).
         const cadre = [...dd.querySelectorAll('turbo-frame')].find((f) => f.textContent.replace(/\s+/g, ' ').indexOf(temoin) >= 0);
-        ajouterMessage.docs = cadre ? cadre.querySelectorAll('a[href*="active_storage/blobs"]').length : 0;
+        return cadre ? cadre.querySelectorAll('a[href*="active_storage/blobs"]').length : 0;
+      };
+      // Ajoute un message à une demande ; pièces en lots de 9 Mo (messages « Suite des pièces jointes » au-delà du premier).
+      // ajouterMessage.docs = pièces relues en tout ; ajouterMessage.manques = lots non enregistrés (après le premier).
+      const ajouterMessage = async (urlDemande, texte, temoin, fichiers, etape) => {
+        const lots = decouperLots(fichiers || []);
+        if (!lots.length) lots.push([]);
+        ajouterMessage.manques = [];
+        if (etape && lots.length > 1) etape('Envoi en ' + lots.length + ' messages (pièces lourdes)…');
+        let docs = await posterMessage(urlDemande, texte, temoin, lots[0]);
+        for (let k = 1; k < lots.length; k++) {
+          const t2 = 'Suite des pièces jointes (' + (k + 1) + '/' + lots.length + ') — ' + temoin;
+          if (etape) etape('Envoi des pièces jointes ' + (k + 1) + '/' + lots.length + '…');
+          try { docs += await posterMessage(urlDemande, t2, t2, lots[k]); } catch (e) { ajouterMessage.manques.push(lots[k].map((f) => f.name).join(', ') + ' : ' + e.message); }
+        }
+        ajouterMessage.docs = docs;
         return urlDemande;
       };
       const boutonsRedaction = (zone, off) => zone.querySelectorAll('button[data-redac]').forEach((b) => { b.disabled = off; b.style.opacity = off ? '.55' : ''; });
@@ -2138,7 +2189,7 @@
           zonePj.replaceChildren(...pieces.map((p) => {
             const c = el('input', { type: 'checkbox' }); c.checked = true; cases.set(p.n, c);   // (14/12) transfert : tout coché
             const ko = (p.taille / 1024 > 1024 ? (p.taille / 1048576).toFixed(1) + ' Mo' : Math.max(1, Math.round(p.taille / 1024)) + ' ko');
-            return el('label', { style: 'display:flex;gap:6px;align-items:center;margin:1px 0' }, c, '📎 ' + p.nom + ' · ' + ko, p.integree ? el('span', { style: 'color:#64748b;font-size:11.5px' }, '— image intégrée au mail (logo, signature…)') : '');
+            return el('label', { style: 'display:flex;gap:6px;align-items:center;margin:1px 0' }, c, '📎 ' + p.nom + ' · ' + ko, estDecor(p) ? el('span', { style: 'color:#64748b;font-size:11.5px' }, '— image intégrée au mail (logo, signature…)') : '');
           }));
         }).catch((e) => zonePj.replaceChildren(el('span', { style: 'color:#b91c1c' }, 'Pièces jointes illisibles : ' + e.message)));
         // Après l'envoi
@@ -2368,7 +2419,7 @@
               el('div', { style: 'flex:1;min-width:0' }, el('div', { style: 'font-size:13px;font-weight:700;color:#0f172a;overflow:hidden;text-overflow:ellipsis;white-space:nowrap', title: p.nom }, p.nom), el('div', { style: 'font-size:11.5px;color:#64748b' }, taille(p.taille))),
               g.vue ? bouton('Ouvrir en grand', ouvrir) : '', bouton('Télécharger', telecharger, !g.vue)),
             vue);
-          if (rangement && !(p.integree && !/pdf/i.test((p.type || '') + ' ' + p.nom))) c.appendChild(rangement(p, g, charger));
+          if (rangement && !estDecor(p)) c.appendChild(rangement(p, g, charger));
           if (g.vue && p.taille < 15 * 1048576) charger().then((d) => {
             if (g.vue === 'pdf') vue.replaceChildren(el('iframe', { src: d.url + '#view=FitH&toolbar=1&navpanes=0', title: p.nom, style: 'width:100%;height:100%;border:0;background:#fff' }));
             else if (g.vue === 'image') vue.replaceChildren(el('img', { src: d.url, alt: p.nom, style: 'max-width:100%;max-height:' + (seule ? '62vh' : '460px') + ';object-fit:contain;display:block;cursor:zoom-in', onclick: (e) => ouvrir(e.currentTarget) }));
@@ -2378,7 +2429,7 @@
         };
         serveurMails({ action: 'pieces', id: m.id }).then((r) => {
           const l = r.pieces || [];
-          const vraies = l.filter((p) => !p.integree || /pdf/i.test(p.type)), corps = l.filter((p) => !vraies.includes(p));
+          const vraies = l.filter((p) => !estDecor(p)), corps = l.filter((p) => !vraies.includes(p));
           nbPdf = vraies.filter((p) => /pdf/i.test((p.type || '') + ' ' + p.nom)).length;
           if (!l.length) { zone.replaceChildren(); return; }
           if (vraies.length && zone.previousElementSibling) zone.previousElementSibling.style.maxHeight = '30vh';
