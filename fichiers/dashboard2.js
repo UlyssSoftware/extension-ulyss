@@ -2995,8 +2995,18 @@
         return hoteMail.shadowRoot;
       };
       const ottePastille = () => { if (pastilleMail) { pastilleMail.remove(); pastilleMail = null; } };
+      // Champs saisis dans les fiches ouvertes (Répondre, Transférer, Verser…), dans l'ordre du document : relus à la réouverture.
+      const CHAMPS = 'input:not([type=radio]):not([type=file]):not([type=hidden]):not([type=button]), textarea, select';
+      const memoriserReduit = () => {
+        if (!modale || !modale.m) return;
+        const fiches = [...modale.corps.querySelectorAll('[data-fiche]')].map((f) => ({ clef: f.dataset.fiche,
+          champs: [...f.querySelectorAll(CHAMPS)].map((c) => c.type === 'checkbox' ? { c: c.checked } : { v: c.value }) }));
+        window.__extUlyssMailReduit.ecrire({ id: modale.m.id, objet: modale.m.objet || '', quand: Date.now(), fiches });
+      };
+      const oublierReduit = () => { const v = window.__extUlyssMailReduit.lire(); if (v && (!modale || !modale.m || v.id === modale.m.id)) window.__extUlyssMailReduit.ecrire(null); const s2 = document.getElementById('ext-ulyss-mail-secours'); if (s2) s2.remove(); };
       const restaurerModale = () => {
         if (!modale) return;
+        oublierReduit();
         modale.fond.style.display = 'flex'; modale.reduite = false; ottePastille();
         document.addEventListener('keydown', modale.touches, true);
       };
@@ -3017,8 +3027,9 @@
             el('span', { style: 'font-size:11.5px;opacity:.75' }, 'Mail réduit — cliquer pour le rouvrir')),
           fermer);
         r.appendChild(pastilleMail);
+        memoriserReduit();
       };
-      const fermerModale = () => { if (!modale) return; ottePastille(); modale.fond.remove(); document.removeEventListener('keydown', modale.touches, true); modale = null; ouvert = ''; rendre(); };
+      const fermerModale = () => { if (!modale) return; window.__extUlyssMailOuvert = false; oublierReduit(); ottePastille(); modale.fond.remove(); document.removeEventListener('keydown', modale.touches, true); modale = null; ouvert = ''; rendre(); };
       const ouvrirModale = (m) => {
         // Un mail réduit avec un panneau en cours (verser, répondre…) : on le rouvre au lieu de l'écraser.
         if (modale && modale.reduite && modale.m && modale.m.id !== m.id && modale.corps.querySelector('[data-fiche]')) {
@@ -3033,7 +3044,7 @@
           const tete = el('div', { style: 'display:flex;align-items:center;gap:10px;padding:14px 22px 10px;border-bottom:1px solid #e2e8f0' });
           const boite = el('div', { style: 'width:90vw;height:90vh;background:#fff;border-radius:14px;box-shadow:0 24px 60px rgba(15,23,42,.35);display:flex;flex-direction:column;overflow:hidden;font-family:Manrope,system-ui,-apple-system,\'Segoe UI\',Arial,sans-serif;font-size:14px;color:#0f172a', onclick: (e) => e.stopPropagation() }, tete, corps);
           const fond = el('div', { style: 'position:fixed;inset:0;z-index:2147483000;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center', onclick: fermerModale }, boite);
-          modale = { fond, tete, corps, m: null };
+          modale = { fond, tete, corps, m: null }; window.__extUlyssMailOuvert = true;
           modale.voisin = (pas) => { const l = groupes(); const i = l.findIndex((z) => z.id === modale.m.id); const v = l[i + pas]; if (v) modale.afficher(v); };
           modale.touches = (e) => {
             if (!modale) return;
@@ -3126,6 +3137,37 @@
         zone.replaceChildren(tete, alerte, bandeau || '', infoRecherche, liste);
       };
       rendre();
+      /* Réouverture d'un mail réduit après un rechargement (pastille de secours, 15/12/2026). */
+      const TUILES = { repondre: /Répondre/, transferer: /Transférer/, verser: /Verser en échange/, creer: /Créer le dossier/ };
+      const attendre = async (f, ms = 8000) => { for (let t = 0; t < ms; t += 150) { const r = f(); if (r) return r; await new Promise((ok) => setTimeout(ok, 150)); } return null; };
+      const rouvrirMemorise = () => {
+        const v = window.__extUlyssMailReduit && window.__extUlyssMailReduit.lire();
+        if (!v || !v.rouvrir || !zone.isConnected) return false;
+        const mm = (donnees.mails || []).find((z) => z.id === v.id) || { id: v.id, objet: v.objet, de: '', recu: '' };
+        ouvrirModale(mm);
+        (async () => {
+          for (const f of v.fiches || []) {
+            const t = TUILES[f.clef] && await attendre(() => [...modale.corps.querySelectorAll('button')].find((b) => TUILES[f.clef].test(b.textContent)));
+            if (!t) continue;
+            if (!modale.corps.querySelector('[data-fiche="' + f.clef + '"]')) t.click();
+            const fiche = await attendre(() => modale && modale.corps.querySelector('[data-fiche="' + f.clef + '"]'));
+            if (!fiche) continue;
+            await new Promise((ok) => setTimeout(ok, 400));   // champs créés après lecture (destinataires, dossier…)
+            const champs = [...fiche.querySelectorAll(CHAMPS)];
+            (f.champs || []).forEach((val, i) => {
+              const c = champs[i]; if (!c) return;
+              if ('c' in val) { if (c.type === 'checkbox' && c.checked !== val.c && !c.disabled) { c.checked = val.c; c.dispatchEvent(new Event('change', { bubbles: true })); } return; }
+              if (c.type === 'checkbox' || c.value === val.v) return;
+              if (c.tagName === 'SELECT' && ![...c.options].some((o) => o.value === val.v)) return;
+              c.value = val.v; c.dispatchEvent(new Event('input', { bubbles: true })); c.dispatchEvent(new Event('change', { bubbles: true }));
+            });
+          }
+          window.__extUlyssMailReduit.ecrire(null);
+        })();
+        return true;
+      };
+      window.__extUlyssRouvrirMail = rouvrirMemorise;
+      (async () => { for (let t = 0; t < 30; t++) { if (zone.isConnected) { rouvrirMemorise(); return; } await new Promise((ok) => setTimeout(ok, 300)); } })();   // le bloc est inséré dans la page après sa construction
       return zone;
     };
     const noeud = () => memo || (memo = construire());
@@ -3537,10 +3579,48 @@
     zone.addEventListener('click', (e) => { const a = e.target.closest && e.target.closest('a.sidebar-link'); if (a && a.id !== ID_ENTREE && ecran) { if (!/^ext-ulyss-/.test(a.id)) history.replaceState(history.state, '', location.pathname + location.search); demonter(); } }, true);
   }
   if (window.__extUlyssDashboard2Essai) Object.assign(window.__extUlyssDashboard2Essai, { lireBloc });
-  const poser = () => { insererEntree(); brancherLienDashboard(); remplacerAccueil(); suivreAdresse(); };
+  /* Pastille du mail réduit sur TOUT Ulyss (15/12/2026, 10 h 58, Guillaume : « il faut vraiment que ce soit un bouton flottant et
+     peu importe où on se dirige dans l'outil Ulyss, ça reste flottant en bas à droite »). Dans un même onglet, la navigation
+     d'Ulyss (Turbo) garde la fenêtre réduite telle quelle. Mais un rechargement complet (F5, lien qui recharge la page, nouvel
+     onglet) la perdait. Le mail réduit est donc mémorisé (localStorage : id, objet, fiches ouvertes et champs saisis). Si la
+     fenêtre vivante n'existe plus, une pastille de secours est posée à la racine de la page, en bas à droite. Un clic affiche
+     Dashboard V2 sans recharger, rouvre le mail, rouvre les fiches et remet les champs. */
+  const CLE_REDUIT = 'ext-ulyss-mail-reduit', ID_SECOURS = 'ext-ulyss-mail-secours';
+  const lireReduit = () => { try { const v = JSON.parse(localStorage.getItem(CLE_REDUIT) || 'null'); return v && v.id && Date.now() - (v.quand || 0) < 12 * 3600e3 ? v : null; } catch (e) { return null; } };
+  const ecrireReduit = (v) => { try { if (v) localStorage.setItem(CLE_REDUIT, JSON.stringify(v)); else localStorage.removeItem(CLE_REDUIT); } catch (e) { /* stockage indisponible */ } };
+  const pastilleVivante = () => { const h = document.getElementById('ext-ulyss-mail-flottant'); return !!(h && h.shadowRoot && [...h.shadowRoot.children].some((z) => z.title === 'Rouvrir le mail')); };
+  window.__extUlyssMailReduit = { lire: lireReduit, ecrire: ecrireReduit };
+  const poserSecours = () => {
+    const v = lireReduit(), vieux = document.getElementById(ID_SECOURS);
+    if (!v || v.rouvrir || pastilleVivante() || window.__extUlyssMailOuvert) { if (vieux) vieux.remove(); return; }
+    if (vieux && vieux.isConnected) return;
+    const h = document.createElement('div'); h.id = ID_SECOURS;
+    const r = h.attachShadow({ mode: 'open' });
+    let arme = false;
+    const fermer = el('button', { type: 'button', title: 'Oublier ce mail réduit (ce qui a été saisi sera perdu)', style: 'border:0;background:rgba(255,255,255,.16);color:#fff;border-radius:8px;cursor:pointer;padding:3px 9px;font:inherit;font-size:12px;white-space:nowrap',
+      onclick: (e) => { e.stopPropagation(); if (!arme) { arme = true; fermer.textContent = 'Fermer sans garder ?'; fermer.style.background = '#b91c1c'; setTimeout(() => { arme = false; fermer.textContent = '✕'; fermer.style.background = 'rgba(255,255,255,.16)'; }, 4000); return; } ecrireReduit(null); h.remove(); } }, '✕');
+    r.append(el('div', { title: 'Rouvrir le mail', style: 'position:fixed;right:18px;bottom:18px;z-index:2147483000;display:flex;align-items:center;gap:9px;max-width:440px;background:#111a66;color:#fff;border-radius:14px;padding:10px 12px;box-shadow:0 10px 30px rgba(15,23,42,.35);font-family:Manrope,system-ui,-apple-system,\'Segoe UI\',Arial,sans-serif;cursor:pointer',
+      onclick: () => {
+        const w = lireReduit(); if (!w) { h.remove(); return; }
+        w.rouvrir = true; ecrireReduit(w); h.remove();
+        // Garde-fou : si le mail ne s'est pas rouvert (Dashboard V2 indisponible…), la pastille revient au bout de 20 s.
+        setTimeout(() => { const z = lireReduit(); if (z && z.rouvrir && !window.__extUlyssMailOuvert) { z.rouvrir = false; ecrireReduit(z); poserSecours(); } }, 20000);
+        if (window.__extUlyssRouvrirMail && window.__extUlyssRouvrirMail()) return;   // Dashboard V2 déjà affiché, bloc des mails prêt
+        if (location.hash !== ANCRE) history.pushState(history.state, '', location.pathname + location.search + ANCRE);
+        suivreAdresse();
+      } },
+      el('span', { style: 'font-size:16px' }, '📧'),
+      el('span', { style: 'min-width:0;display:flex;flex-direction:column' },
+        el('span', { style: 'font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, v.objet || '(sans objet)'),
+        el('span', { style: 'font-size:11.5px;opacity:.75' }, 'Mail réduit — cliquer pour le rouvrir')),
+      fermer));
+    document.documentElement.appendChild(h);
+  };
+  const poser = () => { insererEntree(); brancherLienDashboard(); remplacerAccueil(); suivreAdresse(); poserSecours(); };
   document.addEventListener('turbo:load', poser);
   window.addEventListener('hashchange', suivreAdresse); window.addEventListener('popstate', suivreAdresse);
   let prevu = false;
-  (window.__extUlyssSurveiller || ((f, o) => new MutationObserver(f).observe(document.documentElement, o && o.attributs ? { childList: true, subtree: true, attributes: true, attributeFilter: o.attributs } : { childList: true, subtree: true })))(() => { if (prevu) return; prevu = true; requestAnimationFrame(() => { prevu = false; insererEntree(); brancherLienDashboard(); }); });
+  (window.__extUlyssSurveiller || ((f, o) => new MutationObserver(f).observe(document.documentElement, o && o.attributs ? { childList: true, subtree: true, attributes: true, attributeFilter: o.attributs } : { childList: true, subtree: true })))(() => { if (prevu) return; prevu = true; requestAnimationFrame(() => { prevu = false; insererEntree(); brancherLienDashboard(); poserSecours(); }); });
+  window.addEventListener('storage', (e) => { if (e.key === CLE_REDUIT) poserSecours(); });
   poser();
 })();
