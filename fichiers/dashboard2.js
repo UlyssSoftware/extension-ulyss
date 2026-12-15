@@ -2269,10 +2269,41 @@
         const zoneCand = el('div', { style: 'font-size:12px' });
         const choixEch = el('select', { style: champ + ';max-width:100%' });
         const ligneEch = el('div', { style: 'display:none;gap:8px;align-items:center;flex-wrap:wrap' }, el('span', { style: 'font-weight:600' }, 'Où mettre :'), choixEch);
-        const majType = () => { const ex = echanges.find((z) => z.url === choixEch.value); type.disabled = !!ex; type.style.opacity = ex ? '.5' : ''; if (ex) type.value = ex.sav ? 'after_sales_requests' : 'communication_requests'; };
+        /* Personnes en suivi et « Terminé » (15/12/2026, 16 h 37, Guillaume : « comme les autres fois où il y a des échanges
+           clients… les gens que l'on veut en suivi, et la possibilité que l'échange client soit terminé derrière, option à cocher…
+           Je veux une harmonie, une cohérence, une constance »). Mêmes outils et mêmes règles que le panneau « Verser » :
+           suivi = commercial du dossier par défaut (sinon personnes proposées par l'analyse), liste lue dans le formulaire Ulyss ;
+           « Terminé » seulement pour un échange client (pas un SAV), personne en suivi dans ce cas ; échange existant : le suivi ne
+           change pas (masqué). */
+        const suivi = choixSuivi(champ);
+        let optionsSuivi = [];
+        const termine = el('input', { type: 'checkbox' });
+        const optTermine = el('label', { style: 'display:flex;gap:8px;align-items:flex-start;cursor:pointer;padding:9px 11px;border-radius:10px;border:1px solid #bbf7d0;background:#f0fdf4;font-size:12.5px;line-height:1.35;color:#14532d' }, termine,
+          el('span', {}, el('b', {}, 'Simple information à garder : passer l\'échange directement en « Terminé »'), el('br'), 'Le mail est bien versé dans le dossier, mais personne n\'est mis en suivi.'));
+        const ligneSuivi = el('div', { style: 'display:none;gap:8px;align-items:flex-start' }, el('span', { style: 'font-weight:600;width:52px;flex:none;padding-top:2px' }, 'Suivi'), el('div', { style: 'flex:1;min-width:0' }, suivi.noeud));
+        const majOptions = () => {
+          const ex = echanges.find((z) => z.url === choixEch.value);
+          const echClient = type.value === 'communication_requests';
+          optTermine.style.display = dossier && echClient ? 'flex' : 'none';
+          if (!echClient) termine.checked = false;
+          ligneSuivi.style.display = dossier && !ex ? 'flex' : 'none';
+          const on = termine.checked && echClient; suivi.noeud.style.opacity = on ? '.35' : ''; suivi.noeud.style.pointerEvents = on ? 'none' : '';
+        };
+        termine.onchange = majOptions;
+        const chargerSuivi = async () => {
+          if (!dossier) return;
+          try {
+            const f = enDoc(await lirePage('/contracts/' + dossier.id + '/' + type.value + '/new')).querySelector('select[name="service_request[collaborator_ids][]"]');
+            optionsSuivi = f ? [...f.options].filter((o) => o.value && !/^(Unova|Test)\b/.test(propre(o.textContent))).map((o) => ({ v: o.value, n: propre(o.textContent) })) : [];
+          } catch (e) { optionsSuivi = []; }
+          suivi.options(optionsSuivi); suivi.defaut(dossier.commercial, opts.proposes || a.suivi || []);
+          majOptions();
+        };
+        type.addEventListener('change', () => { majOptions(); chargerSuivi(); });
+        const majType = () => { const ex = echanges.find((z) => z.url === choixEch.value); type.disabled = !!ex; type.style.opacity = ex ? '.5' : ''; if (ex) type.value = ex.sav ? 'after_sales_requests' : 'communication_requests'; majOptions(); };
         choixEch.onchange = majType;
         const verifier = async () => {
-          dossier = null; echanges = []; ligneEch.style.display = 'none';
+          dossier = null; echanges = []; ligneEch.style.display = 'none'; majOptions();
           const r = propre(refIn.value).toUpperCase();
           if (!/^((DGT|GM|SL)[A-Z]{1,4}\d{4}-\d{3}(_\d+)?|SLF\S+)$/.test(r)) { info.textContent = 'Indiquez le numéro du dossier (DGT…, GMC…) ou cherchez par nom.'; info.style.color = '#b45309'; return; }
           info.textContent = 'Recherche du dossier…'; info.style.color = '#64748b';
@@ -2293,6 +2324,7 @@
             const def = exist0 && echanges.find((z) => z.url === exist0.url);
             choixEch.value = def ? def.url : '';
             ligneEch.style.display = 'flex'; majType();
+            chargerSuivi();
           } catch (e) { info.textContent = 'Lecture du dossier impossible : ' + e.message; info.style.color = '#b91c1c'; }
         };
         refIn.onchange = verifier;
@@ -2316,7 +2348,8 @@
           el('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, el('span', { style: 'font-weight:600;width:52px' }, 'Type'), type),
           el('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, el('span', { style: 'font-weight:600;width:52px' }, 'Dossier'), refIn, el('button', { type: 'button', class: 'btn', onclick: verifier }, 'Vérifier'), info),
           el('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding-left:60px' }, nomIn, el('button', { type: 'button', class: 'btn', onclick: chercher }, '🔎 Chercher')),
-          el('div', { style: 'padding-left:60px' }, zoneCand), ligneEch);
+          el('div', { style: 'padding-left:60px' }, zoneCand), ligneEch, ligneSuivi, optTermine);
+        majOptions();
         if (ref0) setTimeout(verifier, 0);
         else if (opts.sansRecherche) { info.textContent = 'Indiquez le numéro du dossier ou cherchez par nom.'; info.style.color = '#64748b'; }
         else {
@@ -2342,7 +2375,10 @@
             if (!dossier || dossier.ref !== propre(refIn.value).toUpperCase()) await verifier();
             if (!dossier) throw new Error('dossier non vérifié — ' + info.textContent);
             const ex = echanges.find((z) => z.url === choixEch.value) || null;
-            return { dossier, chemin: ex ? (ex.sav ? 'after_sales_requests' : 'communication_requests') : type.value, existant: ex };
+            const chemin = ex ? (ex.sav ? 'after_sales_requests' : 'communication_requests') : type.value;
+            const fin = termine.checked && chemin === 'communication_requests';
+            // collab : ids Ulyss des personnes cochées (ko = noms absents de la liste Ulyss) ; termine : passer en « Terminé » ensuite.
+            return { dossier, chemin, existant: ex, termine: fin, collab: fin || ex ? { ok: [], ko: [] } : suivi.ids(optionsSuivi), suiviNoms: fin || ex ? [] : suivi.noms() };
           },
         };
       };
@@ -2442,7 +2478,7 @@
           if (!r || !r.envoi || !(r.envoi.a || []).length) { envoyer.disabled = false; envoyer.textContent = 'Envoyer'; info.style.color = '#b91c1c'; info.textContent = '✖ Le serveur n\'a pas confirmé l\'envoi : vérifiez dans la boîte avant de réessayer.'; return; }
           chargerAnnuaire(true);
           const resumeN = '✉ Mail envoyé depuis ' + de.value + ' à ' + r.envoi.a.join(', ');
-          let urlU = '', alerteU = '';
+          let urlU = '', alerteU = '', termineU = false;
           if (dest) {
             const zSte = (exps.find((y) => y.adresse === de.value) || {}).societe || '';
             const temoin = 'Mail envoyé le ' + new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'medium' });
@@ -2458,14 +2494,21 @@
               } else {
                 info.textContent = 'Mail envoyé. Création de l\'échange dans Ulyss…';
                 const sujetE = dest.chemin === 'after_sales_requests' && !/^SAV/i.test(objet.value) ? 'SAV — ' + objet.value : objet.value;
-                const res = await creerDemande(dest.dossier.id, dest.chemin, sujetE.slice(0, 120), [], texteU, null, (t) => { info.textContent = 'Mail envoyé. ' + t; });
+                const res = await creerDemande(dest.dossier.id, dest.chemin, sujetE.slice(0, 120), dest.collab.ok, texteU, null, (t) => { info.textContent = 'Mail envoyé. ' + t; });
                 if (!res.sujetOk) throw new Error('échange créé mais sujet non retrouvé à la relecture — à vérifier');
                 urlU = res.url;
+              }
+              // Suivi et « Terminé » : mêmes règles que « Verser » et « Répondre ».
+              if (dest.collab.ko.length) alerteU = 'pas mis en suivi (absent de la liste Ulyss) : ' + dest.collab.ko.join(', ');
+              if (dest.termine) {
+                info.textContent = 'Mail envoyé. Passage de l\'échange en « Terminé »…';
+                let ok = false; try { ok = await passerTermine(dest.dossier.id, 'communication_requests', urlU.split('/').pop()); } catch (e) { ok = false; }
+                if (ok) termineU = true; else alerteU = (alerteU ? alerteU + ' · ' : '') + 'échange pas passé en « Terminé » (à faire à la main)';
               }
             } catch (e) { alerteU = '⚠ rien n\'est confirmé dans Ulyss : ' + e.message + ' — à ajouter à la main dans ' + dest.dossier.ref; }
           }
           fermer();
-          if (dest) { terminer(resumeN + (urlU ? ', versé dans Ulyss (' + dest.dossier.ref + ')' : '') + (alerteU ? ' · ' + alerteU : '') + (r.envoi.copie ? '' : ' · pas de copie dans « Envoyés »'), urlU, alerteU || !r.envoi.copie ? 'av' : 'ok'); return; }
+          if (dest) { terminer(resumeN + (urlU ? ', versé dans Ulyss (' + dest.dossier.ref + ')' + (termineU ? ', échange passé en « Terminé »' : '') : '') + (alerteU ? ' · ' + alerteU : '') + (r.envoi.copie ? '' : ' · pas de copie dans « Envoyés »'), urlU, alerteU || !r.envoi.copie ? 'av' : 'ok'); return; }
           terminer('✉ Mail envoyé depuis ' + de.value + ' à ' + r.envoi.a.join(', ') + (r.envoi.cc && r.envoi.cc.length ? ' (Cc ' + r.envoi.cc.join(', ') + ')' : '') + (r.envoi.copie ? ' · copie dans « Envoyés »' : ' · pas de copie dans « Envoyés »'), '', r.envoi.copie ? 'ok' : 'av');
         };
         racine.appendChild(fond);
@@ -2627,7 +2670,7 @@
           retour.replaceChildren(el('div', { style: 'color:#166534;font-weight:600' }, bilan.join(' · ')));
           envoyer.textContent = 'Envoyé';
           const alertes = bilan.filter((z) => /^⚠/.test(z));
-          const resume = (transfert ? '✔ Transféré à ' : '✔ Réponse envoyée à ') + ev.a.concat(ev.cc || []).join(', ') + (ev.cci && ev.cci.length ? ' (+ ' + ev.cci.length + ' en Cci)' : '') + (r.mail.suivi === 'traite' ? ' — mail passé en « Traité »' : '');
+          let resume = (transfert ? '✔ Transféré à ' : '✔ Réponse envoyée à ') + ev.a.concat(ev.cc || []).join(', ') + (ev.cci && ev.cci.length ? ' (+ ' + ev.cci.length + ' en Cci)' : '') + (r.mail.suivi === 'traite' ? ' — mail passé en « Traité »' : '');
           if (!verserCase.checked) { if (r.mail.suivi === 'traite') await traiterFil(m); await terminer(resume + (alertes.length ? ' · ' + alertes.join(' · ') : ''), '', alertes.length ? 'av' : ''); return; }
           const ligneU = el('div', { style: 'color:#64748b' }, 'Versement dans Ulyss…');
           retour.appendChild(ligneU);
@@ -2666,12 +2709,19 @@
               etapeU('Création de l\'échange avec le mail du client…');
               const base = ((a.echange || {}).sujet || x.objet || '').slice(0, 120);
               const sujetE = d.chemin === 'after_sales_requests' && !/^SAV/i.test(base) ? 'SAV — ' + base : base;
-              const res = await creerDemande(d.dossier.id, d.chemin, sujetE, [], corpsDuMail(m, x, a), m.id, etapeU, await piecesPourUlyss(m.id), true);
+              const res = await creerDemande(d.dossier.id, d.chemin, sujetE, d.collab.ok, corpsDuMail(m, x, a), m.id, etapeU, await piecesPourUlyss(m.id), true);
               if (!res.sujetOk) throw new Error('échange créé mais sujet non retrouvé à la relecture — à vérifier');
               url = res.url;
               if (await verserNote(url, x).catch(() => false)) await serveurMails({ action: 'suivre', id: m.id, suivi: m.suivi, note_bureau_versee: 1 }).then((z) => { Object.assign(m, z.mail); Object.assign(x, z.mail); }).catch(() => {});
               etapeU('Ajout de ' + (transfert ? 'votre transfert' : 'votre réponse') + '…');
               await ajouterMessage(url, texteU, temoin);
+            }
+            // Suivi et « Terminé » (15/12/2026, 16 h 37) : mêmes règles que « Verser ».
+            if (d.collab.ko.length) alertes.push('pas mis en suivi (absent de la liste Ulyss) : ' + d.collab.ko.join(', '));
+            if (d.termine) {
+              etapeU('Passage de l\'échange en « Terminé »…');
+              let ok = false; try { ok = await passerTermine(d.dossier.id, 'communication_requests', url.split('/').pop()); } catch (e) { ok = false; }
+              if (ok) resume += ', échange passé en « Terminé »'; else alertes.push('échange pas passé en « Terminé » (à faire à la main)');
             }
             ligneU.replaceChildren(el('span', { style: 'color:#166534;font-weight:600' }, '✔ Versé dans Ulyss (' + ref + ') — '), el('a', { href: url, target: '_blank', style: 'color:#1d4ed8' }, 'ouvrir'));
             await serveurMails({ action: 'suivre', id: m.id, suivi: m.suivi, echange: url.replace(location.origin, ''), note: (x.note ? x.note + ' · ' : '') + temoin + ', versé dans Ulyss (' + location.origin + url + ')' }).then((z) => Object.assign(m, z.mail)).catch(() => {});
