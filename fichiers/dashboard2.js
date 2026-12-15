@@ -1827,8 +1827,8 @@
          message séparé juste après le mail du client, si elle n'a pas déjà été reportée. Renvoie true si elle est dans l'échange. */
       const verserNote = async (url, x) => {
         if (!x.note_bureau || x.note_bureau_versee) return false;
-        const temoin = 'Note du bureau du ' + new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'medium' });
-        await ajouterMessage(url, temoin + (x.note_bureau_par ? ' (' + x.note_bureau_par + ')' : '') + '\n' + x.note_bureau, temoin, []);
+        // (15/12/2026, 9 h 59, Guillaume) : le texte de la note seul, sans « Note du bureau du … (auteur) » ; il sert aussi de repère de relecture.
+        await ajouterMessage(url, x.note_bureau, propre(x.note_bureau).slice(0, 80), []);
         return true;
       };
       // Premier message d'un échange versé depuis un mail (commun à Verser et à Répondre / Transférer).
@@ -2506,8 +2506,7 @@
         const date = (t) => t ? new Date(t * 1000).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '';
         const maj = (r) => { if (r && r.mail) { Object.assign(x, r.mail); ['note_bureau', 'note_bureau_le', 'note_bureau_par', 'note_bureau_versee'].forEach((k) => { m[k] = r.mail[k]; }); } };
         const reporter = async () => {
-          const temoin = 'Note du bureau du ' + new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'medium' });
-          await ajouterMessage(x.echange, temoin + (x.note_bureau_par ? ' (' + x.note_bureau_par + ')' : '') + '\n' + x.note_bureau, temoin, []);
+          await ajouterMessage(x.echange, x.note_bureau, propre(x.note_bureau).slice(0, 80), []);   // texte seul (15/12/2026)
           maj(await serveurMails({ action: 'suivre', id: m.id, suivi: x.suivi, note_bureau_versee: 1 }));
         };
         const bouton = (t, f, fort) => el('button', { type: 'button', style: 'font:inherit;font-size:12px;font-weight:700;padding:4px 11px;border-radius:7px;cursor:pointer;border:1px solid ' + (fort ? '#854d0e;background:#854d0e;color:#fff' : '#d6b85a;background:#fff;color:#854d0e'), onclick: (e) => { e.stopPropagation(); f(e.currentTarget); } }, t);
