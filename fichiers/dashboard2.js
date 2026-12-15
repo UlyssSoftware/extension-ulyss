@@ -2527,20 +2527,20 @@
             titre ? el('div', { style: 'font-size:11px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:#64748b;margin-bottom:10px' }, titre) : '', ...enf);
           const zoneFiches = el('div', {});
           const tuile = (icone, titre, sous, f, opts = {}) => {
-            const t = el('button', { type: 'button', 'data-redac': opts.redac ? '1' : undefined, style: 'display:flex;align-items:center;gap:12px;width:100%;text-align:left;font:inherit;cursor:pointer;padding:11px 13px;border-radius:12px;transition:box-shadow .15s,transform .15s;' +
+            const t = el('button', { type: 'button', 'data-redac': opts.redac ? '1' : undefined, style: 'display:flex;align-items:center;gap:9px;width:auto;min-width:0;white-space:nowrap;text-align:left;font:inherit;cursor:pointer;padding:7px 12px;border-radius:12px;transition:box-shadow .15s,transform .15s;' +
               (opts.fort ? 'background:#111a66;border:1px solid #111a66;color:#fff' : 'background:#fff;border:1px solid #dbe2ec;color:#0f172a'),
               onmouseenter: (e) => { e.currentTarget.style.boxShadow = '0 4px 14px rgba(17,26,102,.14)'; }, onmouseleave: (e) => { e.currentTarget.style.boxShadow = 'none'; },
               title: sous || undefined,
               onclick: (e) => { e.stopPropagation(); f(e.currentTarget); } },
-              el('span', { style: 'flex:none;width:34px;height:34px;border-radius:10px;display:flex;align-items:center;justify-content:center;font-size:17px;background:' + (opts.fort ? 'rgba(255,255,255,.14)' : (opts.fond || '#eef2ff')) }, icone),
+              el('span', { style: 'flex:none;width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:15px;background:' + (opts.fort ? 'rgba(255,255,255,.14)' : (opts.fond || '#eef2ff')) }, icone),
               el('span', { style: 'min-width:0;display:flex;flex-direction:column;gap:1px' },
                 // (15/12/2026, Guillaume : « enlève toutes les légendes sous les boutons ») : légende en info-bulle seulement.
                 el('span', { style: 'font-size:13.5px;font-weight:700' }, titre)));
             return t;
           };
-          const famille = (titre, ...tuiles) => { const l = tuiles.filter(Boolean); return l.length ? el('div', {},
+          const famille = (titre, ...tuiles) => { const l = tuiles.filter(Boolean); return l.length ? el('div', { style: 'min-width:0' },
             el('div', { style: 'font-size:11px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:#64748b;margin:0 0 7px 2px' }, titre),
-            el('div', { style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px' }, ...l)) : ''; };
+            el('div', { style: 'display:flex;flex-wrap:wrap;gap:8px' }, ...l)) : ''; };
           // Une fiche par sorte : un 2ᵉ clic sur la tuile ramène à la fiche déjà ouverte au lieu d'en ouvrir une autre.
           const ouvrirFiche = (clef, fn) => {
             let f = zoneFiches.querySelector('[data-fiche="' + clef + '"]');
@@ -2575,6 +2575,7 @@
                 fait('Journal de l\'outil', x.note, true),
                 x.rangement === 'fait' ? fait('Boîte mail', 'rangé dans « ' + (x.imap_dossier === 'demarchage' ? 'Démarchage' : 'Traités Ulyss') + ' »') : x.rangement === 'a_faire' ? fait('Boîte mail', '⚠ pas encore rangé' + (x.rangement_erreur ? ' (' + x.rangement_erreur + ')' : '') + ' — nouvel essai au prochain relevé', true) : '')),
             el('div', { style: 'display:flex;flex-direction:column;gap:14px' },
+              el('div', { style: 'display:flex;flex-wrap:nowrap;align-items:flex-start;gap:24px' },
               famille('Dans Ulyss',
                 ref ? tuile('📂', 'Ouvrir le dossier', ref + ' dans un nouvel onglet', (b) => ouvrirDossier(ref, b.querySelector('span:last-child > span:last-child'))) : '',
                 // (15/12/2026, 7 h 16, Guillaume) : deux boutons distincts sur tous les mails, quelle que soit la proposition de l'analyse
@@ -2584,13 +2585,14 @@
                 estCreation ? tuile('✨', 'Créer le dossier', 'Client, lieux, inventaire et échange en une fois', () => ouvrirFiche('creer', () => creer(m, x, a, zoneFiches)), { fort: true }) : ''),
               famille('Répondre',
                 tuile('↩️', 'Répondre', 'Depuis ' + x.boite, () => { boutonsRedaction(droite, true); ouvrirFiche('repondre', () => rediger(m, x, a, 'repondre', zoneFiches)); }, { redac: true, fond: '#ecfdf5' }),
-                tuile('↪️', 'Transférer', 'À un collègue ou un partenaire', () => { boutonsRedaction(droite, true); ouvrirFiche('transferer', () => rediger(m, x, a, 'transferer', zoneFiches)); }, { redac: true, fond: '#ecfdf5' })),
+                tuile('↪️', 'Transférer', 'À un collègue ou un partenaire', () => { boutonsRedaction(droite, true); ouvrirFiche('transferer', () => rediger(m, x, a, 'transferer', zoneFiches)); }, { redac: true, fond: '#ecfdf5' }))),
+              el('div', { style: 'display:flex;flex-wrap:nowrap;align-items:flex-start;gap:24px' },
               el('div', {},
                 el('div', { style: 'font-size:11px;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:#64748b;margin:0 0 7px 2px' }, 'Catégorie de suivi'),
-                el('div', { style: 'display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px' }, ...Object.keys(CATS).map((k) => {
+                el('div', { style: 'display:flex;flex-wrap:wrap;gap:6px' }, ...Object.keys(CATS).map((k) => {
                   const c = CATS[k], actif = x.categorie === k && x.suivi === 'a_traiter', propose = !actif && (a.categorie === k);
                   return el('button', { type: 'button', title: c.aide + (actif ? ' — classé ici, cliquer pour retirer' : propose ? ' — proposé par l\'analyse' : ''), onclick: (e) => { e.stopPropagation(); classerCategorie(m, k); },
-                    style: 'font:inherit;cursor:pointer;text-align:left;padding:9px 11px;border-radius:12px;display:flex;flex-direction:column;gap:2px;border:' + (actif ? '2px solid ' + c.c : propose ? '1.5px dashed ' + c.c : '1px solid #dbe2ec') + ';background:' + (actif ? c.f : '#fff') + ';color:' + c.c },
+                    style: 'font:inherit;cursor:pointer;text-align:left;padding:8px 11px;border-radius:12px;display:flex;flex-direction:column;gap:2px;white-space:nowrap;border:' + (actif ? '2px solid ' + c.c : propose ? '1.5px dashed ' + c.c : '1px solid #dbe2ec') + ';background:' + (actif ? c.f : '#fff') + ';color:' + c.c },
                     el('span', { style: 'font-size:13px;font-weight:700' }, c.ic + ' ' + c.lib + (actif ? ' ✓' : '')),
                     '');
                 }))),
@@ -2598,7 +2600,7 @@
                 // (15/12/2026, 6 h 51, Guillaume) : sortir un mail de sa catégorie pour le remettre dans les « À traiter » non classés.
                 x.suivi === 'a_traiter' && CATS[x.categorie] ? tuile('↺', 'Remettre dans « À traiter »', 'Retire la catégorie « ' + CATS[x.categorie].lib + ' » : le mail revient dans « Non classés »', () => classerCategorie(m, x.categorie), { fond: '#eef2ff' }) : '',
                 x.suivi !== 'traite' ? tuile('✅', 'Marquer traité', 'Rien d\'autre à faire sur ce mail', () => changerSuivi(m, 'traite', ref ? { dossier: { ref } } : null), { fond: '#f0fdf4' }) : tuile('↺', 'Remettre à traiter', 'Le mail revient dans « À traiter »', () => changerSuivi(m, 'a_traiter'), { fond: '#f0fdf4' }),
-                x.suivi !== 'ignore' ? tuile('🚫', 'Démarchage', 'Publicité, sollicitation : à ignorer', () => changerSuivi(m, 'ignore'), { fond: '#f1f5f9' }) : tuile('↺', 'Pas du démarchage', 'Le mail revient dans « À traiter »', () => changerSuivi(m, 'a_traiter'), { fond: '#f1f5f9' })),
+                x.suivi !== 'ignore' ? tuile('🚫', 'Démarchage', 'Publicité, sollicitation : à ignorer', () => changerSuivi(m, 'ignore'), { fond: '#f1f5f9' }) : tuile('↺', 'Pas du démarchage', 'Le mail revient dans « À traiter »', () => changerSuivi(m, 'a_traiter'), { fond: '#f1f5f9' }))),
               el('div', { style: 'display:flex;gap:14px;flex-wrap:wrap;font-size:12px' },
                 el('a', { href: '#', style: 'color:#475569', onclick: (e) => { e.preventDefault(); telecharger(m, e.currentTarget); } }, '⬇ Télécharger le mail (.eml)'),
                 x.etat === 'analyse' || x.etat === 'erreur' ? el('a', { href: '#', style: 'color:#475569', onclick: async (e) => { e.preventDefault(); const z = e.currentTarget; try { await serveurMails({ action: 'reanalyser', id: m.id }); m.etat = 'a_analyser'; z.textContent = '✔ Réanalyse demandée'; rendre(); } catch (er) { z.textContent = er.message; } } }, '⟳ Réanalyser') : '')),
