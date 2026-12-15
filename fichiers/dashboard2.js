@@ -778,7 +778,7 @@
       !b.gros && !b.chiffres.length && !b.graphiques.length ? el('div', { class: 'rien' }, 'Ce bloc ne contient rien que l\'extension sache lire : ouvrez le tableau de bord d\'Ulyss pour le voir.') : null];
     const seulsChiffres = b.chiffres.length && !b.graphiques.length && !(b.lignes && b.lignes.length) && !b.tableau;
     return el('section', { class: 'carte' + (b.large || (!b.demi && b.chiffres.length && !b.graphiques.length) ? ' large' : '') + (seulsChiffres ? ' chiffres' : ''), id: 'bloc-' + b.id, style: '--c:' + c },
-      el('div', { class: 'tete' }, el('div', { class: 'ico' }, icone(b.id, b)), el('h2', {}, b.titre), menus, b.ordre && b.lignes && b.lignes.length > 1 ? boutonOrdre(b) : null, b.total !== null && b.total !== undefined ? el('span', { class: 'nb' }, b.total) : null),
+      el('div', { class: 'tete' }, el('div', { class: 'ico' }, icone(b.id, b)), el('h2', {}, b.titre), menus, b.actionTete ? b.actionTete() : null, b.ordre && b.lignes && b.lignes.length > 1 ? boutonOrdre(b) : null, b.total !== null && b.total !== undefined ? el('span', { class: 'nb' }, b.total) : null),
       corps,
       b.table && b.lignes.length !== b.total && !b.erreur ? el('div', { class: 'pied' }, b.lignes.length + ' lignes affichées par Ulyss sur ' + b.total + '.') : null,
       b.info && !b.erreur ? el('div', { class: 'pied' }, b.info) : null);
@@ -2339,6 +2339,77 @@
           },
         };
       };
+      /* Nouveau mail (15/12/2026, 16 h 06, Guillaume : « choisir depuis quelle boîte mail on envoie un mail, ensuite à quelle
+         adresse… la signature s'adapte en fonction de l'adresse mail d'envoi sélectionnée »). Fenêtre à part : De (boîtes contact,
+         dernier choix gardé sur le poste), À / Cc / Cci avec favoris et annuaire, objet, message ; aperçu de la signature de la
+         société de la boîte choisie (le serveur ajoute la vraie, avec le logo). Envoi par l'action « envoyer », mode « nouveau ». */
+      const STE_DOMAINE = (adr) => /bardon/i.test(adr) ? 'BD' : /limousin/i.test(adr) ? 'LDL' : /fraisseix/i.test(adr) ? 'FRA' : '';
+      const NOMS_STE = { FRA: 'Fraisseix Déménagements', LDL: 'Les Déménageurs Limousins', BD: 'Bardon Déménagements' };
+      const nouveauMail = () => {
+        const exps = (donnees.expediteurs && donnees.expediteurs.length ? donnees.expediteurs : Object.keys(donnees.boites || {}).map((adr) => ({ adresse: adr, societe: STE_DOMAINE(adr), nom: '' })))
+          .map((z) => Object.assign({}, z, { nom: z.nom || NOMS_STE[z.societe] || '' }));
+        const racine = zone.getRootNode() instanceof ShadowRoot ? zone.getRootNode() : document.body;
+        const champ = (v, ph) => el('input', { type: 'text', value: v || '', placeholder: ph || '', style: 'width:100%;box-sizing:border-box;font:inherit;font-size:13px;padding:7px 9px;border:1px solid #cbd5e1;border-radius:8px' });
+        let dernier = ''; try { dernier = localStorage.getItem('ext-ulyss-mail-nouveau-de') || ''; } catch (e) { /* */ }
+        const de = el('select', { style: 'width:100%;box-sizing:border-box;font:inherit;font-size:13px;padding:7px 9px;border:1px solid #cbd5e1;border-radius:8px;background:#fff' },
+          ...exps.map((z) => el('option', { value: z.adresse }, (z.societe || '—') + ' · ' + (z.nom || '') + ' — ' + z.adresse)));
+        if (exps.some((z) => z.adresse === dernier)) de.value = dernier;
+        const aIn = champ('', 'adresse du destinataire'), ccIn = champ('', 'facultatif — plusieurs adresses séparées par des virgules'), cciIn = champ('', 'copie cachée, facultatif');
+        let champActif = aIn;
+        [aIn, ccIn, cciIn].forEach((z) => z.addEventListener('focus', () => { champActif = z; }));
+        const ajouter = (adr) => { const z = champActif; if ((z.value.toLowerCase().match(/[^\s,;<>"]+@[^\s,;<>"]+/g) || []).includes(adr)) return; z.value = (z.value.replace(/[\s,;]*$/, '') ? z.value.replace(/[\s,;]*$/, '') + ', ' : '') + adr + ', '; z.focus(); };
+        const favoris = el('div', { style: 'display:flex;gap:6px;flex-wrap:wrap;align-items:center' }, el('span', { style: 'font-size:11.5px;color:#64748b' }, 'Favoris :'),
+          ...FAVORIS.map((f) => el('button', { type: 'button', title: f.adresse, style: 'font:inherit;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;cursor:pointer;border:1px solid #c7d2fe;background:#eef2ff;color:#1e3a8a',
+            onmousedown: (e) => e.preventDefault(), onclick: () => ajouter(f.adresse) }, '★ ' + f.nom)));
+        const objet = champ('', 'objet du mail');
+        const message = el('textarea', { rows: 10, style: 'width:100%;box-sizing:border-box;font:inherit;font-size:13px;padding:8px 9px;border:1px solid #cbd5e1;border-radius:8px;resize:vertical' });
+        message.value = 'Bonjour,\n\n\n\nBien cordialement,';
+        const sig = el('div', {});
+        const dessinerSig = () => {
+          const z = exps.find((y) => y.adresse === de.value) || {}; const coul = STES[z.societe] || '#56608a';
+          const site = String(z.site || '').replace(/^https?:\/\//, '');
+          sig.replaceChildren(el('div', { style: 'display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px dashed #cbd5e1;border-radius:10px;background:#f8fafc' },
+            el('span', { style: 'font-size:11px;font-weight:700;color:#fff;border-radius:5px;padding:3px 8px;background:' + coul }, z.societe || '—'),
+            el('div', { style: 'border-left:2px solid #d8dee8;padding-left:12px;line-height:1.5;font-size:12.5px;color:#334155' },
+              el('b', { style: 'color:#111a66;font-size:13px' }, z.nom || z.adresse || ''), z.telephone ? el('div', {}, 'Tél. ' + z.telephone) : '', el('div', { style: 'color:#1d4ed8' }, z.adresse || ''), site ? el('div', { style: 'color:#1d4ed8' }, site) : ''),
+            el('span', { style: 'margin-left:auto;font-size:11.5px;color:#64748b;max-width:220px;text-align:right' }, 'Signature ajoutée sous votre texte, avec le logo de la société')));
+        };
+        de.addEventListener('change', () => { dessinerSig(); try { localStorage.setItem('ext-ulyss-mail-nouveau-de', de.value); } catch (e) { /* */ } });
+        dessinerSig();
+        const info = el('div', { style: 'font-size:12.5px;min-height:18px' });
+        const ligne = (lib, ...c) => el('div', { style: 'display:grid;grid-template-columns:92px 1fr;gap:10px;align-items:center;margin:7px 0' }, el('span', { style: 'font-size:12.5px;font-weight:600;color:#475569' }, lib), el('div', { style: 'min-width:0' }, ...c));
+        const envoyer = el('button', { type: 'button', style: 'font:inherit;font-size:13.5px;font-weight:700;padding:9px 20px;border-radius:10px;border:0;cursor:pointer;background:#111a66;color:#fff' }, 'Envoyer');
+        const fermer = () => { fond.remove(); document.removeEventListener('keydown', touches, true); };
+        const touches = (e) => { if (e.key === 'Escape' && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.composedPath()[0] || {}).tagName || '')) { e.preventDefault(); e.stopPropagation(); fermer(); } };
+        const boite = el('div', { onclick: (e) => e.stopPropagation(), style: 'width:min(860px,94vw);max-height:92vh;overflow:auto;background:#fff;border-radius:14px;box-shadow:0 24px 60px rgba(15,23,42,.35);font-family:Manrope,system-ui,-apple-system,\'Segoe UI\',Arial,sans-serif;font-size:14px;color:#0f172a' },
+          el('div', { style: 'display:flex;align-items:center;gap:10px;padding:14px 22px 10px;border-bottom:1px solid #e2e8f0' },
+            el('span', { style: 'font-size:17px' }, '✎'), el('div', { style: 'flex:1;font-size:16px;font-weight:700' }, 'Nouveau mail'),
+            el('button', { type: 'button', class: 'btn', title: 'Fermer (Échap) — rien n\'est envoyé', style: 'font-size:16px;line-height:1;padding:4px 10px', onclick: fermer }, '✕')),
+          el('div', { style: 'padding:10px 22px 18px' },
+            ligne('De', de), ligne('', favoris), ligne('À', completer(aIn)), ligne('Cc', completer(ccIn)), ligne('Cci', completer(cciIn)), ligne('Objet', objet),
+            ligne('Message', message), ligne('Signature', sig),
+            el('div', { style: 'display:flex;align-items:center;gap:12px;margin-top:12px' }, envoyer, el('button', { type: 'button', class: 'btn', onclick: fermer }, 'Annuler'), info)));
+        const fond = el('div', { style: 'position:fixed;inset:0;z-index:2147483001;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center', onclick: () => {} }, boite);
+        envoyer.onclick = async () => {
+          const adrs = (v) => (v.match(/[^\s,;<>"]+@[^\s,;<>"]+\.[a-z]{2,}/gi) || []);
+          if (!adrs(aIn.value).length) { info.style.color = '#b91c1c'; info.textContent = 'Indiquez au moins un destinataire (À).'; return; }
+          if (!objet.value.trim()) { info.style.color = '#b91c1c'; info.textContent = 'L\'objet est obligatoire.'; return; }
+          if (!message.value.trim()) { info.style.color = '#b91c1c'; info.textContent = 'Le message est vide.'; return; }
+          envoyer.disabled = true; envoyer.textContent = 'Envoi…'; info.style.color = '#475569'; info.textContent = 'Envoi depuis ' + de.value + '…';
+          let r;
+          try { r = await serveurMails({ action: 'envoyer', mode: 'nouveau', boite: de.value, a: aIn.value, cc: ccIn.value, cci: cciIn.value, objet: objet.value, texte: message.value }); }
+          catch (e) { envoyer.disabled = false; envoyer.textContent = 'Envoyer'; info.style.color = '#b91c1c'; info.textContent = '✖ Non envoyé : ' + (/Mail inconnu/.test(e.message) ? 'le serveur n\'a pas encore la mise à jour « Nouveau mail » (paquet à déposer).' : e.message); return; }
+          // Rien n'est annoncé sans l'accusé du serveur (identifiant Brevo ou destinataires relus).
+          if (!r || !r.envoi || !(r.envoi.a || []).length) { envoyer.disabled = false; envoyer.textContent = 'Envoyer'; info.style.color = '#b91c1c'; info.textContent = '✖ Le serveur n\'a pas confirmé l\'envoi : vérifiez dans la boîte avant de réessayer.'; return; }
+          chargerAnnuaire(true);
+          fermer();
+          terminer('✉ Mail envoyé depuis ' + de.value + ' à ' + r.envoi.a.join(', ') + (r.envoi.cc && r.envoi.cc.length ? ' (Cc ' + r.envoi.cc.join(', ') + ')' : '') + (r.envoi.copie ? ' · copie dans « Envoyés »' : ' · pas de copie dans « Envoyés »'), '', r.envoi.copie ? 'ok' : 'av');
+        };
+        racine.appendChild(fond);
+        document.addEventListener('keydown', touches, true);
+        setTimeout(() => aIn.focus(), 50);
+      };
+      blocMails.nouveau = nouveauMail;
       const rediger = (m, x, a, mode, cible) => {
         const transfert = mode === 'transferer';
         const champ = (v, ph) => el('input', { type: 'text', value: v || '', placeholder: ph || '', style: 'width:100%;box-sizing:border-box;font:inherit;font-size:13px;padding:5px 8px;border:1px solid #cbd5e1;border-radius:7px' });
@@ -3194,7 +3265,11 @@
       return zone;
     };
     const noeud = () => memo || (memo = construire());
-    return blocVide('x-mails', { titre: TITRES_LONGS['x-mails'], figure: false, gros: String(n.a_traiter || 0), note: '', noeud });
+    // Bouton « Nouveau » en haut à droite de la carte (15/12/2026, 16 h 06, Guillaume).
+    const actionTete = () => el('button', { type: 'button', class: 'btn', title: 'Écrire un nouveau mail depuis une boîte contact',
+      style: 'margin-left:auto;display:inline-flex;align-items:center;gap:6px;font-weight:700;padding:6px 14px;border-radius:999px;background:#111a66;color:#fff;border:0;cursor:pointer',
+      onclick: (e) => { e.stopPropagation(); noeud(); if (blocMails.nouveau) blocMails.nouveau(); } }, el('span', { style: 'font-size:15px;line-height:1' }, '✎'), 'Nouveau');
+    return blocVide('x-mails', { titre: TITRES_LONGS['x-mails'], figure: false, gros: String(n.a_traiter || 0), note: '', noeud, actionTete });
   }
   const SEUILS_CHARGE = [
     { max: -1, nom: 'Il manque du monde', fond: '#f3e8ff', texte: '#6b21a8', trait: '#9333ea' },
