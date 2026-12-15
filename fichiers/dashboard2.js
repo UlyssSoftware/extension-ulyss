@@ -1813,6 +1813,34 @@
         memoDosCli.set(m.id, pr);
         return pr;
       };
+      /* Téléphone de la fiche client Ulyss quand le mail n'en donne pas (15/12/2026). Recherche /customers/filter par e-mail, puis
+         par nom ; un seul client trouvé, sinon rien (pas de devinette). Numéro lu dans sa ligne de la liste, sinon dans sa fiche. */
+      const RE_TEL = /(?:\+33[\s.]?|\b0)[1-9](?:[\s.-]?\d{2}){4}\b/;
+      const memoTel = new Map();
+      const telephoneUlyss = (m, x, a) => {
+        if (memoTel.has(m.id)) return memoTel.get(m.id);
+        const cl2 = a.client || {}, ex = a.expediteur || {};
+        const email = propre(cl2.email || ex.email || ((x.de || '').match(/<([^>]+)>/) || [])[1] || '');
+        const nom = [cl2.nom, cl2.prenom].filter(Boolean).join(' ');
+        const pr = (async () => {
+          for (const q of [email, nom].filter(Boolean)) {
+            const d = enDoc(await lirePage('/customers/filter?filter_customer%5Bsearch%5D=' + encodeURIComponent(q)));
+            const lignes = [...d.querySelectorAll('tbody tr')].filter((tr) => /\/customers\/\d+/.test(tr.innerHTML));
+            const ids = [...new Set(lignes.map((tr) => tr.innerHTML.match(/\/customers\/(\d+)/)[1]))];
+            if (ids.length !== 1) continue;
+            const t = ([...lignes[0].cells].map((c) => c.textContent).join('  ').match(RE_TEL) || [])[0];   // cellules séparées : sinon « …fr06… » colle
+            if (t) return t.replace(/[\s.-]/g, '').replace(/^\+33/, '0').replace(/(\d\d)(?=\d)/g, '$1 ');
+            const fiche = enDoc(await lirePage('/customers/' + ids[0]));
+            const t2 = ((fiche.querySelector('main') || fiche.body).innerText || [...(fiche.querySelector('main') || fiche.body).querySelectorAll('*')].map((z) => z.childNodes.length === 1 ? z.textContent : '').join('  ')).match(RE_TEL);
+            if (t2) return t2[0].replace(/[\s.-]/g, '').replace(/^\+33/, '0').replace(/(\d\d)(?=\d)/g, '$1 ');
+            continue;
+          }
+          return '';
+        })();
+        pr.catch(() => memoTel.delete(m.id));
+        memoTel.set(m.id, pr);
+        return pr;
+      };
       /* Pièces jointes du mail : cochées d'office si Ulyss les accepte (PDF, JPG, PNG — relevé le 11/12/2026 : Word, Excel,
          HEIC et texte font refuser TOUT le message) et si ce ne sont pas des images intégrées au corps (logos de signature). */
       const PJ_ULYSS = /^(application\/pdf|image\/(jpe?g|png))$/i, PJ_EXT = /\.(pdf|jpe?g|png)$/i;
@@ -2336,7 +2364,9 @@
            téléphone, e-mail) et les adresses de départ / d'arrivée (rue, code postal, ville) sont contrôlées, d'après l'analyse ;
            s'il en manque, la réponse est préparée d'office, avec un lien pour repartir d'un message vide. */
         const manquants = (() => {
-          if (transfert || ['demarchage', 'sans_dossier'].includes(a.verdict)) return [];
+          // (15/12/2026, 10 h 30, Guillaume) : seulement pour un nouveau client. Un client d'échange / SAV a déjà sa fiche Ulyss
+          // (le téléphone y est obligatoire) : on ne lui redemande pas ses coordonnées.
+          if (transfert || !['nouveau_dossier', 'prise_rdv'].includes(a.verdict)) return [];
           const cl2 = a.client || {}, l = [];
           if (!propre(cl2.nom) && !propre(cl2.entreprise)) l.push('vos nom et prénom');
           if (!propre(cl2.telephone) && !propre(cl2.autre_telephone)) l.push('un numéro de téléphone où vous joindre');
@@ -2358,7 +2388,12 @@
         const cl3 = a.client || {};
         const civ = { 'M.': 'Monsieur', M: 'Monsieur', Mme: 'Madame', 'Mme.': 'Madame', 'Me.': '', 'M. et Mme': 'Madame, Monsieur', 'M. et Mme.': 'Madame, Monsieur' }[propre(cl3.civilite)];
         const salut = !propre(cl3.nom) ? 'Bonjour,' : /,/.test(civ || '') ? 'Bonjour ' + civ + ',' : 'Bonjour ' + (civ ? civ + ' ' : '') + propre(cl3.nom) + ',';
-        const texteManquants = manquants.length ? salut + '\n\nNous vous remercions pour votre message. Afin de pouvoir y donner suite, pourriez-vous nous communiquer :\n' + manquants.map((z) => '- ' + z).join(' ;\n') + '.\n\nDès réception de ces éléments, nous reviendrons vers vous.\n\nBien cordialement,' : '';
+        /* Réponse à la question du client (15/12/2026, 10 h 30, Guillaume : « tu ne réponds pas à la question de la cliente…
+           une réponse liée à sa déclaration de valeur, ou si tu ne sais pas y répondre, tu n'y réponds pas »). L'analyse propose
+           « reponse » (corps seul) uniquement quand une règle connue y répond ; sinon null et le message reste vide. */
+        const reponseIA = transfert ? '' : String(a.reponse || '').trim();
+        const demande = manquants.length ? (reponseIA ? 'Afin de pouvoir donner suite à votre demande, pourriez-vous également nous communiquer :\n' : 'Nous vous remercions pour votre message. Afin de pouvoir y donner suite, pourriez-vous nous communiquer :\n') + manquants.map((z) => '- ' + z).join(' ;\n') + '.\n\nDès réception de ces éléments, nous reviendrons vers vous.' : '';
+        const texteManquants = (reponseIA || demande) ? salut + '\n\n' + [reponseIA, demande].filter(Boolean).join('\n\n') + '\n\nBien cordialement,' : '';
         if (texteManquants) message.value = texteManquants;
         const ste = { FRA: 'Fraisseix Déménagements', LDL: 'Les Déménageurs Limousins', BD: 'Bardon Déménagements' }[m.societe] || m.societe || '';
         // Pièces du mail d'origine (transfert) : toutes cochées, sauf les images intégrées au corps (logos de signature).
@@ -2485,8 +2520,8 @@
         const ligneF = (lib, ...enfants) => el('div', { style: 'display:grid;grid-template-columns:110px minmax(0,1fr);gap:8px;align-items:start;margin:6px 0' }, el('div', { style: 'font-size:12.5px;font-weight:600;color:#334155;padding-top:6px' }, lib), el('div', {}, ...enfants));
         const panneau = el('div', { style: 'margin-top:10px;padding:10px 12px;border:1px solid #c7d2fe;border-radius:10px;background:#f8faff' },
           el('div', { style: 'font-size:13px;font-weight:700;color:#111a66;margin-bottom:4px' }, (transfert ? 'Transférer' : 'Répondre') + ' — depuis ' + x.boite + ' (' + ste + ')'),
-          ligneF('', favoris), ligneF('À', completer(aIn), !transfert && versClient ? el('div', { style: 'font-size:11.5px;color:#0369a1;margin-top:3px' }, 'Formulaire du site : la réponse part au client' + (emailClient ? '' : ' — son adresse n\'a pas été trouvée, saisissez-la') + ' (pas à ' + expediteur + ').') : ''), ligneF('Cc', el('div', { style: 'display:flex;gap:6px;align-items:center' }, completer(ccIn), tous)), ligneF('Cci', completer(cciIn)), ligneF('Objet', objet), ligneF('Message', manquants.length ? el('div', { style: 'font-size:12px;color:#1e3a8a;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:6px 10px;margin-bottom:5px' },
-              'Réponse préparée : il manque ' + manquants.length + ' élément' + (manquants.length > 1 ? 's' : '') + ' (coordonnées ou adresses). ',
+          ligneF('', favoris), ligneF('À', completer(aIn), !transfert && versClient ? el('div', { style: 'font-size:11.5px;color:#0369a1;margin-top:3px' }, 'Formulaire du site : la réponse part au client' + (emailClient ? '' : ' — son adresse n\'a pas été trouvée, saisissez-la') + ' (pas à ' + expediteur + ').') : ''), ligneF('Cc', el('div', { style: 'display:flex;gap:6px;align-items:center' }, completer(ccIn), tous)), ligneF('Cci', completer(cciIn)), ligneF('Objet', objet), ligneF('Message', texteManquants ? el('div', { style: 'font-size:12px;color:#1e3a8a;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:6px 10px;margin-bottom:5px' },
+              'Réponse préparée' + (reponseIA ? ' à la question du client' : '') + (manquants.length ? (reponseIA ? ' + ' : ' : ') + 'il manque ' + manquants.length + ' élément' + (manquants.length > 1 ? 's' : '') + ' (coordonnées ou adresses)' : '') + ' — relisez avant d\'envoyer. ',
               el('a', { href: '#', style: 'color:#1d4ed8', onclick: (e) => { e.preventDefault(); message.value = 'Bonjour,\n\n\n\nBien cordialement,'; message.focus(); message.setSelectionRange(9, 9); e.currentTarget.parentElement.remove(); } }, 'Repartir d\'un message vide')) : '', message,
             el('div', { style: 'font-size:11.5px;color:#64748b;margin-top:3px' }, 'Ajoutés automatiquement sous votre texte : signature ' + ste + ' (logo, téléphone, adresse) puis le message d\'origine ' + (transfert ? 'transféré' : 'cité') + '.')),
           ligneF('Pièces jointes', zonePj), ligneF('Après l\'envoi', el('div', { style: 'padding-top:4px;display:grid;gap:3px' }, optVerser, optTraiter)),
@@ -2770,6 +2805,17 @@
              l'analyse ne lit pas Ulyss, l'outil cherche donc les dossiers du client (e-mail, puis téléphone, puis nom). Un clic choisit
              le dossier : il est repris par « Verser », « Créer un SAV », « Répondre » et « Transférer » (et par une fiche déjà ouverte).
              Un seul dossier → choisi d'office, affiché comme tel. Rien n'est écrit dans Ulyss à ce stade. */
+          /* Téléphone toujours affiché (15/12/2026, 10 h 30, Guillaume : « fais bien toujours ressortir le numéro de téléphone ») :
+             celui du mail, sinon celui de la fiche client Ulyss (relu, signalé « fiche Ulyss »). */
+          const lienTel = (t, src) => [el('a', { href: 'tel:' + String(t).replace(/[^\d+]/g, ''), title: 'Appeler', style: 'font-size:13px;color:#1d4ed8;font-weight:600;text-decoration:none' }, '📞 ' + t), src ? el('span', { style: 'font-size:11px;color:#64748b' }, ' (' + src + ')') : ''];
+          const corpsTel = el('div', { style: 'font-size:12.5px;color:#64748b' }, ...(cl.telephone ? lienTel(cl.telephone) : ['Recherche dans Ulyss…']));
+          const zoneTel = (cl.telephone || ['echange_client', 'sav', 'nouveau_dossier', 'prise_rdv'].includes(a.verdict)) ? el('div', { style: 'min-width:0' },
+            el('div', { style: 'font-size:10.5px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:#94a3b8;margin-bottom:2px' }, 'Téléphone'), corpsTel) : '';
+          if (zoneTel && !cl.telephone) telephoneUlyss(m, x, a).then((t) => {
+            if (cible.dataset.mail !== m.id) return;
+            if (t) { cl.telephone = t; corpsTel.replaceChildren(...lienTel(t, 'fiche Ulyss')); }
+            else corpsTel.textContent = 'non trouvé (ni dans le mail, ni dans Ulyss)';
+          }).catch(() => { corpsTel.textContent = 'non trouvé dans le mail ; fiche Ulyss illisible'; });
           const refCitee = a.reference_dossier || (x.dossier && x.dossier.ref) || '';
           const zoneDosClient = (!refCitee && (cl.nom || cl.email || cl.telephone || /@/.test(x.de || ''))) ? el('div', { style: 'min-width:0;grid-column:1/-1' },
             el('div', { style: 'font-size:10.5px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:#94a3b8;margin-bottom:2px' }, 'Dossiers du client'),
@@ -2813,8 +2859,7 @@
                 lienFait('Dossier cité', a.reference_dossier || (x.dossier && x.dossier.ref), (z) => ouvrirDossier(a.reference_dossier || x.dossier.ref, z)),
                 lienFait('Client', client, (z) => ouvrirClient(cl, x, z)),
                 zoneDosClient,
-                cl.telephone ? el('div', { style: 'min-width:0' }, el('div', { style: 'font-size:10.5px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:#94a3b8;margin-bottom:2px' }, 'Téléphone'),
-                  el('a', { href: 'tel:' + String(cl.telephone).replace(/[^\d+]/g, ''), title: 'Appeler', style: 'font-size:13px;color:#1d4ed8;font-weight:600;text-decoration:none' }, '📞 ' + cl.telephone)) : '', fait('Opération', a.dossier && a.dossier.nom_operation),
+                zoneTel, fait('Opération', a.dossier && a.dossier.nom_operation),
                 fait('Période', a.dossier && [a.dossier.periode_debut, a.dossier.periode_fin].filter(Boolean).join(' → ')),
                 fait('Visite', a.rdv && a.rdv.a_planifier ? 'à planifier' + (a.rdv.disponibilites ? ' — ' + a.rdv.disponibilites : '') : ''),
                 fait('Lieux', (a.lieux || []).map((l) => l.id + ' ' + [l.code_postal, l.ville].filter(Boolean).join(' ')).join(' · '), true),
