@@ -1280,7 +1280,7 @@
          « Ulyss n'a pas enregistré le message »). 1) Photos de plus de 1,2 Mo redimensionnées (2 400 px au plus) et recompressées en
          JPEG ; l'original reste dans le .eml. 2) Envoi découpé en lots de 9 Mo au plus : premier message avec le texte, puis
          « Suite des pièces jointes (k/N) » dans le même échange, chacun relu. */
-      const LOT_MAX = 9 * 1048576;
+      const LOT_MAX = 9 * 1048576, EML_MAX = 13 * 1048576;
       const allegerImage = async (f) => {
         if (!/^image\/(jpe?g|png|webp|bmp)$/i.test(f.type || '') && !/\.(jpe?g|png|webp|bmp)$/i.test(f.name)) return f;
         if (f.size <= 1.2 * 1048576) return f;
@@ -1305,15 +1305,20 @@
         gros.forEach((f) => lots.push([f]));
         return lots;
       };
+      const noteEmlLourd = (boite) => fichiersDuMail.emlTropLourd ? '\n• Mail d\'origine (.eml, ' + mo(fichiersDuMail.emlTropLourd) + ') trop lourd pour Ulyss : non joint, conservé dans la boîte ' + (boite || 'contact') + '.' : '';
       const mo = (n) => (n / 1048576).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' Mo';
       // avecEml (15/12/2026) : la case « Joindre le mail d'origine (.eml) » ne commande plus que le .eml ; les pièces cochées partent
       // toujours (avant, la décocher retirait aussi les photos, sans avertissement — dossier CLANET, envois 3 et 4).
       const fichiersDuMail = async (mailId, pj, etape, avecEml = true) => {
         const l = [];
+        fichiersDuMail.emlTropLourd = 0;
         if (avecEml) {
           const e = await serveurMails({ action: 'eml', id: mailId });
           const bin = atob(e.base64); const oct = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) oct[i] = bin.charCodeAt(i);
-          l.push(new File([oct], e.nom || 'mail.eml', { type: 'message/rfc822' }));
+          // Ulyss refuse un .eml trop lourd (15/12/2026 : 13,3 Mo accepté, 17,8 Mo refusé en 422) : au-delà de 13 Mo il n'est pas
+          // envoyé (le message le dit, il reste dans la boîte contact) — plus de raison de décocher la case et de perdre les photos.
+          if (oct.length > EML_MAX) fichiersDuMail.emlTropLourd = oct.length;
+          else l.push(new File([oct], e.nom || 'mail.eml', { type: 'message/rfc822' }));
         }
         for (const p of (pj && pj.choisies) || []) {
           if (etape) etape('Récupération de la pièce jointe « ' + p.nom + ' »…');
@@ -1343,7 +1348,8 @@
         if (mailId) {
           if (etape) etape('Récupération du mail d\'origine et des pièces jointes…');
           const fichiers = await fichiersDuMail(mailId, pj, etape, avecEml);
-          nomEml = avecEml && fichiers.length ? fichiers[0].name : '';
+          nomEml = fichiers.length && /\.eml$/i.test(fichiers[0].name) ? fichiers[0].name : '';
+          if (fichiersDuMail.emlTropLourd) fd.set('service_request[service_request_items_attributes][0][message]', messageTxt + noteEmlLourd());
           lots = decouperLots(fichiers);
           if (!lots.length) lots = [[]];
           lots[0].forEach((f, k) => fd.append('service_request[service_request_items_attributes][0][documents_attributes][' + k + '][file]', f));
@@ -1961,7 +1967,7 @@
               const temoin = 'Nouveau mail versé le ' + quand;
               const fichiers = await fichiersDuMail(m.id, pieces.valeur(), (t) => { retour.textContent = t; }, joindre.checked);
               retour.textContent = 'Ajout au fil dans Ulyss…';
-              const rub = await rubriquePieces(m.id, pieces.valeur(), (t) => { retour.textContent = t; });
+              const rub = await rubriquePieces(m.id, pieces.valeur(), (t) => { retour.textContent = t; }) + noteEmlLourd(x.boite);
               const url = await ajouterMessage(exist.url, temoin + '\n' + message.value + rub, temoin, fichiers, (t) => { retour.textContent = t; });
               const docsOk = ajouterMessage.docs >= fichiers.length && !ajouterMessage.manques.length;
               const rg = await rangerApres((t) => { retour.textContent = t; });
