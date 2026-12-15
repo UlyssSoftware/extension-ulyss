@@ -2320,6 +2320,16 @@
            suivi = commercial du dossier par défaut (sinon personnes proposées par l'analyse), liste lue dans le formulaire Ulyss ;
            « Terminé » seulement pour un échange client (pas un SAV), personne en suivi dans ce cas ; échange existant : le suivi ne
            change pas (masqué). */
+        /* Sujet du nouvel échange / SAV, affiché et modifiable (15/12/2026, 17 h 41, Guillaume : « afficher le titre que tu
+           prévois pour cet échange ou ce SAV et qu'on puisse le modifier »), comme dans « Verser ». Proposé : sujet de l'analyse,
+           sinon objet du mail ; « SAV — » ajouté / retiré avec le type tant qu'il n'a pas été retouché. Caché quand on ajoute
+           à un échange existant (son sujet ne change pas). */
+        const sujetPropose = () => { const b = String((typeof opts.sujet === 'function' ? opts.sujet() : opts.sujet) || (a.echange || {}).sujet || x.objet || '').replace(/^(SAV\s*[—-]\s*)/i, '').slice(0, 120); return type.value === 'after_sales_requests' ? 'SAV — ' + b : b; };
+        const sujetIn = el('input', { type: 'text', 'data-sujet-echange': '1', placeholder: 'Sujet de l\'échange dans Ulyss', style: champ + ';width:100%;max-width:520px;box-sizing:border-box' });
+        let sujetTouche = false;
+        sujetIn.addEventListener('input', () => { sujetTouche = true; });
+        const majSujet = () => { if (!sujetTouche) sujetIn.value = sujetPropose(); };
+        const ligneSujet = el('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, el('span', { style: 'font-weight:600;width:52px' }, 'Sujet'), sujetIn);
         const suivi = choixSuivi(champ);
         let optionsSuivi = [];
         const termine = el('input', { type: 'checkbox' });
@@ -2332,6 +2342,9 @@
           optTermine.style.display = dossier && echClient ? 'flex' : 'none';
           if (!echClient) termine.checked = false;
           ligneSuivi.style.display = dossier && !ex ? 'flex' : 'none';
+          ligneSujet.style.display = ex ? 'none' : 'flex';
+          if (sujetTouche && !ex) { const v = sujetIn.value; if (type.value === 'after_sales_requests' && !/^SAV/i.test(v)) sujetIn.value = 'SAV — ' + v; if (type.value !== 'after_sales_requests') sujetIn.value = v.replace(/^SAV\s*[—-]\s*/i, ''); }
+          majSujet();
           const on = termine.checked && echClient; suivi.noeud.style.opacity = on ? '.35' : ''; suivi.noeud.style.pointerEvents = on ? 'none' : '';
         };
         termine.onchange = majOptions;
@@ -2391,6 +2404,7 @@
         nomIn.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); chercher(); } });
         const noeud = el('div', { style: 'display:grid;gap:6px' },
           el('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, el('span', { style: 'font-weight:600;width:52px' }, 'Type'), type),
+          ligneSujet,
           el('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap' }, el('span', { style: 'font-weight:600;width:52px' }, 'Dossier'), refIn, el('button', { type: 'button', class: 'btn', onclick: verifier }, 'Vérifier'), info),
           el('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding-left:60px' }, nomIn, el('button', { type: 'button', class: 'btn', onclick: chercher }, '🔎 Chercher')),
           el('div', { style: 'padding-left:60px' }, zoneCand), ligneEch, ligneSuivi, optTermine);
@@ -2410,6 +2424,7 @@
         return {
           noeud,
           // Dossiers trouvés ailleurs (Nouveau mail : par l'adresse du destinataire) ; un seul → choisi et vérifié.
+          rafraichirSujet: majSujet,   // Nouveau mail : suit l'objet tant que le sujet n'a pas été retouché
           proposer: (liste, titre) => {
             if (propre(refIn.value) || !liste.length) return;
             montrerCand(liste, titre);
@@ -2423,7 +2438,8 @@
             const chemin = ex ? (ex.sav ? 'after_sales_requests' : 'communication_requests') : type.value;
             const fin = termine.checked && chemin === 'communication_requests';
             // collab : ids Ulyss des personnes cochées (ko = noms absents de la liste Ulyss) ; termine : passer en « Terminé » ensuite.
-            return { dossier, chemin, existant: ex, termine: fin, collab: fin || ex ? { ok: [], ko: [] } : suivi.ids(optionsSuivi), suiviNoms: fin || ex ? [] : suivi.noms() };
+            if (!ex && !propre(sujetIn.value)) throw new Error('sujet de l\'échange vide');
+            return { dossier, chemin, existant: ex, sujet: propre(sujetIn.value).slice(0, 150), termine: fin, collab: fin || ex ? { ok: [], ko: [] } : suivi.ids(optionsSuivi), suiviNoms: fin || ex ? [] : suivi.noms() };
           },
         };
       };
@@ -2480,7 +2496,8 @@
            Échange client / SAV, numéro vérifié ou recherche par nom, « Où mettre » (nouvel échange ou existant). Décoché d'office.
            Les dossiers de l'adresse saisie en « À » sont proposés. Destination vérifiée AVANT l'envoi. */
         const pseudo = { id: 'nouveau-' + Date.now() };
-        const destN = destinationUlyss(pseudo, {}, {}, { sansRecherche: true });
+        const destN = destinationUlyss(pseudo, {}, {}, { sansRecherche: true, sujet: () => objet.value });
+        objet.addEventListener('input', () => destN.rafraichirSujet());
         const verserN = el('input', { type: 'checkbox' });
         verserN.onchange = () => { destN.noeud.style.display = verserN.checked ? 'grid' : 'none'; if (verserN.checked) proposerDossiers(); };
         destN.noeud.style.display = 'none';
@@ -2541,8 +2558,7 @@
                 urlU = dest.existant.url;
               } else {
                 info.textContent = 'Mail envoyé. Création de l\'échange dans Ulyss…';
-                const sujetE = dest.chemin === 'after_sales_requests' && !/^SAV/i.test(objet.value) ? 'SAV — ' + objet.value : objet.value;
-                const res = await creerDemande(dest.dossier.id, dest.chemin, sujetE.slice(0, 120), dest.collab.ok, texteU, null, (t) => { info.textContent = 'Mail envoyé. ' + t; }, null, false, joints.fichiers());
+                const res = await creerDemande(dest.dossier.id, dest.chemin, dest.sujet, dest.collab.ok, texteU, null, (t) => { info.textContent = 'Mail envoyé. ' + t; }, null, false, joints.fichiers());
                 if (!res.sujetOk) throw new Error('échange créé mais sujet non retrouvé à la relecture — à vérifier');
                 if (!res.docOk) alerteU = 'pièces jointes retrouvées dans Ulyss : ' + res.nbDocs + ' sur ' + res.attendus + ((res.manques || []).length ? ' — refusées : ' + res.manques.join(' ; ') : '');
                 urlU = res.url;
@@ -2760,9 +2776,7 @@
               await ajouterMessage(url, texteU, temoin, joints.fichiers());
             } else {
               etapeU('Création de l\'échange avec le mail du client…');
-              const base = ((a.echange || {}).sujet || x.objet || '').slice(0, 120);
-              const sujetE = d.chemin === 'after_sales_requests' && !/^SAV/i.test(base) ? 'SAV — ' + base : base;
-              const res = await creerDemande(d.dossier.id, d.chemin, sujetE, d.collab.ok, corpsDuMail(m, x, a), m.id, etapeU, await piecesPourUlyss(m.id), true);
+              const res = await creerDemande(d.dossier.id, d.chemin, d.sujet, d.collab.ok, corpsDuMail(m, x, a), m.id, etapeU, await piecesPourUlyss(m.id), true);
               if (!res.sujetOk) throw new Error('échange créé mais sujet non retrouvé à la relecture — à vérifier');
               url = res.url;
               if (await verserNote(url, x).catch(() => false)) await serveurMails({ action: 'suivre', id: m.id, suivi: m.suivi, note_bureau_versee: 1 }).then((z) => { Object.assign(m, z.mail); Object.assign(x, z.mail); }).catch(() => {});
