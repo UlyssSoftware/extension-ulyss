@@ -65,6 +65,7 @@
     ['releve', 'Relevé des dossiers', 'Une fois par jour, le premier poste connecté lit la liste des dossiers en arrière-plan : alimente l\'activité commerciale et le taux de transformation'],
     ['demande-avis', 'Demande d\'avis', 'Onglet « Demander un avis » au bout de la barre d\'onglets du dossier'],
     ['fichiers', 'Fichiers récents', 'Au-dessus de « Charger un document » : la dernière copie et les derniers téléchargements, un clic pour joindre'],
+    ['images', 'Images des échanges', 'Bouton « Images » des échanges client et des SAV : toutes les photos des messages sur un seul écran'],
     ['suivi', 'Collaborateurs en suivi', 'Fenêtre d\'échange client ou de SAV : les collaborateurs des bureaux proposés d\'office, avec leur photo'],
     ['avis', 'Avis clients', 'Module de la barre latérale et relevé des avis Google le matin'],
     ['factures', 'Facturation au Planning', 'Pastille « € » sur les cartes du Planning : facturé, réglé, à facturer, en retard'],
