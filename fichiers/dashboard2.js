@@ -2318,6 +2318,7 @@
           el('div', { style: 'display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding-left:60px' }, nomIn, el('button', { type: 'button', class: 'btn', onclick: chercher }, '🔎 Chercher')),
           el('div', { style: 'padding-left:60px' }, zoneCand), ligneEch);
         if (ref0) setTimeout(verifier, 0);
+        else if (opts.sansRecherche) { info.textContent = 'Indiquez le numéro du dossier ou cherchez par nom.'; info.style.color = '#64748b'; }
         else {
           // Client reconnu, pas de numéro : ses dossiers sont proposés d'office (15/12/2026).
           info.textContent = 'Recherche des dossiers du client…';
@@ -2330,6 +2331,12 @@
         }
         return {
           noeud,
+          // Dossiers trouvés ailleurs (Nouveau mail : par l'adresse du destinataire) ; un seul → choisi et vérifié.
+          proposer: (liste, titre) => {
+            if (propre(refIn.value) || !liste.length) return;
+            montrerCand(liste, titre);
+            if (liste.length === 1) { const r = liste[0]; refIn.value = r.ref; idConnu = { ref: r.ref, id: r.id }; const rd = zoneCand.querySelector('input[type=radio]'); if (rd) rd.checked = true; verifier(); }
+          },
           // Renvoie { dossier, chemin, existant } ou lève une erreur claire (numéro changé depuis la vérification → nouvelle vérification).
           valider: async () => {
             if (!dossier || dossier.ref !== propre(refIn.value).toUpperCase()) await verifier();
@@ -2345,6 +2352,9 @@
          société de la boîte choisie (le serveur ajoute la vraie, avec le logo). Envoi par l'action « envoyer », mode « nouveau ». */
       const STE_DOMAINE = (adr) => /bardon/i.test(adr) ? 'BD' : /limousin/i.test(adr) ? 'LDL' : /fraisseix/i.test(adr) ? 'FRA' : '';
       const NOMS_STE = { FRA: 'Fraisseix Déménagements', LDL: 'Les Déménageurs Limousins', BD: 'Bardon Déménagements' };
+      // Logos pour fond blanc : les mêmes que ceux de la signature envoyée (serveur, photos/…), 15/12/2026 16 h 25.
+      const LOGOS_SIG = { FRA: 'photos/fraisseix/logo.png', LDL: 'photos/ldl/logo-signature.png', BD: 'photos/bardon/logo-marine.png' };
+      const logoSig = (z) => z.logo || (LOGOS_SIG[z.societe] ? 'https://www.ulyss-software.com/extension-ulyss/' + LOGOS_SIG[z.societe] : '');
       const nouveauMail = () => {
         const exps = (donnees.expediteurs && donnees.expediteurs.length ? donnees.expediteurs : Object.keys(donnees.boites || {}).map((adr) => ({ adresse: adr, societe: STE_DOMAINE(adr), nom: '' })))
           .map((z) => Object.assign({}, z, { nom: z.nom || NOMS_STE[z.societe] || '' }));
@@ -2369,13 +2379,40 @@
           const z = exps.find((y) => y.adresse === de.value) || {}; const coul = STES[z.societe] || '#56608a';
           const site = String(z.site || '').replace(/^https?:\/\//, '');
           sig.replaceChildren(el('div', { style: 'display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px dashed #cbd5e1;border-radius:10px;background:#f8fafc' },
-            el('span', { style: 'font-size:11px;font-weight:700;color:#fff;border-radius:5px;padding:3px 8px;background:' + coul }, z.societe || '—'),
+            (() => {
+              const badge = el('span', { style: 'font-size:11px;font-weight:700;color:#fff;border-radius:5px;padding:3px 8px;background:' + coul }, z.societe || '—');
+              const u = logoSig(z); if (!u) return badge;
+              // Logo comme dans le mail reçu ; badge si l'image ne se charge pas.
+              const img = el('img', { src: u, alt: z.nom || z.societe || '', style: 'height:56px;width:auto;max-width:170px;display:block' });
+              img.onerror = () => img.replaceWith(badge);
+              return img;
+            })(),
             el('div', { style: 'border-left:2px solid #d8dee8;padding-left:12px;line-height:1.5;font-size:12.5px;color:#334155' },
               el('b', { style: 'color:#111a66;font-size:13px' }, z.nom || z.adresse || ''), z.telephone ? el('div', {}, 'Tél. ' + z.telephone) : '', el('div', { style: 'color:#1d4ed8' }, z.adresse || ''), site ? el('div', { style: 'color:#1d4ed8' }, site) : ''),
-            el('span', { style: 'margin-left:auto;font-size:11.5px;color:#64748b;max-width:220px;text-align:right' }, 'Signature ajoutée sous votre texte, avec le logo de la société')));
+            el('span', { style: 'margin-left:auto;font-size:11.5px;color:#64748b;max-width:220px;text-align:right' }, 'Signature ajoutée sous votre texte')));
         };
         de.addEventListener('change', () => { dessinerSig(); try { localStorage.setItem('ext-ulyss-mail-nouveau-de', de.value); } catch (e) { /* */ } });
         dessinerSig();
+        /* Mettre le mail dans Ulyss (15/12/2026, 16 h 25, Guillaume : « intégrer également l'outil d'envoi en échange client…
+           dans le cas où on souhaiterait que ce mail soit rattaché à la chronologie d'un dossier »). Même bloc que Répondre : type
+           Échange client / SAV, numéro vérifié ou recherche par nom, « Où mettre » (nouvel échange ou existant). Décoché d'office.
+           Les dossiers de l'adresse saisie en « À » sont proposés. Destination vérifiée AVANT l'envoi. */
+        const pseudo = { id: 'nouveau-' + Date.now() };
+        const destN = destinationUlyss(pseudo, {}, {}, { sansRecherche: true });
+        const verserN = el('input', { type: 'checkbox' });
+        verserN.onchange = () => { destN.noeud.style.display = verserN.checked ? 'grid' : 'none'; if (verserN.checked) proposerDossiers(); };
+        destN.noeud.style.display = 'none';
+        let dejaCherche = '';
+        const proposerDossiers = () => {
+          const adr = ((aIn.value.match(/[^\s,;<>"]+@[^\s,;<>"]+\.[a-z]{2,}/gi) || [])[0] || '').toLowerCase();
+          if (!verserN.checked || !adr || adr === dejaCherche) return;
+          dejaCherche = adr;
+          dossiersDuClient(adr, '', '').then((l) => destN.proposer(l.map((r) => Object.assign({ ste: ({ F: 'FRA', L: 'LDL', B: 'BD' })[(String(r.ref).match(/^DGT[CD]([FLB])/i) || [])[1]] || '' }, r)), l.length + ' dossier' + (l.length > 1 ? 's' : '') + ' pour ' + adr + (l.length > 1 ? ' : choisissez le bon.' : ' :'))).catch(() => {});
+        };
+        aIn.addEventListener('blur', () => setTimeout(proposerDossiers, 200));
+        aIn.addEventListener('change', () => setTimeout(proposerDossiers, 200));
+        const blocUlyss = el('div', { style: 'display:grid;gap:8px;padding:10px 12px;border:1px solid #c7d2fe;border-radius:10px;background:#f8faff' },
+          el('label', { style: 'display:flex;gap:8px;align-items:center;cursor:pointer;font-weight:700' }, verserN, 'Mettre ce mail dans Ulyss (échange client ou SAV)'), destN.noeud);
         const info = el('div', { style: 'font-size:12.5px;min-height:18px' });
         const ligne = (lib, ...c) => el('div', { style: 'display:grid;grid-template-columns:92px 1fr;gap:10px;align-items:center;margin:7px 0' }, el('span', { style: 'font-size:12.5px;font-weight:600;color:#475569' }, lib), el('div', { style: 'min-width:0' }, ...c));
         const envoyer = el('button', { type: 'button', style: 'font:inherit;font-size:13.5px;font-weight:700;padding:9px 20px;border-radius:10px;border:0;cursor:pointer;background:#111a66;color:#fff' }, 'Envoyer');
@@ -2387,7 +2424,7 @@
             el('button', { type: 'button', class: 'btn', title: 'Fermer (Échap) — rien n\'est envoyé', style: 'font-size:16px;line-height:1;padding:4px 10px', onclick: fermer }, '✕')),
           el('div', { style: 'padding:10px 22px 18px' },
             ligne('De', de), ligne('', favoris), ligne('À', completer(aIn)), ligne('Cc', completer(ccIn)), ligne('Cci', completer(cciIn)), ligne('Objet', objet),
-            ligne('Message', message), ligne('Signature', sig),
+            ligne('Message', message), ligne('Signature', sig), ligne('Après l\'envoi', blocUlyss),
             el('div', { style: 'display:flex;align-items:center;gap:12px;margin-top:12px' }, envoyer, el('button', { type: 'button', class: 'btn', onclick: fermer }, 'Annuler'), info)));
         const fond = el('div', { style: 'position:fixed;inset:0;z-index:2147483001;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center', onclick: () => {} }, boite);
         envoyer.onclick = async () => {
@@ -2395,6 +2432,8 @@
           if (!adrs(aIn.value).length) { info.style.color = '#b91c1c'; info.textContent = 'Indiquez au moins un destinataire (À).'; return; }
           if (!objet.value.trim()) { info.style.color = '#b91c1c'; info.textContent = 'L\'objet est obligatoire.'; return; }
           if (!message.value.trim()) { info.style.color = '#b91c1c'; info.textContent = 'Le message est vide.'; return; }
+          let dest = null;
+          if (verserN.checked) { try { dest = await destN.valider(); } catch (e) { info.style.color = '#b91c1c'; info.textContent = '✖ ' + e.message.replace(/^./, (c) => c.toUpperCase()) + ' (ou décochez « Mettre ce mail dans Ulyss »).'; return; } }
           envoyer.disabled = true; envoyer.textContent = 'Envoi…'; info.style.color = '#475569'; info.textContent = 'Envoi depuis ' + de.value + '…';
           let r;
           try { r = await serveurMails({ action: 'envoyer', mode: 'nouveau', boite: de.value, a: aIn.value, cc: ccIn.value, cci: cciIn.value, objet: objet.value, texte: message.value }); }
@@ -2402,7 +2441,31 @@
           // Rien n'est annoncé sans l'accusé du serveur (identifiant Brevo ou destinataires relus).
           if (!r || !r.envoi || !(r.envoi.a || []).length) { envoyer.disabled = false; envoyer.textContent = 'Envoyer'; info.style.color = '#b91c1c'; info.textContent = '✖ Le serveur n\'a pas confirmé l\'envoi : vérifiez dans la boîte avant de réessayer.'; return; }
           chargerAnnuaire(true);
+          const resumeN = '✉ Mail envoyé depuis ' + de.value + ' à ' + r.envoi.a.join(', ');
+          let urlU = '', alerteU = '';
+          if (dest) {
+            const zSte = (exps.find((y) => y.adresse === de.value) || {}).societe || '';
+            const temoin = 'Mail envoyé le ' + new Date().toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'medium' });
+            const texteU = messageUlyss([
+              { titre: '', lignes: [temoin, 'De : ' + de.value + (zSte ? ' (' + zSte + ')' : ''), 'À : ' + r.envoi.a.join(', ') + (r.envoi.cc && r.envoi.cc.length ? ' · Cc : ' + r.envoi.cc.join(', ') : '') + (r.envoi.cci && r.envoi.cci.length ? ' · Cci : ' + r.envoi.cci.join(', ') : ''), 'Objet : ' + objet.value] },
+              { titre: 'Message', lignes: String(message.value).replace(/\r/g, '').split('\n').map((z) => z.trimEnd()) },
+            ]);
+            try {
+              if (dest.existant) {
+                info.textContent = 'Mail envoyé. Ajout à l\'échange dans Ulyss…';
+                await ajouterMessage(dest.existant.url, texteU, temoin);   // relu : lève une erreur si Ulyss n'a rien enregistré
+                urlU = dest.existant.url;
+              } else {
+                info.textContent = 'Mail envoyé. Création de l\'échange dans Ulyss…';
+                const sujetE = dest.chemin === 'after_sales_requests' && !/^SAV/i.test(objet.value) ? 'SAV — ' + objet.value : objet.value;
+                const res = await creerDemande(dest.dossier.id, dest.chemin, sujetE.slice(0, 120), [], texteU, null, (t) => { info.textContent = 'Mail envoyé. ' + t; });
+                if (!res.sujetOk) throw new Error('échange créé mais sujet non retrouvé à la relecture — à vérifier');
+                urlU = res.url;
+              }
+            } catch (e) { alerteU = '⚠ rien n\'est confirmé dans Ulyss : ' + e.message + ' — à ajouter à la main dans ' + dest.dossier.ref; }
+          }
           fermer();
+          if (dest) { terminer(resumeN + (urlU ? ', versé dans Ulyss (' + dest.dossier.ref + ')' : '') + (alerteU ? ' · ' + alerteU : '') + (r.envoi.copie ? '' : ' · pas de copie dans « Envoyés »'), urlU, alerteU || !r.envoi.copie ? 'av' : 'ok'); return; }
           terminer('✉ Mail envoyé depuis ' + de.value + ' à ' + r.envoi.a.join(', ') + (r.envoi.cc && r.envoi.cc.length ? ' (Cc ' + r.envoi.cc.join(', ') + ')' : '') + (r.envoi.copie ? ' · copie dans « Envoyés »' : ' · pas de copie dans « Envoyés »'), '', r.envoi.copie ? 'ok' : 'av');
         };
         racine.appendChild(fond);
