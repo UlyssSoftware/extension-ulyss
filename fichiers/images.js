@@ -125,7 +125,7 @@
     const modifier = document.querySelector('#tab-content a[id^="edit-service_request-"][id$="-link"]');
     if (!modifier) return;
     const b = el('a', { id: ID_BOUTON, href: '#', class: 'btn ml-4', title: 'Toutes les images des messages, sur un seul écran',
-      onclick: (e) => { e.preventDefault(); ouvrirEcran(); } }, '🖼 Images');
+      onclick: (e) => { e.preventDefault(); ouvrirEcran(); } }, 'Images');
     modifier.parentElement.insertBefore(b, modifier);
   }
   poser();
