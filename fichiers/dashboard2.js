@@ -981,6 +981,7 @@
     sans_dossier: ['Sans dossier', '#92400e', '#fef3c7'], demarchage: ['Démarchage', '#475569', '#e2e8f0'],
   };
   let filtreMails = 'a_traiter';
+  let menuVues = false, fermeMenuPose = false;   // menu « Autres vues » de l'en-tête des mails (15/12/2026)
   /* Profil Ulyss connecté (menu en haut à droite d'Ulyss) : noté sur chaque mail traité ou envoyé (11/12/2026, Guillaume). */
   const profilConnecte = () => propre((document.querySelector('.dropdown > a.btn.btn-white') || {}).textContent || '');
   async function serveurMails(donnees) {
@@ -2964,7 +2965,9 @@
         return null;
       };
       const dossierDuFil = (m) => { for (const z of filDe(m).reverse()) { if (z.dossier && z.dossier.ref) return z.dossier; } return null; };
-      const champRecherche = el('input', { type: 'search', placeholder: '🔍 Rechercher : nom, objet, dossier…', style: 'font:inherit;font-size:12.5px;padding:6px 12px;border:1px solid #cbd5e1;border-radius:999px;width:260px;outline:none;background:#fff' });
+      const champRecherche = el('input', { type: 'search', placeholder: '🔍 Rechercher…', title: 'Nom, objet, dossier, client, société — dans tous les mails', style: 'font:inherit;font-size:12.5px;height:30px;box-sizing:border-box;padding:0 12px;border:1px solid #e2e8f0;border-radius:999px;width:190px;outline:none;background:#f8fafc;transition:width .15s' });
+      champRecherche.addEventListener('focus', () => { champRecherche.style.width = '280px'; champRecherche.style.background = '#fff'; champRecherche.style.borderColor = '#94a3b8'; });
+      champRecherche.addEventListener('blur', () => { if (!champRecherche.value) { champRecherche.style.width = '190px'; champRecherche.style.background = '#f8fafc'; } champRecherche.style.borderColor = '#e2e8f0'; });
       champRecherche.addEventListener('input', () => { const pos = champRecherche.selectionStart; recherche = champRecherche.value; rendre(); champRecherche.focus(); try { champRecherche.setSelectionRange(pos, pos); } catch (e) { /* */ } });
       champRecherche.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); champRecherche.value = ''; recherche = ''; rendre(); } });
       /* Action réussie (11/12/2026, 18 h 03, Guillaume) : la fenêtre se ferme d'elle-même, la liste est relue (le mail traité
@@ -3083,31 +3086,51 @@
         const compter = (f) => (donnees.mails || []).filter(f).length;
         const listePuces = [['a_traiter', 'À traiter', compter(estATraiter)], ...Object.keys(CATS).map((k) => ['cat:' + k, CATS[k].ic + ' ' + CATS[k].lib, compter((m) => m.suivi === 'a_traiter' && m.categorie === k)]), ['traite', 'Traités', compter((m) => m.suivi === 'traite')], ['demarchage', 'Démarchage', compter((m) => (m.analyse || {}).verdict === 'demarchage' || m.suivi === 'ignore')], ['tous', 'Tous', (donnees.mails || []).length]]
         const boutons = listePuces.map(([k, t, c]) => el('button', { type: 'button', style: 'font:inherit;font-size:12px;font-weight:600;padding:3px 10px;border-radius:999px;cursor:pointer;border:1px solid ' + (filtreMails === k && !enRecherche ? '#111a66;background:#111a66;color:#fff' : '#cbd5e1;background:#fff;color:#334155'), onclick: () => { filtreMails = k; recherche = ''; champRecherche.value = ''; rendre(); } }, t + ' ' + c));
-        /* (14/12/2026, 18 h 22, Guillaume) : les quatre catégories sont des sous-familles de « À traiter » → regroupées dans un même
-           cadre, sous l'étiquette « À traiter » et son total ; Traités, Démarchage et Tous nettement à part, dans un second cadre.
-           Le filtre ne change pas : « Non classés » = l'ancien onglet « À traiter » (mails à traiter sans catégorie). */
+        /* En-tête allégé (15/12/2026, 15 h 44, Guillaume : « la ligne est trop chargée… les catégories, traités, démarchage / tous
+           peuvent être rassemblées en un bouton… peu besoin d'y aller »). Une seule ligne :
+           [À traiter n] [Autres vues ▾ (badge = mails en suivi)] ……… [🔍 recherche] [⇅] [↻ 15 h 04].
+           Le menu « Autres vues » regroupe les 4 catégories de suivi (sous-familles d'« À traiter »), puis Traités, Démarchage, Tous.
+           Quand une de ces vues est choisie, le bouton prend son nom et sa couleur. Filtres inchangés. */
         const nCat = Object.keys(CATS).length;
-        const totalAT = listePuces.slice(0, nCat + 1).reduce((t, z) => t + z[2], 0);
-        boutons[0].replaceChildren('Non classés ' + listePuces[0][2]);
-        boutons[0].title = 'Mails à traiter sans catégorie de suivi';
-        const puces = [
-          el('div', { style: 'display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px;padding:3px 5px 3px 10px;border:1.5px solid #c7d2fe;background:#f5f7ff;border-radius:999px' },
-            el('span', { style: 'font-size:11px;font-weight:800;letter-spacing:.6px;text-transform:uppercase;color:#111a66;margin-right:2px', title: 'Tous les mails encore à traiter, classés ou non' }, 'À traiter · ' + totalAT),
-            el('span', { style: 'color:#94a3b8;font-size:12px' }, '›'), ...boutons.slice(0, nCat + 1)),
-          el('span', { style: 'width:1px;height:22px;background:#cbd5e1;margin:0 6px' }),
-          el('div', { style: 'display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px;padding:3px 5px;border:1px solid #e2e8f0;background:#f8fafc;border-radius:999px' }, ...boutons.slice(nCat + 1)),
-        ];
+        const nSuivi = listePuces.slice(1, nCat + 1).reduce((t, z) => t + z[2], 0);
+        const actif = (k) => filtreMails === k && !enRecherche;
+        const choisir = (k) => { filtreMails = k; recherche = ''; champRecherche.value = ''; menuVues = false; rendre(); };
+        const btnATraiter = el('button', { type: 'button', title: 'Mails à traiter sans catégorie de suivi', onclick: () => choisir('a_traiter'),
+          style: 'font:inherit;font-size:13px;font-weight:700;display:inline-flex;align-items:center;gap:7px;padding:5px 7px 5px 13px;border-radius:999px;cursor:pointer;border:1.5px solid ' + (actif('a_traiter') ? '#111a66;background:#111a66;color:#fff' : '#c7d2fe;background:#f5f7ff;color:#111a66') },
+          'À traiter', el('span', { style: 'min-width:20px;text-align:center;font-size:12px;font-weight:800;border-radius:999px;padding:1px 7px;' + (actif('a_traiter') ? 'background:#fff;color:#111a66' : 'background:#111a66;color:#fff') }, String(listePuces[0][2])));
+        const vueMenu = listePuces.slice(1).find(([k]) => actif(k));
+        const btnVues = el('button', { type: 'button', title: 'Catégories de suivi, Traités, Démarchage, Tous', onclick: (e) => { e.stopPropagation(); menuVues = !menuVues; rendre(); },
+          style: 'font:inherit;font-size:12.5px;font-weight:600;display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;cursor:pointer;white-space:nowrap;border:1px solid ' + (vueMenu ? '#111a66;background:#111a66;color:#fff' : '#cbd5e1;background:#fff;color:#334155') },
+          vueMenu ? vueMenu[1] + ' · ' + vueMenu[2] : 'Autres vues',
+          !vueMenu && nSuivi ? el('span', { title: nSuivi + ' mail(s) à traiter rangés dans une catégorie de suivi', style: 'font-size:11px;font-weight:800;border-radius:999px;padding:0 6px;background:#ede9fe;color:#5b21b6' }, nSuivi + ' en suivi') : '',
+          el('span', { style: 'font-size:10px;opacity:.7' }, menuVues ? '▲' : '▼'));
+        const ligneMenu = ([k, t, c]) => el('button', { type: 'button', onclick: (e) => { e.stopPropagation(); choisir(k); },
+          style: 'font:inherit;font-size:13px;display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:7px 12px;border:0;border-radius:8px;cursor:pointer;background:' + (actif(k) ? '#eef2ff' : 'transparent') + ';color:#0f172a;font-weight:' + (actif(k) ? '700' : '500'),
+          onmouseenter: (e) => { if (!actif(k)) e.currentTarget.style.background = '#f8fafc'; }, onmouseleave: (e) => { if (!actif(k)) e.currentTarget.style.background = 'transparent'; } },
+          el('span', { style: 'flex:1' }, t), el('span', { style: 'font-size:12px;font-variant-numeric:tabular-nums;color:' + (c ? '#334155' : '#cbd5e1') }, String(c)), el('span', { style: 'width:12px;color:#111a66' }, actif(k) ? '✓' : ''));
+        const titreMenu = (t) => el('div', { style: 'font-size:10.5px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:#94a3b8;padding:8px 12px 3px' }, t);
+        const menu = menuVues ? el('div', { onclick: (e) => e.stopPropagation(), style: 'position:absolute;top:calc(100% + 6px);left:0;z-index:20;min-width:250px;background:#fff;border:1px solid #e2e8f0;border-radius:12px;box-shadow:0 14px 34px rgba(15,23,42,.16);padding:4px' },
+          titreMenu('En suivi (à traiter)'), ...listePuces.slice(1, nCat + 1).map(ligneMenu),
+          el('div', { style: 'height:1px;background:#e2e8f0;margin:5px 8px' }),
+          titreMenu('Classés'), ...listePuces.slice(nCat + 1).map(ligneMenu)) : '';
+        if (menuVues && !fermeMenuPose) {   // clic ailleurs : le menu se ferme
+          fermeMenuPose = true;
+          const fermer = () => { fermeMenuPose = false; document.removeEventListener('click', fermer, true); if (menuVues) { menuVues = false; rendre(); } };
+          setTimeout(() => document.addEventListener('click', fermer, true), 0);
+        }
         const etatBoites = Object.entries(donnees.boites || {}).filter(([, b]) => b.erreur).map(([adr, b]) => adr + ' : ' + b.erreur);
         const comptes = Object.entries(donnees.comptes || {}).map(([c, x]) => c + ' ' + quand(new Date(x.dernier * 1000).toISOString())).join(' · ');
-        const releve = donnees.releve && donnees.releve.dernier ? 'Boîtes relevées à ' + quand(new Date(donnees.releve.dernier * 1000).toISOString()) : 'Boîtes jamais relevées';
-        const btnReleve = el('button', { type: 'button', class: 'btn', onclick: async (e) => { const b = e.currentTarget; b.textContent = 'Relevé…'; b.disabled = true; try { await serveurMails({ action: 'relever' }); donnees = await serveurMails({ action: 'liste' }); rendre(); } catch (x) { b.textContent = x.message; } } }, 'Relever les boîtes');
-        const tete = el('div', { style: 'display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:2px 0 8px' }, ...puces,
-          el('span', { style: 'margin-left:auto;display:flex;gap:6px;align-items:center' },
-            el('button', { type: 'button', title: 'Changer l\'ordre de la liste' + (filtreMails === 'traite' ? ' (Traités : selon l\'heure de traitement)' : ''), style: 'font:inherit;font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;cursor:pointer;border:1px solid #cbd5e1;background:#fff;color:#334155;white-space:nowrap',
-              onclick: () => { ordreAncien = !ordreAncien; try { localStorage.setItem('ext-ulyss-mails-ordre', ordreAncien ? 'ancien' : 'recent'); } catch (e) { /* */ } rendre(); } }, ordreAncien ? '↑ Plus anciens d\'abord' : '↓ Plus récents d\'abord'),
-            champRecherche),
-          el('span', { style: 'font-size:11.5px;color:#64748b', title: comptes ? 'Derniers passages des comptes d\'analyse : ' + comptes : 'Aucun compte d\'analyse n\'est encore passé' },
-            releve + ((donnees.compteurs || {}).a_analyser ? ' · ' + donnees.compteurs.a_analyser + ' en attente d\'analyse' : '')), btnReleve);
+        const heureReleve = donnees.releve && donnees.releve.dernier ? quand(new Date(donnees.releve.dernier * 1000).toISOString()) : '';
+        const enAttente = (donnees.compteurs || {}).a_analyser || 0;
+        const icone = (t, titre, f, extra) => el('button', { type: 'button', title: titre, onclick: f, style: 'font:inherit;display:inline-flex;align-items:center;gap:5px;height:30px;min-width:30px;justify-content:center;padding:0 9px;border-radius:999px;cursor:pointer;border:1px solid #e2e8f0;background:#fff;color:#334155;font-size:12px;white-space:nowrap' + (extra || '') }, ...[].concat(t));
+        const btnTri = icone(el('span', { style: 'font-size:14px' }, ordreAncien ? '↑' : '↓'), (ordreAncien ? 'Plus anciens d\'abord' : 'Plus récents d\'abord') + ' — cliquer pour inverser' + (filtreMails === 'traite' ? ' (Traités : selon l\'heure de traitement)' : ''),
+          () => { ordreAncien = !ordreAncien; try { localStorage.setItem('ext-ulyss-mails-ordre', ordreAncien ? 'ancien' : 'recent'); } catch (e) { /* */ } rendre(); });
+        const btnReleve = icone([el('span', { style: 'font-size:14px' }, '↻'), el('span', { style: 'color:#64748b' }, heureReleve || 'jamais'), enAttente ? el('span', { style: 'font-size:11px;font-weight:700;color:#92400e' }, '· ' + enAttente + ' en analyse') : ''],
+          (heureReleve ? 'Boîtes relevées à ' + heureReleve : 'Boîtes jamais relevées') + (enAttente ? ' · ' + enAttente + ' mail(s) en attente d\'analyse' : '') + (comptes ? '\nDerniers passages des comptes d\'analyse : ' + comptes : '') + '\nCliquer pour relever les boîtes maintenant',
+          async (e) => { const b = e.currentTarget; b.replaceChildren('Relevé…'); b.disabled = true; try { await serveurMails({ action: 'relever' }); donnees = await serveurMails({ action: 'liste' }); rendre(); } catch (x) { b.replaceChildren(x.message); } });
+        const tete = el('div', { style: 'display:flex;align-items:center;gap:8px;margin:2px 0 10px;flex-wrap:wrap' },
+          btnATraiter, el('span', { style: 'position:relative;display:inline-flex' }, btnVues, menu),
+          el('span', { style: 'margin-left:auto;display:flex;gap:6px;align-items:center' }, champRecherche, btnTri, btnReleve));
         const alerte = etatBoites.length ? el('div', { style: 'font-size:12px;color:#b91c1c;margin-bottom:6px' }, '⚠ ' + etatBoites.join(' · ')) : '';
         const liste = el('div', {}, mails.length ? mails.map((m) => {
           const ste = (m.analyse && m.analyse.societe && STES[m.analyse.societe]) ? m.analyse.societe : m.societe;
