@@ -283,10 +283,12 @@
     .avis .mini{box-shadow:none;border:1px solid #dfe4f3;padding:6px 10px;font-size:12px}
     .lien{background:none;border:0;color:#111a66;cursor:pointer;font:600 12px Manrope,system-ui,sans-serif;padding:0;text-decoration:underline}
     .msg{flex:1;min-width:200px} .err{color:#a23b1c} .msg .lien{width:min(420px,60%);font:12px monospace;padding:4px 6px;border:1px solid #cfd6e4;border-radius:6px;margin:0 6px;text-decoration:none} .msg a{margin-left:8px;color:#111a66;font-weight:700}
-    .liste{display:grid;gap:14px;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+    .liste{display:grid;gap:14px;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:1fr;align-items:stretch}
     .liste > .vide, .liste > .carte{grid-column:1/-1}
     .vide{padding:40px 20px;text-align:center;color:#6b7392;background:#fff;border-radius:16px}
-    .avis{background:#fff;border-radius:16px;padding:18px 20px;box-shadow:0 1px 3px rgba(17,26,102,.06);display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0}
+    .avis{background:#fff;border-radius:16px;padding:18px 20px;box-shadow:0 1px 3px rgba(17,26,102,.06);display:grid;grid-template-columns:minmax(0,1fr) 202px;gap:18px;min-width:0}
+    .principal{min-width:0;display:flex;flex-direction:column} .principal .rep-bloc{margin-top:auto} .principal .txt{margin-bottom:14px}
+    .dem-date{font-size:11.5px;color:#6b7392;margin-top:-2px}
     .avis.masque{opacity:.6} .avis.vieux{background:#fbfcfe}
     .l1{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
     .soc{color:#fff;border-radius:7px;padding:2px 8px;font-weight:800;font-size:11px}
@@ -296,14 +298,14 @@
     .pastille{border-radius:999px;padding:2px 9px;font-size:11px;font-weight:700;background:#f1f3f8;color:#4a5578}
     .pastille.certain{background:#eaf5ec;color:#22693a} .pastille.probable{background:#fdf2d6;color:#8a6410} .pastille.manuel{background:#e4eefb;color:#2a5a9c} .pastille.non{background:#fdebe4;color:#a23b1c} .pastille.hors{background:#f1f3f8;color:#8a94a6}
     .pastille.arep{background:#fdebe4;color:#a23b1c} .pastille.rep{background:#eaf5ec;color:#22693a} .pastille.brou{background:#fdf2d6;color:#8a6410}
-    .cote{font-size:12px;color:#4a5578;border-top:1px solid #eef1fa;padding-top:12px} .cote a{color:#111a66;font-weight:700;text-decoration:none}
+    .cote{font-size:12px;color:#4a5578;border-left:1px solid #eef1fa;padding-left:16px;display:flex;flex-direction:column;gap:8px;min-width:0} .cote a{color:#111a66;font-weight:700;text-decoration:none} .cote .rang{margin-top:0}
     .gestion{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:8px} .gestion .rang{margin-top:0}
-    .photos{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end;align-content:flex-start;max-width:204px;padding-top:4px}
+    .photos{display:flex;flex-wrap:wrap;gap:9px;align-content:flex-start;max-width:183px;padding:6px 0 2px}
     .avis-haut{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:start}
-    .sans-equipe{font-size:11.5px;color:#8a94a6;text-align:right;max-width:150px;padding-top:4px}
-    .ph{position:relative;width:56px;height:56px;border-radius:50%;box-shadow:0 0 0 2px #fff,0 0 0 3.5px #CAAE47;background:#24395C}
+    .sans-equipe{font-size:11.5px;color:#8a94a6}
+    .ph{position:relative;width:39px;height:39px;border-radius:50%;box-shadow:0 0 0 2px #fff,0 0 0 3px #CAAE47;background:#24395C}
     .ph img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
-    .ph button{position:absolute;top:-7px;right:-7px;width:16px;height:16px;border:0;background:none;color:#8a94a6;font-size:12px;line-height:16px;padding:0;cursor:pointer;opacity:.75;transition:opacity .15s,color .15s}
+    .ph button{position:absolute;top:-8px;right:-8px;width:14px;height:14px;border:0;background:none;color:#8a94a6;font-size:11px;line-height:14px;padding:0;cursor:pointer;opacity:.75;transition:opacity .15s,color .15s}
     .ph:hover button,.ph button:focus{opacity:1;color:#1f2a44}
     .puces{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
     .puce{background:#f1f3f8;border-radius:999px;padding:3px 4px 3px 10px;display:inline-flex;align-items:center;gap:4px}
@@ -463,13 +465,13 @@
         try { etat = await serveur({ action: 'moderer', id, ...donnees }); dessiner(); }
         catch (e) { noter(e.message, true); }
       };
-      const fRef = el('input', { placeholder: 'N° de dossier (DGTDF2611-087)', value: '' });
+      const fRef = el('input', { placeholder: 'N° de dossier', title: 'Numéro de dossier, par exemple DGTDF2611-087', value: '' });
       const bRef = el('button', { class: 'mini', onclick: async () => {
         bRef.disabled = true; noter('Lecture du dossier et du Planning…');
         try { const r = await rattacher(fRef.value); await envoyer({ dossier: r.dossier, dem: r.dem, equipe: r.equipe }, 'Enregistrement…'); }
         catch (e) { noter(e.message, true); bRef.disabled = false; }
       } }, 'Rattacher');
-      const fNom = el('input', { placeholder: 'Ajouter une personne (nom dans Ulyss)' });
+      const fNom = el('input', { placeholder: 'Ajouter une personne', title: 'Nom de la personne dans Ulyss' });
       const bNom = el('button', { class: 'mini', onclick: async () => {
         if (!fNom.value.trim()) return;
         bNom.disabled = true; noter('Recherche…');
@@ -533,19 +535,22 @@
           return el('div', { class: 'ph', title: m.prenom }, img, el('button', { title: 'Retirer ' + m.prenom + ' de l\'équipe', 'aria-label': 'Retirer ' + m.prenom + ' de l\'équipe', onclick: () => envoyer({ equipe: a.equipe.filter((_, j) => j !== i) }) }, '✕'));
         }))
         : el('div', { class: 'sans-equipe' }, a.dossier ? 'Aucune personne trouvée au Planning.' : 'Sans équipe : affiché sans photos.');
+      // 16/12/2026, 8 h 14 (Guillaume) : à gauche l'avis et la réponse (toute la place au commentaire) ; à droite, en colonne,
+      // les photos de l'équipe puis le dossier, « Rattacher », « Ajouter » et « Retirer de l'affichage ».
       return el('div', { class: 'avis' + (a.masque ? ' masque' : '') + (vieux ? ' vieux' : '') },
-        el('div', { class: 'avis-haut' }, el('div', { style: 'min-width:0' },
+        el('div', { class: 'principal' },
           el('div', { class: 'l1' }, el('span', { class: 'soc', style: 'background:' + f.couleur }, f.nom), etoiles, el('span', { class: 'aut' }, a.auteur), el('span', { class: 'date' }, 'avis du ' + fr(a.date)), etiquetteRep,
             vieux ? el('span', { class: 'pastille hors' }, 'Plus de 7 jours') : (a.masque ? el('span', { class: 'pastille hors' }, 'Retiré de l\'affichage') : '')),
-          el('p', { class: 'txt' }, a.texte || '(note sans commentaire)')),
-          photos),
-        blocRep,
+          el('p', { class: 'txt' }, a.texte || '(note sans commentaire)'),
+          blocRep),
         el('div', { class: 'cote' },
+          photos,
           el('div', { class: 'l1' }, el('span', { class: 'pastille ' + (a.niveau || '') }, NIVEAUX[a.niveau || '']),
-            a.dossier ? el('a', { href: '/contracts/' + a.dossier.id, target: '_blank' }, a.dossier.ref) : '',
-            a.dem ? el('span', {}, 'déménagement du ' + fr(a.dem)) : ''),
-          el('div', { class: 'gestion' }, el('div', { class: 'rang' }, fRef, bRef), el('div', { class: 'rang' }, fNom, bNom)),
-          el('div', { class: 'rang' }, el('button', { class: 'mini', onclick: () => envoyer({ masque: !a.masque }) }, a.masque ? 'Remettre à l\'affichage' : 'Retirer de l\'affichage')),
+            a.dossier ? el('a', { href: '/contracts/' + a.dossier.id, target: '_blank' }, a.dossier.ref) : ''),
+          a.dem ? el('div', { class: 'dem-date' }, 'déménagement du ' + fr(a.dem)) : '',
+          el('div', { class: 'rang' }, fRef, bRef),
+          el('div', { class: 'rang' }, fNom, bNom),
+          el('button', { class: 'mini', style: 'align-self:flex-start', onclick: () => envoyer({ masque: !a.masque }) }, a.masque ? 'Remettre à l\'affichage' : 'Retirer de l\'affichage'),
           info));
     }
 
