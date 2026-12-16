@@ -2450,7 +2450,7 @@
       const STE_DOMAINE = (adr) => /bardon/i.test(adr) ? 'BD' : /limousin/i.test(adr) ? 'LDL' : /fraisseix/i.test(adr) ? 'FRA' : '';
       const NOMS_STE = { FRA: 'Fraisseix Déménagements', LDL: 'Les Déménageurs Limousins', BD: 'Bardon Déménagements' };
       // Couleurs des chartes (mêmes que les logos et les modèles de mails) : fond et accent.
-      const CHARTE_STE = { FRA: { fond: '#1A2D4B', accent: '#CAAE47' }, LDL: { fond: '#002554', accent: '#DA291C' }, BD: { fond: '#151E5F', accent: '#FF4A01' } };
+      const CHARTE_STE = { FRA: { fond: '#1A2D4B', accent: '#CAAE47' }, LDL: { fond: '#002554', accent: '#DA291C', deuxTons: true }, BD: { fond: '#151E5F', accent: '#FF4A01', deuxTons: true } };
       // Logos pour fond blanc : les mêmes que ceux de la signature envoyée (serveur, photos/…), 15/12/2026 16 h 25.
       const LOGOS_SIG = { FRA: 'photos/fraisseix/logo.png', LDL: 'photos/ldl/logo-signature.png', BD: 'photos/bardon/logo-marine.png' };
       const logoSig = (z) => z.logo || (LOGOS_SIG[z.societe] ? 'https://www.ulyss-software.com/extension-ulyss/' + LOGOS_SIG[z.societe] : '');
@@ -2467,8 +2467,11 @@
         // (fond de la charte, liseré gauche de sa couleur d'accent, texte blanc) ; neutre si la société est inconnue.
         const colorerDe = () => {
           const z = exps.find((y) => y.adresse === de.value) || {}; const c = CHARTE_STE[z.societe];
-          Object.assign(de.style, c ? { background: c.fond, color: '#fff', borderColor: c.fond, borderLeft: '6px solid ' + c.accent, fontWeight: '600', colorScheme: 'dark' } : { background: '#fff', color: '#0f172a', borderColor: '#cbd5e1', borderLeft: '1px solid #cbd5e1', fontWeight: '400', colorScheme: 'light' });
+          // 16 h 35 (Guillaume) : Bardon et LDL en deux tons — marine à gauche, orange / rouge à droite — pour mieux les distinguer.
+          Object.assign(de.style, c && c.deuxTons ? { background: 'linear-gradient(90deg,' + c.fond + ' 0,' + c.fond + ' calc(100% - 40px),' + c.accent + ' calc(100% - 40px),' + c.accent + ' 100%)', color: '#fff', borderColor: c.fond, borderLeft: '1px solid ' + c.fond, paddingRight: '48px', fontWeight: '600', colorScheme: 'dark' }
+            : c ? { background: c.fond, color: '#fff', borderColor: c.fond, borderLeft: '6px solid ' + c.accent, fontWeight: '600', colorScheme: 'dark', paddingRight: '' } : { background: '#fff', color: '#0f172a', borderColor: '#cbd5e1', borderLeft: '1px solid #cbd5e1', fontWeight: '400', colorScheme: 'light', paddingRight: '' });
         };
+        de.style.minWidth = '380px';   // nom de la société lisible en entier, bande de couleur comprise
         colorerDe();
         const aIn = champ('', 'adresse du destinataire'), ccIn = champ('', 'facultatif — plusieurs adresses séparées par des virgules'), cciIn = champ('', 'copie cachée, facultatif');
         let champActif = aIn;
