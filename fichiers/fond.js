@@ -62,6 +62,33 @@ function telecharger(nom, reference) {
     });
   });
 }
+// Sonde (16/12/2026, poste d'un commercial bloqué en 1.8.177 : « dashboard2.js : contenu différent après l'écriture ») :
+// avant d'écrire quoi que ce soit, on dépose un petit fichier au contenu unique dans le dossier où Chrome enregistre, puis on
+// le relit dans le dossier d'où l'extension est chargée. S'il n'y est pas, les deux dossiers diffèrent (extension chargée depuis
+// un autre dossier, dossier imbriqué après décompression, Téléchargements déplacé dans OneDrive…) : inutile de télécharger.
+// Résultat : { ok: true | false | null (sonde impossible : on garde l'ancienne méthode), chemin }.
+function sonder() {
+  var jeton = 'sonde ' + Date.now() + ' ' + Math.random().toString(36).slice(2);
+  return new Promise(function (ok) {
+    try {
+      chrome.downloads.download({ url: 'data:text/plain;charset=utf-8,' + encodeURIComponent(jeton), filename: DOSSIER + '/sonde-maj.txt', conflictAction: 'overwrite', saveAs: false }, function (id) {
+        if (chrome.runtime.lastError || id === undefined) return ok({ ok: null });
+        finDuTelechargement(id).then(function (d) {
+          try { chrome.downloads.erase({ id: id }, function () { void chrome.runtime.lastError; }); } catch (e) {}
+          if (!d || d.state !== 'complete') return ok({ ok: null });
+          var chemin = String(d.filename || '').replace(/[\\/][^\\/]+$/, '');
+          var essais = [0, 400, 1200], k = 0;
+          var lireSonde = function () {
+            return new Promise(function (r) { setTimeout(r, essais[k]); }).then(function () {
+              return fetch(chrome.runtime.getURL('sonde-maj.txt') + '?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; }).catch(function () { return ''; });
+            }).then(function (t) { if (t === jeton) return ok({ ok: true, chemin: chemin }); if (++k >= essais.length) return ok({ ok: false, chemin: chemin }); return lireSonde(); });
+          };
+          lireSonde();
+        });
+      });
+    } catch (e) { ok({ ok: null }); }
+  });
+}
 function discret(oui) { try { var p = chrome.downloads.setUiOptions({ enabled: !oui }); if (p && p.catch) p.catch(function () {}); } catch (e) {} }
 
 var enCours = null;
@@ -115,6 +142,13 @@ function verifier(force) {
               return r.arrayBuffer();
             }).then(empreinte).then(function (h) { if (h !== liste.empreintes[nom]) throw new Error('fichier « ' + nom + ' » différent de celui annoncé (dépôt en cours ?)'); avancer('controle', ++controles, changes.length); });
           }).then(function () {
+            discret(true);
+            return sonder().then(function (sonde) {
+              if (sonde.ok === false) { discret(false); return fin({ etat: 'hors_dossier', publiee: liste.version, dossier: sonde.chemin, sonde: true }); }
+              return telechargerChanges(sonde.chemin || '');
+            });
+          });
+          function telechargerChanges(dossierSonde) {
             // 3. Téléchargement des fichiers changés, le manifeste en dernier.
             var autres = changes.filter(function (n) { return n !== 'manifest.json'; }), dossier = '', echecs = [], absents = [], relusOk = 0, ailleurs = false, faits = 0, total = changes.length;
             var attendre = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
@@ -149,13 +183,13 @@ function verifier(force) {
               return essai('manifest.json', false);
             }).then(function () {
               discret(false);
-              if (echecs.length) return fin({ etat: 'echec', publiee: liste.version, motif: 'téléchargement interrompu (' + echecs[0] + ')' }, DELAI_ECHEC);
+              if (echecs.length) return fin({ etat: 'echec', publiee: liste.version, motif: 'téléchargement interrompu (' + echecs[0] + ')', dossier: dossier || dossierSonde }, DELAI_ECHEC);
               // 4. Si le dossier chargé par le navigateur n'a pas changé, c'est que l'extension est installée ailleurs.
               return versionDisque().then(function (apres) {
                 return fin(apres === liste.version ? { etat: 'telechargee', publiee: liste.version, dossier: dossier, changes: total } : { etat: 'hors_dossier', publiee: liste.version, dossier: dossier });
               });
             });
-          });
+          }
         });
       });
     }).catch(function (e) { discret(false); return fin({ etat: 'echec', motif: (e && e.message) || String(e) }, DELAI_ECHEC); });
