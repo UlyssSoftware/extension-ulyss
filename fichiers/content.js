@@ -157,6 +157,9 @@
   function placeVersion() {
     var h = document.getElementById('ext-ulyss-ecran-dashboard2'), slot = h && h.isConnected && h.shadowRoot ? h.shadowRoot.querySelector('.slot-ext') : null;
     if (slot) return { parent: slot, avant: null, mode: 'v2' };
+    // 16/12/2026 : écran plein page « Avis clients » de l'extension, même emplacement en haut à droite.
+    var ha = document.getElementById('ext-ulyss-ecran-avis'), slotA = ha && ha.isConnected && ha.shadowRoot ? ha.shadowRoot.querySelector('.slot-ext') : null;
+    if (slotA) return { parent: slotA, avant: null, mode: 'v2' };
     var prof = [].slice.call(document.querySelectorAll('.dropdown > a.btn')).filter(function (a) { return a.querySelector('.icon-profile') && a.offsetParent !== null; })[0];
     if (prof) return { parent: prof.parentElement, avant: prof, mode: 'haut' };
     var zone = document.querySelector('#global-sidebar .discret-scroll') || document.getElementById('global-sidebar');

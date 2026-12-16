@@ -263,6 +263,8 @@
     *{box-sizing:border-box}
     .page{position:fixed;top:0;right:0;bottom:0;background:#eef1fa;overflow:auto;z-index:900;font-family:Manrope,system-ui,-apple-system,'Segoe UI',Arial,sans-serif;color:#1f2a44;font-size:13px;padding:26px 32px 40px}
     h1{margin:0;font-size:24px;font-weight:800;color:#111a66;letter-spacing:-.01em} .sous{color:#6b7392;margin-top:4px;font-size:13px}
+    .barre-haut{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;margin:-8px 0 14px;min-height:56px}
+    .barre-haut .logo{height:51px;width:auto;display:block} .barre-haut .slot-ext{justify-self:end;display:flex;align-items:center}
     .haut{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;flex-wrap:wrap;margin-bottom:18px}
     .actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
     .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:14px}
@@ -299,8 +301,8 @@
     .photos{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0 4px}
     .ph{position:relative;width:56px;height:56px;border-radius:50%;box-shadow:0 0 0 2px #fff,0 0 0 3.5px #CAAE47;background:#24395C}
     .ph img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
-    .ph button{position:absolute;top:-4px;right:-4px;width:20px;height:20px;border-radius:50%;border:0;background:#a23b1c;color:#fff;font-size:11px;line-height:20px;padding:0;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.25);opacity:.85;transition:opacity .15s}
-    .ph:hover button,.ph button:focus{opacity:1}
+    .ph button{position:absolute;top:-7px;right:-7px;width:16px;height:16px;border:0;background:none;color:#8a94a6;font-size:12px;line-height:16px;padding:0;cursor:pointer;opacity:.75;transition:opacity .15s,color .15s}
+    .ph:hover button,.ph button:focus{opacity:1;color:#1f2a44}
     .puces{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
     .puce{background:#f1f3f8;border-radius:999px;padding:3px 4px 3px 10px;display:inline-flex;align-items:center;gap:4px}
     .puce button{background:none;border:0;color:#8a94a6;cursor:pointer;font-size:12px;padding:0 4px}
@@ -357,10 +359,12 @@
     const sb = document.getElementById('global-sidebar');
     if (sb && window.ResizeObserver) { veilleSb = new ResizeObserver(caler); veilleSb.observe(sb); }
     construire(pageEl);
+    if (window.__extUlyssPlacerVersion) window.__extUlyssPlacerVersion();
   }
   function demonter() {
     if (veilleSb) { veilleSb.disconnect(); veilleSb = null; } window.removeEventListener('resize', caler);
     if (ecran) { ecran.remove(); ecran = null; }
+    if (window.__extUlyssPlacerVersion) window.__extUlyssPlacerVersion();   // la version retourne dans l'en-tête d'Ulyss
     const e = document.getElementById(ID_RACCOURCI); if (e) e.classList.remove('active');
     if (window.__extUlyssEcranQuitte) window.__extUlyssEcranQuitte();
   }
@@ -542,7 +546,10 @@
           info));
     }
 
+    // 16/12/2026, 7 h 38 (Guillaume) : cohérence avec les autres pages : logo Ulyss au centre du haut, version de l'extension
+    // en haut à droite (badge « ext x.y.z » posé par content.js dans .slot-ext, comme sur le Dashboard V2).
     pageEl.append(
+      el('div', { class: 'barre-haut' }, el('span', {}), window.__extUlyssLogo ? el('img', { class: 'logo', src: window.__extUlyssLogo, alt: 'Ulyss' }) : el('span', {}), el('span', { class: 'slot-ext' })),
       el('div', { class: 'haut' },
         el('div', {}, el('h1', {}, 'Avis clients'), el('div', { class: 'sous' }, 'Avis Google des sociétés, rapprochés des dossiers et des équipes. Un avis reste sur l\'écran du dépôt 7 jours.')),
         el('div', { class: 'actions' }, bDepot, bLien, bRelever)),
