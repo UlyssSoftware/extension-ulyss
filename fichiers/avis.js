@@ -281,9 +281,10 @@
     .avis .mini{box-shadow:none;border:1px solid #dfe4f3;padding:6px 10px;font-size:12px}
     .lien{background:none;border:0;color:#111a66;cursor:pointer;font:600 12px Manrope,system-ui,sans-serif;padding:0;text-decoration:underline}
     .msg{flex:1;min-width:200px} .err{color:#a23b1c} .msg .lien{width:min(420px,60%);font:12px monospace;padding:4px 6px;border:1px solid #cfd6e4;border-radius:6px;margin:0 6px;text-decoration:none} .msg a{margin-left:8px;color:#111a66;font-weight:700}
-    .liste{display:grid;gap:12px}
+    .liste{display:grid;gap:14px;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+    .liste > .vide, .liste > .carte{grid-column:1/-1}
     .vide{padding:40px 20px;text-align:center;color:#6b7392;background:#fff;border-radius:16px}
-    .avis{background:#fff;border-radius:16px;padding:18px 20px;box-shadow:0 1px 3px rgba(17,26,102,.06);display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:22px}
+    .avis{background:#fff;border-radius:16px;padding:18px 20px;box-shadow:0 1px 3px rgba(17,26,102,.06);display:grid;grid-template-columns:minmax(0,1fr);gap:14px;min-width:0}
     .avis.masque{opacity:.6} .avis.vieux{background:#fbfcfe}
     .l1{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
     .soc{color:#fff;border-radius:7px;padding:2px 8px;font-weight:800;font-size:11px}
@@ -293,7 +294,13 @@
     .pastille{border-radius:999px;padding:2px 9px;font-size:11px;font-weight:700;background:#f1f3f8;color:#4a5578}
     .pastille.certain{background:#eaf5ec;color:#22693a} .pastille.probable{background:#fdf2d6;color:#8a6410} .pastille.manuel{background:#e4eefb;color:#2a5a9c} .pastille.non{background:#fdebe4;color:#a23b1c} .pastille.hors{background:#f1f3f8;color:#8a94a6}
     .pastille.arep{background:#fdebe4;color:#a23b1c} .pastille.rep{background:#eaf5ec;color:#22693a} .pastille.brou{background:#fdf2d6;color:#8a6410}
-    .cote{font-size:12px;color:#4a5578;border-left:1px solid #eef1fa;padding-left:18px} .cote a{color:#111a66;font-weight:700;text-decoration:none}
+    .cote{font-size:12px;color:#4a5578;border-top:1px solid #eef1fa;padding-top:12px} .cote a{color:#111a66;font-weight:700;text-decoration:none}
+    .gestion{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:8px} .gestion .rang{margin-top:0}
+    .photos{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0 4px}
+    .ph{position:relative;width:56px;height:56px;border-radius:50%;box-shadow:0 0 0 2px #fff,0 0 0 3.5px #CAAE47;background:#24395C}
+    .ph img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
+    .ph button{position:absolute;top:-4px;right:-4px;width:20px;height:20px;border-radius:50%;border:0;background:#a23b1c;color:#fff;font-size:11px;line-height:20px;padding:0;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.25);opacity:.85;transition:opacity .15s}
+    .ph:hover button,.ph button:focus{opacity:1}
     .puces{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
     .puce{background:#f1f3f8;border-radius:999px;padding:3px 4px 3px 10px;display:inline-flex;align-items:center;gap:4px}
     .puce button{background:none;border:0;color:#8a94a6;cursor:pointer;font-size:12px;padding:0 4px}
@@ -307,7 +314,7 @@
     .dem{width:100%;border-collapse:collapse;font-size:13px} .dem th{text-align:left;font-size:11px;font-weight:700;color:#6b7392;text-transform:uppercase;letter-spacing:.04em;padding:0 8px 8px 0} .dem td{padding:9px 8px 9px 0;border-top:1px solid #eef1fa;vertical-align:middle} .dem td a{color:#111a66;font-weight:700;text-decoration:none}
     .pastille.recu{background:#eaf5ec;color:#22693a} .pastille.attente{background:#fdf2d6;color:#8a6410} .pastille.echec{background:#fdebe4;color:#a23b1c}
     .resume{display:flex;gap:18px;flex-wrap:wrap;padding:0 0 12px;color:#4a5578} .resume b{font-size:18px;color:#111a66;margin-right:4px}
-    @media(max-width:1100px){.avis{grid-template-columns:1fr}.cote{border-left:0;padding-left:0}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+    @media(max-width:1200px){.liste{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
   `;
   function el(tag, attrs = {}, ...enfants) {
     const n = document.createElement(tag);
@@ -521,11 +528,16 @@
           el('div', { class: 'l1' }, el('span', { class: 'pastille ' + (a.niveau || '') }, NIVEAUX[a.niveau || '']),
             a.dossier ? el('a', { href: '/contracts/' + a.dossier.id, target: '_blank' }, a.dossier.ref) : '',
             a.dem ? el('span', {}, 'déménagement du ' + fr(a.dem)) : ''),
-          el('div', { class: 'puces' }, (a.equipe || []).length
-            ? a.equipe.map((m, i) => el('span', { class: 'puce' }, m.prenom, el('button', { title: 'Retirer de l\'équipe', onclick: () => envoyer({ equipe: a.equipe.filter((_, j) => j !== i) }) }, '✕')))
-            : el('span', {}, a.dossier ? 'Aucune personne trouvée au Planning.' : 'Sans équipe : affiché sans photos.')),
-          el('div', { class: 'rang' }, fRef, bRef),
-          el('div', { class: 'rang' }, fNom, bNom),
+          // 16/12/2026, 7 h 35 (Guillaume) : l'équipe en photos miniatures (fiche collaborateur d'Ulyss, silhouette sinon), le prénom au
+          // survol, et une petite croix en haut à droite de la miniature pour retirer la personne.
+          (a.equipe || []).length
+            ? el('div', { class: 'photos' }, a.equipe.map((m, i) => {
+              const img = el('img', { alt: m.prenom, src: SILHOUETTE });
+              photoFiche(m.id).then((src) => { if (src) img.src = src; });
+              return el('div', { class: 'ph', title: m.prenom }, img, el('button', { title: 'Retirer ' + m.prenom + ' de l\'équipe', 'aria-label': 'Retirer ' + m.prenom + ' de l\'équipe', onclick: () => envoyer({ equipe: a.equipe.filter((_, j) => j !== i) }) }, '✕'));
+            }))
+            : el('div', { class: 'puces' }, el('span', {}, a.dossier ? 'Aucune personne trouvée au Planning.' : 'Sans équipe : affiché sans photos.')),
+          el('div', { class: 'gestion' }, el('div', { class: 'rang' }, fRef, bRef), el('div', { class: 'rang' }, fNom, bNom)),
           el('div', { class: 'rang' }, el('button', { class: 'mini', onclick: () => envoyer({ masque: !a.masque }) }, a.masque ? 'Remettre à l\'affichage' : 'Retirer de l\'affichage')),
           info));
     }
