@@ -2450,29 +2450,64 @@
       const STE_DOMAINE = (adr) => /bardon/i.test(adr) ? 'BD' : /limousin/i.test(adr) ? 'LDL' : /fraisseix/i.test(adr) ? 'FRA' : '';
       const NOMS_STE = { FRA: 'Fraisseix Déménagements', LDL: 'Les Déménageurs Limousins', BD: 'Bardon Déménagements' };
       // Couleurs des chartes (mêmes que les logos et les modèles de mails) : fond et accent.
-      const CHARTE_STE = { FRA: { fond: '#1A2D4B', accent: '#CAAE47' }, LDL: { fond: '#002554', accent: '#DA291C', deuxTons: true }, BD: { fond: '#151E5F', accent: '#FF4A01', deuxTons: true } };
+      const CHARTE_STE = { FRA: { fond: '#1A2D4B', accent: '#CAAE47', texteAccent: '#1A2D4B' }, LDL: { fond: '#002554', accent: '#DA291C' }, BD: { fond: '#151E5F', accent: '#FF4A01' } };
       // Logos pour fond blanc : les mêmes que ceux de la signature envoyée (serveur, photos/…), 15/12/2026 16 h 25.
       const LOGOS_SIG = { FRA: 'photos/fraisseix/logo.png', LDL: 'photos/ldl/logo-signature.png', BD: 'photos/bardon/logo-marine.png' };
       const logoSig = (z) => z.logo || (LOGOS_SIG[z.societe] ? 'https://www.ulyss-software.com/extension-ulyss/' + LOGOS_SIG[z.societe] : '');
-      const nouveauMail = () => {
+      /* Nouveau mail réduit (16/12/2026, 16 h 42, Guillaume : « comme le reste du module mail, un nouveau mail en envoi doit
+         pouvoir se réduire sous la forme d'un bouton flottant en bas à droite pour naviguer dans Ulyss en parallèle »).
+         Même principe que le mail reçu réduit : la fenêtre est déplacée dans un support fixé à <html> (hors du <body> qu'Ulyss
+         remplace en naviguant), elle garde tout (champs, pièces jointes, bloc Ulyss) ; pastille « ✎ » en bas à droite.
+         Le brouillon (De, À, Cc, Cci, objet, message) est aussi mémorisé sur le poste : après un rechargement complet (F5),
+         une pastille de secours le rouvre, sans les pièces jointes (à rejoindre). */
+      let nouveauVivant = null;   // { restaurer } tant qu'une fenêtre « Nouveau mail » existe
+      const pastilleMailPresente = () => { const h = document.getElementById('ext-ulyss-mail-flottant'); return !!document.getElementById('ext-ulyss-mail-secours') || !!(h && h.shadowRoot && [...h.shadowRoot.children].some((z) => z.title === 'Rouvrir le mail')); };
+      // Pastille de secours (après F5) : rouvre le brouillon mémorisé.
+      window.__extUlyssRouvrirNouveau = () => {
+        const v = window.__extUlyssNouveauReduit.lire(); if (!v || !zone.isConnected) return false;
+        window.__extUlyssNouveauReduit.ecrire(null); nouveauMail(v); return true;
+      };
+      const nouveauMail = (brouillon) => {
+        if (nouveauVivant) { nouveauVivant.restaurer(); return; }
         const exps = (donnees.expediteurs && donnees.expediteurs.length ? donnees.expediteurs : Object.keys(donnees.boites || {}).map((adr) => ({ adresse: adr, societe: STE_DOMAINE(adr), nom: '' })))
           .map((z) => Object.assign({}, z, { nom: z.nom || NOMS_STE[z.societe] || '' }));
         const racine = zone.getRootNode() instanceof ShadowRoot ? zone.getRootNode() : document.body;
         const champ = (v, ph) => el('input', { type: 'text', value: v || '', placeholder: ph || '', style: 'width:100%;box-sizing:border-box;font:inherit;font-size:13px;padding:7px 9px;border:1px solid #cbd5e1;border-radius:8px' });
         let dernier = ''; try { dernier = localStorage.getItem('ext-ulyss-mail-nouveau-de') || ''; } catch (e) { /* */ }
-        const de = el('select', { style: 'width:100%;box-sizing:border-box;font:inherit;font-size:13px;padding:7px 9px;border:1px solid #cbd5e1;border-radius:8px;background:#fff' },
-          ...exps.map((z) => { const c = CHARTE_STE[z.societe]; return el('option', { value: z.adresse, style: c ? 'background:' + c.fond + ';color:#fff' : 'background:#fff;color:#0f172a' }, (z.societe || '—') + ' · ' + (z.nom || '') + ' — ' + z.adresse); }));
+        // Liste « De » réelle (gardée cachée : sa valeur et son événement change servent au reste de la fenêtre).
+        const de = el('select', { style: 'display:none' }, ...exps.map((z) => el('option', { value: z.adresse }, (z.societe || '—') + ' · ' + (z.nom || '') + ' — ' + z.adresse)));
         if (exps.some((z) => z.adresse === dernier)) de.value = dernier;
-        // 16/12/2026, 16 h 02 (Guillaume) : le sélecteur « De » prend les couleurs de la société de la boîte choisie
-        // (fond de la charte, liseré gauche de sa couleur d'accent, texte blanc) ; neutre si la société est inconnue.
-        const colorerDe = () => {
-          const z = exps.find((y) => y.adresse === de.value) || {}; const c = CHARTE_STE[z.societe];
-          // 16 h 35 (Guillaume) : Bardon et LDL en deux tons — marine à gauche, orange / rouge à droite — pour mieux les distinguer.
-          Object.assign(de.style, c && c.deuxTons ? { background: 'linear-gradient(90deg,' + c.fond + ' 0,' + c.fond + ' calc(100% - 40px),' + c.accent + ' calc(100% - 40px),' + c.accent + ' 100%)', color: '#fff', borderColor: c.fond, borderLeft: '1px solid ' + c.fond, paddingRight: '48px', fontWeight: '600', colorScheme: 'dark' }
-            : c ? { background: c.fond, color: '#fff', borderColor: c.fond, borderLeft: '6px solid ' + c.accent, fontWeight: '600', colorScheme: 'dark', paddingRight: '' } : { background: '#fff', color: '#0f172a', borderColor: '#cbd5e1', borderLeft: '1px solid #cbd5e1', fontWeight: '400', colorScheme: 'light', paddingRight: '' });
+        if (brouillon && exps.some((z) => z.adresse === brouillon.de)) de.value = brouillon.de;
+        /* 16/12/2026, 16 h 42 (Guillaume) : sélecteur « De » en cartouches aux couleurs des sociétés, dans la liste comme dans
+           le champ. Chaque cartouche a deux parties : à gauche, en marine, la société ; à droite, l'adresse sur la couleur
+           d'accent — orange pour Bardon, rouge pour LDL, or pour Fraisseix. Remplace la liste native, qui ne savait pas afficher
+           deux couleurs. */
+        const cartouche = (z, ouvrable) => {
+          const c = CHARTE_STE[z.societe] || { fond: '#475569', accent: '#e2e8f0', texteAccent: '#0f172a' };
+          return el('span', { style: 'display:flex;align-items:stretch;border-radius:9px;overflow:hidden;font-size:13px;line-height:1.2;min-width:0;box-shadow:0 1px 2px rgba(15,23,42,.15)' },
+            el('span', { style: 'background:' + c.fond + ';color:#fff;font-weight:700;padding:9px 13px;white-space:nowrap;display:flex;align-items:center' }, (z.societe || '—') + ' · ' + (z.nom || '')),
+            el('span', { style: 'flex:1;min-width:0;background:' + c.accent + ';color:' + (c.texteAccent || '#fff') + ';font-weight:600;padding:9px 13px;display:flex;align-items:center;gap:10px' },
+              el('span', { style: 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, z.adresse || ''),
+              ouvrable ? el('span', { style: 'font-size:11px' }, '▼') : ''));
         };
-        de.style.minWidth = '380px';   // nom de la société lisible en entier, bande de couleur comprise
-        colorerDe();
+        const choixDe = el('div', { style: 'position:relative;max-width:620px' });
+        const champDe = el('button', { type: 'button', title: 'Choisir la boîte d\'envoi', style: 'display:block;width:100%;padding:0;border:0;background:none;cursor:pointer;font:inherit;text-align:left;border-radius:9px' });
+        const listeDe = el('div', { style: 'display:none;position:absolute;left:0;right:0;top:calc(100% + 5px);z-index:20;background:#fff;border:1px solid #e2e8f0;border-radius:12px;box-shadow:0 14px 34px rgba(15,23,42,.22);padding:6px;flex-direction:column;gap:6px' });
+        const ouvrirDe = (v) => { listeDe.style.display = v ? 'flex' : 'none'; };
+        const choisirDe = (adr) => { if (adr && adr !== de.value) { de.value = adr; de.dispatchEvent(new Event('change')); } ouvrirDe(false); dessinerDe(); };
+        const dessinerDe = () => {
+          const z = exps.find((y) => y.adresse === de.value) || exps[0] || {};
+          champDe.replaceChildren(cartouche(z, true));
+          listeDe.replaceChildren(...exps.map((y) => el('button', { type: 'button', style: 'display:block;width:100%;padding:3px;border-radius:12px;cursor:pointer;font:inherit;text-align:left;background:' + (y.adresse === de.value ? '#eef2ff' : '#fff') + ';border:2px solid ' + (y.adresse === de.value ? '#111a66' : 'transparent'),
+            onclick: (e) => { e.stopPropagation(); choisirDe(y.adresse); } }, cartouche(y, false))));
+        };
+        champDe.onclick = (e) => { e.stopPropagation(); ouvrirDe(listeDe.style.display === 'none'); };
+        champDe.onkeydown = (e) => {
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const i = exps.findIndex((y) => y.adresse === de.value); const n = exps[(i + (e.key === 'ArrowDown' ? 1 : exps.length - 1)) % exps.length]; if (n) choisirDe(n.adresse); }
+          else if (e.key === 'Escape' && listeDe.style.display !== 'none') { e.preventDefault(); e.stopPropagation(); ouvrirDe(false); }
+        };
+        choixDe.append(champDe, listeDe, de);
+        dessinerDe();
         const aIn = champ('', 'adresse du destinataire'), ccIn = champ('', 'facultatif — plusieurs adresses séparées par des virgules'), cciIn = champ('', 'copie cachée, facultatif');
         let champActif = aIn;
         [aIn, ccIn, cciIn].forEach((z) => z.addEventListener('focus', () => { champActif = z; }));
@@ -2483,6 +2518,7 @@
         const objet = champ('', 'objet du mail');
         const message = el('textarea', { rows: 10, style: 'width:100%;box-sizing:border-box;font:inherit;font-size:13px;padding:8px 9px;border:1px solid #cbd5e1;border-radius:8px;resize:vertical' });
         message.value = 'Bonjour,\n\n\n\nBien cordialement,';
+        if (brouillon) { aIn.value = brouillon.a || ''; ccIn.value = brouillon.cc || ''; cciIn.value = brouillon.cci || ''; objet.value = brouillon.objet || ''; if (brouillon.message) message.value = brouillon.message; }
         const joints = joindreFichiers();
         const sig = el('div', {});
         const dessinerSig = () => {
@@ -2501,7 +2537,7 @@
               el('b', { style: 'color:#111a66;font-size:13px' }, z.nom || z.adresse || ''), z.telephone ? el('div', {}, 'Tél. ' + z.telephone) : '', el('div', { style: 'color:#1d4ed8' }, z.adresse || ''), site ? el('div', { style: 'color:#1d4ed8' }, site) : ''),
             el('span', { style: 'margin-left:auto;font-size:11.5px;color:#64748b;max-width:220px;text-align:right' }, 'Signature ajoutée sous votre texte')));
         };
-        de.addEventListener('change', () => { colorerDe(); dessinerSig(); try { localStorage.setItem('ext-ulyss-mail-nouveau-de', de.value); } catch (e) { /* */ } });
+        de.addEventListener('change', () => { dessinerSig(); try { localStorage.setItem('ext-ulyss-mail-nouveau-de', de.value); } catch (e) { /* */ } });
         dessinerSig();
         /* Mettre le mail dans Ulyss (15/12/2026, 16 h 25, Guillaume : « intégrer également l'outil d'envoi en échange client…
            dans le cas où on souhaiterait que ce mail soit rattaché à la chronologie d'un dossier »). Même bloc que Répondre : type
@@ -2527,14 +2563,47 @@
         const info = el('div', { style: 'font-size:12.5px;min-height:18px' });
         const ligne = (lib, ...c) => el('div', { style: 'display:grid;grid-template-columns:92px 1fr;gap:10px;align-items:center;margin:7px 0' }, el('span', { style: 'font-size:12.5px;font-weight:600;color:#475569' }, lib), el('div', { style: 'min-width:0' }, ...c));
         const envoyer = el('button', { type: 'button', style: 'font:inherit;font-size:13.5px;font-weight:700;padding:9px 20px;border-radius:10px;border:0;cursor:pointer;background:#111a66;color:#fff' }, 'Envoyer');
-        const fermer = () => { fond.remove(); document.removeEventListener('keydown', touches, true); };
+        let pastilleN = null, hoteN = null, reduit = false;
+        const otterPastilleN = () => { if (pastilleN) { pastilleN.remove(); pastilleN = null; } };
+        const brouillonN = () => ({ de: de.value, a: aIn.value, cc: ccIn.value, cci: cciIn.value, objet: objet.value, message: message.value, pj: joints.fichiers().length, quand: Date.now() });
+        const fermer = () => { fond.remove(); otterPastilleN(); if (hoteN) hoteN.remove(); document.removeEventListener('keydown', touches, true); nouveauVivant = null; window.__extUlyssNouveauReduit.ecrire(null); const sec = document.getElementById('ext-ulyss-nouveau-secours'); if (sec) sec.remove(); };
+        const restaurer = () => {
+          if (!reduit) return; reduit = false; otterPastilleN();
+          fond.style.display = 'flex'; document.addEventListener('keydown', touches, true);
+          window.__extUlyssNouveauReduit.ecrire(null); const sec = document.getElementById('ext-ulyss-nouveau-secours'); if (sec) sec.remove();
+        };
+        const reduire = () => {
+          if (reduit) return; reduit = true; ouvrirDe(false);
+          if (!hoteN || !hoteN.isConnected) {
+            hoteN = document.createElement('div'); hoteN.id = 'ext-ulyss-nouveau-flottant';
+            hoteN.attachShadow({ mode: 'open' }).append(el('style', {}, CSS_ECRAN));
+            document.documentElement.appendChild(hoteN);
+          }
+          if (fond.getRootNode() !== hoteN.shadowRoot) hoteN.shadowRoot.appendChild(fond);
+          fond.style.display = 'none'; document.removeEventListener('keydown', touches, true);
+          otterPastilleN();
+          let arme = false;
+          const croix = el('button', { type: 'button', title: 'Fermer ce mail (rien n\'est envoyé, ce qui a été saisi sera perdu)', style: 'border:0;background:rgba(255,255,255,.16);color:#fff;border-radius:8px;cursor:pointer;padding:3px 9px;font:inherit;font-size:12px;white-space:nowrap',
+            onclick: (e) => { e.stopPropagation(); if (!arme) { arme = true; croix.textContent = 'Fermer sans garder ?'; croix.style.background = '#b91c1c'; setTimeout(() => { arme = false; croix.textContent = '✕'; croix.style.background = 'rgba(255,255,255,.16)'; }, 4000); return; } fermer(); } }, '✕');
+          pastilleN = el('div', { title: 'Rouvrir le nouveau mail', style: 'position:fixed;right:18px;bottom:' + (pastilleMailPresente() ? 82 : 18) + 'px;z-index:2147483000;display:flex;align-items:center;gap:9px;max-width:440px;background:#111a66;color:#fff;border-radius:14px;padding:10px 12px;box-shadow:0 10px 30px rgba(15,23,42,.35);font-family:Manrope,system-ui,-apple-system,\'Segoe UI\',Arial,sans-serif;cursor:pointer',
+            onclick: () => restaurer() },
+            el('span', { style: 'font-size:16px' }, '✎'),
+            el('span', { style: 'min-width:0;display:flex;flex-direction:column' },
+              el('span', { style: 'font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, objet.value.trim() || 'Nouveau mail (sans objet)'),
+              el('span', { style: 'font-size:11.5px;opacity:.75' }, 'Nouveau mail réduit — ' + ((exps.find((y) => y.adresse === de.value) || {}).societe || de.value))),
+            croix);
+          hoteN.shadowRoot.appendChild(pastilleN);
+          window.__extUlyssNouveauReduit.ecrire(brouillonN());
+        };
+        nouveauVivant = { restaurer };
         const touches = (e) => { if (e.key === 'Escape' && !/^(INPUT|TEXTAREA|SELECT)$/.test((e.composedPath()[0] || {}).tagName || '')) { e.preventDefault(); e.stopPropagation(); fermer(); } };
-        const boite = el('div', { onclick: (e) => e.stopPropagation(), style: 'width:min(860px,94vw);max-height:92vh;overflow:auto;background:#fff;border-radius:14px;box-shadow:0 24px 60px rgba(15,23,42,.35);font-family:Manrope,system-ui,-apple-system,\'Segoe UI\',Arial,sans-serif;font-size:14px;color:#0f172a' },
+        const boite = el('div', { onclick: (e) => { e.stopPropagation(); ouvrirDe(false); }, style: 'width:min(860px,94vw);max-height:92vh;overflow:auto;background:#fff;border-radius:14px;box-shadow:0 24px 60px rgba(15,23,42,.35);font-family:Manrope,system-ui,-apple-system,\'Segoe UI\',Arial,sans-serif;font-size:14px;color:#0f172a' },
           el('div', { style: 'display:flex;align-items:center;gap:10px;padding:14px 22px 10px;border-bottom:1px solid #e2e8f0' },
             el('span', { style: 'font-size:17px' }, '✎'), el('div', { style: 'flex:1;font-size:16px;font-weight:700' }, 'Nouveau mail'),
+            el('button', { type: 'button', class: 'btn', title: 'Réduire : le mail reste prêt dans un bouton en bas à droite, vous pouvez naviguer dans Ulyss', style: 'font-size:16px;line-height:1;padding:4px 10px', onclick: reduire }, '—'),
             el('button', { type: 'button', class: 'btn', title: 'Fermer (Échap) — rien n\'est envoyé', style: 'font-size:16px;line-height:1;padding:4px 10px', onclick: fermer }, '✕')),
           el('div', { style: 'padding:10px 22px 18px' },
-            ligne('De', de), ligne('', favoris), ligne('À', completer(aIn)), ligne('Cc', completer(ccIn)), ligne('Cci', completer(cciIn)), ligne('Objet', objet),
+            ligne('De', choixDe), ligne('', favoris), ligne('À', completer(aIn)), ligne('Cc', completer(ccIn)), ligne('Cci', completer(cciIn)), ligne('Objet', objet),
             ligne('Message', message), ligne('Pièces jointes', joints.noeud), ligne('Signature', sig), ligne('Après l\'envoi', blocUlyss),
             el('div', { style: 'display:flex;align-items:center;gap:12px;margin-top:12px' }, envoyer, el('button', { type: 'button', class: 'btn', onclick: fermer }, 'Annuler'), info)));
         const fond = el('div', { style: 'position:fixed;inset:0;z-index:2147483001;background:rgba(15,23,42,.45);display:flex;align-items:center;justify-content:center', onclick: () => {} }, boite);
@@ -2585,8 +2654,8 @@
             } catch (e) { alerteU = '⚠ rien n\'est confirmé dans Ulyss : ' + e.message + ' — à ajouter à la main dans ' + dest.dossier.ref; }
           }
           fermer();
-          if (dest) { terminer(resumeN + (urlU ? ', versé dans Ulyss (' + dest.dossier.ref + ')' + (termineU ? ', échange passé en « Terminé »' : '') : '') + (alerteU ? ' · ' + alerteU : '') + (r.envoi.copie ? '' : ' · pas de copie dans « Envoyés »'), urlU, alerteU || !r.envoi.copie ? 'av' : 'ok'); return; }
-          terminer('✉ Mail envoyé depuis ' + de.value + ' à ' + r.envoi.a.join(', ') + (r.envoi.cc && r.envoi.cc.length ? ' (Cc ' + r.envoi.cc.join(', ') + ')' : '') + (r.envoi.copie ? ' · copie dans « Envoyés »' : ' · pas de copie dans « Envoyés »'), '', r.envoi.copie ? 'ok' : 'av');
+          if (dest) { terminer(resumeN + (urlU ? ', versé dans Ulyss (' + dest.dossier.ref + ')' + (termineU ? ', échange passé en « Terminé »' : '') : '') + (alerteU ? ' · ' + alerteU : '') + (r.envoi.copie ? '' : ' · pas de copie dans « Envoyés »'), urlU, alerteU || !r.envoi.copie ? 'av' : 'ok', true); return; }
+          terminer('✉ Mail envoyé depuis ' + de.value + ' à ' + r.envoi.a.join(', ') + (r.envoi.cc && r.envoi.cc.length ? ' (Cc ' + r.envoi.cc.join(', ') + ')' : '') + (r.envoi.copie ? ' · copie dans « Envoyés »' : ' · pas de copie dans « Envoyés »'), '', r.envoi.copie ? 'ok' : 'av', true);
         };
         racine.appendChild(fond);
         document.addEventListener('keydown', touches, true);
@@ -3245,14 +3314,24 @@
          quitte « À traiter ») et un bandeau dit ce qui a été fait, avec le lien Ulyss. Si un point est à vérifier, la fenêtre reste
          ouverte avec l'avertissement. */
       let bandeau = null, minuteBandeau = 0;
-      const terminer = async (texte, url, ton) => {
+      // garder : l'envoi d'un nouveau mail ne ferme pas un mail reçu ouvert ou réduit à côté (16/12/2026).
+      const terminer = async (texte, url, ton, garder) => {
         try { donnees = await serveurMails({ action: 'liste' }); } catch (e) { /* liste gardée */ }
         const coul = ton === 'av' ? ['#92400e', '#fef3c7', '#fcd34d'] : ['#166534', '#dcfce7', '#86efac'];
         bandeau = el('div', { style: 'display:flex;align-items:center;gap:8px;margin:0 0 8px;padding:8px 12px;border-radius:9px;font-size:13px;font-weight:600;color:' + coul[0] + ';background:' + coul[1] + ';border:1px solid ' + coul[2] },
           el('span', { style: 'flex:1' }, texte), url ? el('a', { href: url, target: '_blank', style: 'color:#1d4ed8;white-space:nowrap' }, 'ouvrir dans Ulyss') : '',
           el('button', { type: 'button', style: 'border:0;background:none;cursor:pointer;color:inherit;font-size:14px', onclick: () => { bandeau = null; rendre(); } }, '✕'));
         clearTimeout(minuteBandeau); minuteBandeau = setTimeout(() => { bandeau = null; rendre(); }, 15000);
-        if (modale) fermerModale(); else rendre();
+        // Envoi fait depuis une autre page d'Ulyss (nouveau mail réduit puis rouvert ailleurs) : le bandeau du tableau de bord
+        // n'est pas visible, on affiche le même message en bas à droite pendant 15 s.
+        if (!zone.isConnected) {
+          const t = document.createElement('div'); t.id = 'ext-ulyss-mail-avis-envoi';
+          t.attachShadow({ mode: 'open' }).append(el('div', { style: 'position:fixed;right:18px;bottom:18px;z-index:2147483001;max-width:520px;display:flex;gap:10px;align-items:center;padding:10px 14px;border-radius:12px;font:600 13px Manrope,system-ui,-apple-system,\'Segoe UI\',Arial,sans-serif;box-shadow:0 10px 30px rgba(15,23,42,.25);color:' + coul[0] + ';background:' + coul[1] + ';border:1px solid ' + coul[2] },
+            el('span', { style: 'flex:1' }, texte), url ? el('a', { href: url, target: '_blank', style: 'color:#1d4ed8;white-space:nowrap' }, 'ouvrir dans Ulyss') : '',
+            el('button', { type: 'button', style: 'border:0;background:none;cursor:pointer;color:inherit;font-size:14px', onclick: () => t.remove() }, '✕')));
+          document.documentElement.appendChild(t); setTimeout(() => t.remove(), 15000);
+        }
+        if (modale && !garder) fermerModale(); else rendre();
       };
       /* Réduire la fenêtre du mail (15/12/2026, 8 h 51, Guillaume : « réduire la modale… dans un coin de l'écran… aller dans d'autres
          modules, faire une action et revenir sur le mail sans perdre tout ce qu'on aura pu indiquer »). La fenêtre est déplacée dans un
@@ -3294,7 +3373,7 @@
         let arme = false;
         const fermer = el('button', { type: 'button', title: 'Fermer le mail (ce qui a été saisi sera perdu)', style: 'border:0;background:rgba(255,255,255,.16);color:#fff;border-radius:8px;cursor:pointer;padding:3px 9px;font:inherit;font-size:12px;white-space:nowrap',
           onclick: (e) => { e.stopPropagation(); if (!arme) { arme = true; fermer.textContent = 'Fermer sans garder ?'; fermer.style.background = '#b91c1c'; setTimeout(() => { arme = false; fermer.textContent = '✕'; fermer.style.background = 'rgba(255,255,255,.16)'; }, 4000); return; } ottePastille(); fermerModale(); } }, '✕');
-        pastilleMail = el('div', { title: 'Rouvrir le mail', style: 'position:fixed;right:18px;bottom:18px;z-index:2147483000;display:flex;align-items:center;gap:9px;max-width:440px;background:#111a66;color:#fff;border-radius:14px;padding:10px 12px;box-shadow:0 10px 30px rgba(15,23,42,.35);font-family:Manrope,system-ui,-apple-system,\'Segoe UI\',Arial,sans-serif;cursor:pointer', onclick: restaurerModale },
+        pastilleMail = el('div', { title: 'Rouvrir le mail', style: 'position:fixed;right:18px;bottom:' + (window.__extUlyssPastilleNouveau && window.__extUlyssPastilleNouveau() ? 82 : 18) + 'px;z-index:2147483000;display:flex;align-items:center;gap:9px;max-width:440px;background:#111a66;color:#fff;border-radius:14px;padding:10px 12px;box-shadow:0 10px 30px rgba(15,23,42,.35);font-family:Manrope,system-ui,-apple-system,\'Segoe UI\',Arial,sans-serif;cursor:pointer', onclick: restaurerModale },
           el('span', { style: 'font-size:16px' }, '📧'),
           el('span', { style: 'min-width:0;display:flex;flex-direction:column' },
             el('span', { style: 'font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, (modale.m && modale.m.objet) || '(sans objet)'),
@@ -3461,7 +3540,7 @@
         return true;
       };
       window.__extUlyssRouvrirMail = rouvrirMemorise;
-      (async () => { for (let t = 0; t < 30; t++) { if (zone.isConnected) { rouvrirMemorise(); return; } await new Promise((ok) => setTimeout(ok, 300)); } })();   // le bloc est inséré dans la page après sa construction
+      (async () => { for (let t = 0; t < 30; t++) { if (zone.isConnected) { rouvrirMemorise(); const vn = window.__extUlyssNouveauReduit.lire(); if (vn && vn.rouvrir) window.__extUlyssRouvrirNouveau(); return; } await new Promise((ok) => setTimeout(ok, 300)); } })();   // le bloc est inséré dans la page après sa construction
       return zone;
     };
     const noeud = () => memo || (memo = construire());
@@ -3884,6 +3963,41 @@
      fenêtre vivante n'existe plus, une pastille de secours est posée à la racine de la page, en bas à droite. Un clic affiche
      Dashboard V2 sans recharger, rouvre le mail, rouvre les fiches et remet les champs. */
   const CLE_REDUIT = 'ext-ulyss-mail-reduit', ID_SECOURS = 'ext-ulyss-mail-secours';
+  /* Nouveau mail réduit (16/12/2026, 16 h 42) : brouillon mémorisé et pastille de secours après un rechargement complet.
+     Les deux pastilles (mail reçu, nouveau mail) se rangent l'une au-dessus de l'autre. */
+  const CLE_NOUVEAU = 'ext-ulyss-nouveau-reduit', ID_SECOURS_N = 'ext-ulyss-nouveau-secours';
+  const lireNouveau = () => { try { const v = JSON.parse(localStorage.getItem(CLE_NOUVEAU) || 'null'); return v && Date.now() - (v.quand || 0) < 12 * 3600e3 ? v : null; } catch (e) { return null; } };
+  const ecrireNouveau = (v) => { try { if (v) localStorage.setItem(CLE_NOUVEAU, JSON.stringify(v)); else localStorage.removeItem(CLE_NOUVEAU); } catch (e) { /* stockage indisponible */ } };
+  window.__extUlyssNouveauReduit = { lire: lireNouveau, ecrire: ecrireNouveau };
+  const nouveauVisible = () => { const h = document.getElementById('ext-ulyss-nouveau-flottant'); return !!(h && h.shadowRoot && [...h.shadowRoot.children].some((z) => z.title === 'Rouvrir le nouveau mail')) || !!document.getElementById(ID_SECOURS_N); };
+  window.__extUlyssPastilleNouveau = nouveauVisible;
+  const poserSecoursNouveau = () => {
+    const v = lireNouveau(), vieux = document.getElementById(ID_SECOURS_N);
+    const vivant = (() => { const h = document.getElementById('ext-ulyss-nouveau-flottant'); return !!(h && h.isConnected); })();
+    if (!v || v.rouvrir || vivant) { if (vieux) vieux.remove(); return; }
+    if (vieux && vieux.isConnected) return;
+    const h = document.createElement('div'); h.id = ID_SECOURS_N;
+    const r = h.attachShadow({ mode: 'open' });
+    let arme = false;
+    const fermer = el('button', { type: 'button', title: 'Oublier ce nouveau mail (rien n\'est envoyé, ce qui a été saisi sera perdu)', style: 'border:0;background:rgba(255,255,255,.16);color:#fff;border-radius:8px;cursor:pointer;padding:3px 9px;font:inherit;font-size:12px;white-space:nowrap',
+      onclick: (e) => { e.stopPropagation(); if (!arme) { arme = true; fermer.textContent = 'Fermer sans garder ?'; fermer.style.background = '#b91c1c'; setTimeout(() => { arme = false; fermer.textContent = '✕'; fermer.style.background = 'rgba(255,255,255,.16)'; }, 4000); return; } ecrireNouveau(null); h.remove(); } }, '✕');
+    const mailPresent = !!document.getElementById(ID_SECOURS) || pastilleVivante();
+    r.append(el('div', { title: 'Rouvrir le nouveau mail', style: 'position:fixed;right:18px;bottom:' + (mailPresent ? 82 : 18) + 'px;z-index:2147483000;display:flex;align-items:center;gap:9px;max-width:440px;background:#111a66;color:#fff;border-radius:14px;padding:10px 12px;box-shadow:0 10px 30px rgba(15,23,42,.35);font-family:Manrope,system-ui,-apple-system,\'Segoe UI\',Arial,sans-serif;cursor:pointer',
+      onclick: () => {
+        const w = lireNouveau(); if (!w) { h.remove(); return; }
+        w.rouvrir = true; ecrireNouveau(w); h.remove();
+        setTimeout(() => { const z = lireNouveau(); if (z && z.rouvrir) { z.rouvrir = false; ecrireNouveau(z); poserSecoursNouveau(); } }, 20000);
+        if (window.__extUlyssRouvrirNouveau && window.__extUlyssRouvrirNouveau()) return;
+        if (location.hash !== ANCRE) history.pushState(history.state, '', location.pathname + location.search + ANCRE);
+        suivreAdresse();
+      } },
+      el('span', { style: 'font-size:16px' }, '✎'),
+      el('span', { style: 'min-width:0;display:flex;flex-direction:column' },
+        el('span', { style: 'font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, (v.objet || '').trim() || 'Nouveau mail (sans objet)'),
+        el('span', { style: 'font-size:11.5px;opacity:.75' }, 'Nouveau mail réduit — cliquer pour le rouvrir' + (v.pj ? ' (pièces jointes à rejoindre)' : ''))),
+      fermer));
+    document.documentElement.appendChild(h);
+  };
   const lireReduit = () => { try { const v = JSON.parse(localStorage.getItem(CLE_REDUIT) || 'null'); return v && v.id && Date.now() - (v.quand || 0) < 12 * 3600e3 ? v : null; } catch (e) { return null; } };
   const ecrireReduit = (v) => { try { if (v) localStorage.setItem(CLE_REDUIT, JSON.stringify(v)); else localStorage.removeItem(CLE_REDUIT); } catch (e) { /* stockage indisponible */ } };
   const pastilleVivante = () => { const h = document.getElementById('ext-ulyss-mail-flottant'); return !!(h && h.shadowRoot && [...h.shadowRoot.children].some((z) => z.title === 'Rouvrir le mail')); };
@@ -3897,7 +4011,7 @@
     let arme = false;
     const fermer = el('button', { type: 'button', title: 'Oublier ce mail réduit (ce qui a été saisi sera perdu)', style: 'border:0;background:rgba(255,255,255,.16);color:#fff;border-radius:8px;cursor:pointer;padding:3px 9px;font:inherit;font-size:12px;white-space:nowrap',
       onclick: (e) => { e.stopPropagation(); if (!arme) { arme = true; fermer.textContent = 'Fermer sans garder ?'; fermer.style.background = '#b91c1c'; setTimeout(() => { arme = false; fermer.textContent = '✕'; fermer.style.background = 'rgba(255,255,255,.16)'; }, 4000); return; } ecrireReduit(null); h.remove(); } }, '✕');
-    r.append(el('div', { title: 'Rouvrir le mail', style: 'position:fixed;right:18px;bottom:18px;z-index:2147483000;display:flex;align-items:center;gap:9px;max-width:440px;background:#111a66;color:#fff;border-radius:14px;padding:10px 12px;box-shadow:0 10px 30px rgba(15,23,42,.35);font-family:Manrope,system-ui,-apple-system,\'Segoe UI\',Arial,sans-serif;cursor:pointer',
+    r.append(el('div', { title: 'Rouvrir le mail', style: 'position:fixed;right:18px;bottom:' + (nouveauVisible() ? 82 : 18) + 'px;z-index:2147483000;display:flex;align-items:center;gap:9px;max-width:440px;background:#111a66;color:#fff;border-radius:14px;padding:10px 12px;box-shadow:0 10px 30px rgba(15,23,42,.35);font-family:Manrope,system-ui,-apple-system,\'Segoe UI\',Arial,sans-serif;cursor:pointer',
       onclick: () => {
         const w = lireReduit(); if (!w) { h.remove(); return; }
         w.rouvrir = true; ecrireReduit(w); h.remove();
@@ -3914,11 +4028,11 @@
       fermer));
     document.documentElement.appendChild(h);
   };
-  const poser = () => { insererEntree(); brancherLienDashboard(); remplacerAccueil(); suivreAdresse(); poserSecours(); };
+  const poser = () => { insererEntree(); brancherLienDashboard(); remplacerAccueil(); suivreAdresse(); poserSecours(); poserSecoursNouveau(); };
   document.addEventListener('turbo:load', poser);
   window.addEventListener('hashchange', suivreAdresse); window.addEventListener('popstate', suivreAdresse);
   let prevu = false;
   (window.__extUlyssSurveiller || ((f, o) => new MutationObserver(f).observe(document.documentElement, o && o.attributs ? { childList: true, subtree: true, attributes: true, attributeFilter: o.attributs } : { childList: true, subtree: true })))(() => { if (prevu) return; prevu = true; requestAnimationFrame(() => { prevu = false; insererEntree(); brancherLienDashboard(); poserSecours(); }); });
-  window.addEventListener('storage', (e) => { if (e.key === CLE_REDUIT) poserSecours(); });
+  window.addEventListener('storage', (e) => { if (e.key === CLE_REDUIT) poserSecours(); if (e.key === CLE_NOUVEAU) poserSecoursNouveau(); });
   poser();
 })();
