@@ -3124,12 +3124,21 @@
             }).catch((e) => { if (cible.dataset.mail === m.id) { corps.textContent = 'Recherche impossible : ' + e.message; corps.style.color = '#b91c1c'; } });
           }
           const estCreation = ['nouveau_dossier', 'prise_rdv'].includes(a.verdict);
+          function bulleAFaire(texte) {
+            const info = el('div', { style: 'display:none;position:absolute;top:calc(100% + 6px);left:0;z-index:30;width:340px;max-width:60vw;padding:9px 12px;border-radius:10px;background:#0f172a;color:#f8fafc;font-size:12.5px;font-weight:500;line-height:1.45;box-shadow:0 8px 24px rgba(15,23,42,.25);white-space:normal' }, texte);
+            const b = el('span', { 'aria-label': 'À faire : ' + texte, tabindex: '0', style: 'position:relative;display:inline-flex;align-items:center;gap:4px;cursor:help;font-size:11px;font-weight:700;color:#1e3a8a;background:#eff6ff;border:1px solid #bfdbfe;border-radius:999px;padding:2px 9px' }, 'À faire', el('span', { style: 'font-weight:800;opacity:.7' }, 'ⓘ'), info);
+            const voir = (v) => { info.style.display = v ? 'block' : 'none'; };
+            b.onmouseenter = () => voir(true); b.onmouseleave = () => voir(false); b.onfocus = () => voir(true); b.onblur = () => voir(false);
+            return b;
+          }
           const droite = el('div', { style: 'display:flex;flex-direction:column;gap:14px;min-width:0' },
             blocNote(m, x),
             carteA('',
-              el('div', { style: 'display:flex;align-items:center;gap:8px;margin-bottom:8px' }, pastille(x), a.societe ? el('span', { style: 'font-size:11px;font-weight:700;color:#334155;background:#f1f5f9;border-radius:999px;padding:2px 8px' }, a.societe) : ''),
-              a.resume ? el('div', { style: 'font-size:15px;font-weight:600;line-height:1.45;color:#0f172a' }, a.resume) : el('div', { style: 'font-size:13px;color:#64748b' }, 'Pas encore d\'analyse.'),
-              a.action ? el('div', { style: 'margin-top:10px;padding:9px 12px;border-radius:10px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e3a8a;font-size:13px;line-height:1.4' }, el('b', {}, 'À faire · '), a.action) : '',
+              // 16/12/2026, 10 h 41 (Guillaume) : volet de droite allégé — plus de résumé en gras ni de « Journal de l'outil » ;
+              // le « À faire » devient une petite bulle dans l'en-tête, son détail s'affiche au survol.
+              el('div', { style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap' }, pastille(x), a.societe ? el('span', { style: 'font-size:11px;font-weight:700;color:#334155;background:#f1f5f9;border-radius:999px;padding:2px 8px' }, a.societe) : '',
+                a.action ? bulleAFaire(a.action) : '',
+                !a.resume && !a.action ? el('span', { style: 'font-size:12px;color:#64748b' }, 'Pas encore d\'analyse.') : ''),
               (a.doutes || []).length ? el('div', { style: 'margin-top:8px;padding:9px 12px;border-radius:10px;background:#fffbeb;border:1px solid #fde68a;color:#92400e;font-size:13px' }, '❓ ' + a.doutes.map((q) => q.question).join(' · ')) : '',
               el('div', { style: 'display:grid;grid-template-columns:1fr 1fr;gap:12px 18px;margin-top:14px' },
                 lienFait('Dossier cité', a.reference_dossier || (x.dossier && x.dossier.ref), (z) => ouvrirDossier(a.reference_dossier || x.dossier.ref, z)),
@@ -3141,7 +3150,6 @@
                 fait('Lieux', (a.lieux || []).map((l) => l.id + ' ' + [l.code_postal, l.ville].filter(Boolean).join(' ')).join(' · '), true),
                 fait('Inventaire', (a.inventaire || []).length ? a.inventaire.length + ' ligne(s) : ' + a.inventaire.slice(0, 6).map((i) => i.quantite + ' × ' + i.designation).join(', ') + (a.inventaire.length > 6 ? '…' : '') : '', true),
                 fait('Sujet de l\'échange proposé', ech.sujet), fait('Suivi proposé', (a.suivi || []).join(', ')),
-                fait('Journal de l\'outil', x.note, true),
                 x.rangement === 'fait' ? fait('Boîte mail', 'rangé dans « ' + (x.imap_dossier === 'demarchage' ? 'Démarchage' : 'Traités Ulyss') + ' »') : x.rangement === 'a_faire' ? fait('Boîte mail', '⚠ pas encore rangé' + (x.rangement_erreur ? ' (' + x.rangement_erreur + ')' : '') + ' — nouvel essai au prochain relevé', true) : '')),
             el('div', { style: 'display:flex;flex-direction:column;gap:14px' },
               el('div', { style: 'display:flex;flex-wrap:nowrap;align-items:flex-start;gap:24px' },
