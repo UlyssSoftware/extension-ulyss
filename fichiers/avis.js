@@ -298,7 +298,9 @@
     .pastille.arep{background:#fdebe4;color:#a23b1c} .pastille.rep{background:#eaf5ec;color:#22693a} .pastille.brou{background:#fdf2d6;color:#8a6410}
     .cote{font-size:12px;color:#4a5578;border-top:1px solid #eef1fa;padding-top:12px} .cote a{color:#111a66;font-weight:700;text-decoration:none}
     .gestion{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:8px} .gestion .rang{margin-top:0}
-    .photos{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0 4px}
+    .photos{display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end;align-content:flex-start;max-width:204px;padding-top:4px}
+    .avis-haut{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:start}
+    .sans-equipe{font-size:11.5px;color:#8a94a6;text-align:right;max-width:150px;padding-top:4px}
     .ph{position:relative;width:56px;height:56px;border-radius:50%;box-shadow:0 0 0 2px #fff,0 0 0 3.5px #CAAE47;background:#24395C}
     .ph img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
     .ph button{position:absolute;top:-7px;right:-7px;width:16px;height:16px;border:0;background:none;color:#8a94a6;font-size:12px;line-height:16px;padding:0;cursor:pointer;opacity:.75;transition:opacity .15s,color .15s}
@@ -522,25 +524,26 @@
       };
       dessinerRep(false);
       const etiquetteRep = a.reponse_google ? el('span', { class: 'pastille rep' }, 'Répondu') : a.reponse && a.reponse.statut !== 'brouillon' ? el('span', { class: 'pastille ' + (a.reponse.statut === 'publiee' ? 'rep' : 'brou') }, a.reponse.statut === 'publiee' ? 'Répondu (déclaré)' : 'Copiée — à publier sur Google') : a.reponse ? el('span', { class: 'pastille brou' }, 'Brouillon') : el('span', { class: 'pastille arep' }, 'À répondre');
+      // 16/12/2026, 7 h 35 puis 7 h 57 (Guillaume) : l'équipe en photos miniatures (fiche collaborateur d'Ulyss, silhouette sinon),
+      // à DROITE du texte de l'avis ; prénom au survol ; petite croix discrète en haut à droite de la miniature pour retirer la personne.
+      const photos = (a.equipe || []).length
+        ? el('div', { class: 'photos' }, a.equipe.map((m, i) => {
+          const img = el('img', { alt: m.prenom, src: SILHOUETTE });
+          photoFiche(m.id).then((src) => { if (src) img.src = src; });
+          return el('div', { class: 'ph', title: m.prenom }, img, el('button', { title: 'Retirer ' + m.prenom + ' de l\'équipe', 'aria-label': 'Retirer ' + m.prenom + ' de l\'équipe', onclick: () => envoyer({ equipe: a.equipe.filter((_, j) => j !== i) }) }, '✕'));
+        }))
+        : el('div', { class: 'sans-equipe' }, a.dossier ? 'Aucune personne trouvée au Planning.' : 'Sans équipe : affiché sans photos.');
       return el('div', { class: 'avis' + (a.masque ? ' masque' : '') + (vieux ? ' vieux' : '') },
-        el('div', {},
+        el('div', { class: 'avis-haut' }, el('div', { style: 'min-width:0' },
           el('div', { class: 'l1' }, el('span', { class: 'soc', style: 'background:' + f.couleur }, f.nom), etoiles, el('span', { class: 'aut' }, a.auteur), el('span', { class: 'date' }, 'avis du ' + fr(a.date)), etiquetteRep,
             vieux ? el('span', { class: 'pastille hors' }, 'Plus de 7 jours') : (a.masque ? el('span', { class: 'pastille hors' }, 'Retiré de l\'affichage') : '')),
-          el('p', { class: 'txt' }, a.texte || '(note sans commentaire)'),
-          blocRep),
+          el('p', { class: 'txt' }, a.texte || '(note sans commentaire)')),
+          photos),
+        blocRep,
         el('div', { class: 'cote' },
           el('div', { class: 'l1' }, el('span', { class: 'pastille ' + (a.niveau || '') }, NIVEAUX[a.niveau || '']),
             a.dossier ? el('a', { href: '/contracts/' + a.dossier.id, target: '_blank' }, a.dossier.ref) : '',
             a.dem ? el('span', {}, 'déménagement du ' + fr(a.dem)) : ''),
-          // 16/12/2026, 7 h 35 (Guillaume) : l'équipe en photos miniatures (fiche collaborateur d'Ulyss, silhouette sinon), le prénom au
-          // survol, et une petite croix en haut à droite de la miniature pour retirer la personne.
-          (a.equipe || []).length
-            ? el('div', { class: 'photos' }, a.equipe.map((m, i) => {
-              const img = el('img', { alt: m.prenom, src: SILHOUETTE });
-              photoFiche(m.id).then((src) => { if (src) img.src = src; });
-              return el('div', { class: 'ph', title: m.prenom }, img, el('button', { title: 'Retirer ' + m.prenom + ' de l\'équipe', 'aria-label': 'Retirer ' + m.prenom + ' de l\'équipe', onclick: () => envoyer({ equipe: a.equipe.filter((_, j) => j !== i) }) }, '✕'));
-            }))
-            : el('div', { class: 'puces' }, el('span', {}, a.dossier ? 'Aucune personne trouvée au Planning.' : 'Sans équipe : affiché sans photos.')),
           el('div', { class: 'gestion' }, el('div', { class: 'rang' }, fRef, bRef), el('div', { class: 'rang' }, fNom, bNom)),
           el('div', { class: 'rang' }, el('button', { class: 'mini', onclick: () => envoyer({ masque: !a.masque }) }, a.masque ? 'Remettre à l\'affichage' : 'Retirer de l\'affichage')),
           info));
@@ -551,7 +554,7 @@
     pageEl.append(
       el('div', { class: 'barre-haut' }, el('span', {}), window.__extUlyssLogo ? el('img', { class: 'logo', src: window.__extUlyssLogo, alt: 'Ulyss' }) : el('span', {}), el('span', { class: 'slot-ext' })),
       el('div', { class: 'haut' },
-        el('div', {}, el('h1', {}, 'Avis clients'), el('div', { class: 'sous' }, 'Avis Google des sociétés, rapprochés des dossiers et des équipes. Un avis reste sur l\'écran du dépôt 7 jours.')),
+        el('div', {}, el('h1', {}, 'Avis clients')),
         el('div', { class: 'actions' }, bDepot, bLien, bRelever)),
       kpis,
       el('div', { class: 'outils' }, segVue, segSte),
