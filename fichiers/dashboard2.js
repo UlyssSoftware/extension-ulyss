@@ -2449,8 +2449,6 @@
          société de la boîte choisie (le serveur ajoute la vraie, avec le logo). Envoi par l'action « envoyer », mode « nouveau ». */
       const STE_DOMAINE = (adr) => /bardon/i.test(adr) ? 'BD' : /limousin/i.test(adr) ? 'LDL' : /fraisseix/i.test(adr) ? 'FRA' : '';
       const NOMS_STE = { FRA: 'Fraisseix Déménagements', LDL: 'Les Déménageurs Limousins', BD: 'Bardon Déménagements' };
-      // Couleurs des chartes (mêmes que les logos et les modèles de mails) : fond et accent.
-      const CHARTE_STE = { FRA: { fond: '#1A2D4B', accent: '#CAAE47', texteAccent: '#1A2D4B' }, LDL: { fond: '#002554', accent: '#DA291C' }, BD: { fond: '#151E5F', accent: '#FF4A01' } };
       // Logos pour fond blanc : les mêmes que ceux de la signature envoyée (serveur, photos/…), 15/12/2026 16 h 25.
       const LOGOS_SIG = { FRA: 'photos/fraisseix/logo.png', LDL: 'photos/ldl/logo-signature.png', BD: 'photos/bardon/logo-marine.png' };
       const logoSig = (z) => z.logo || (LOGOS_SIG[z.societe] ? 'https://www.ulyss-software.com/extension-ulyss/' + LOGOS_SIG[z.societe] : '');
@@ -2482,15 +2480,13 @@
            le champ. Chaque cartouche a deux parties : à gauche, en marine, la société ; à droite, l'adresse sur la couleur
            d'accent — orange pour Bardon, rouge pour LDL, or pour Fraisseix. Remplace la liste native, qui ne savait pas afficher
            deux couleurs. */
-        const cartouche = (z, ouvrable) => {
-          const c = CHARTE_STE[z.societe] || { fond: '#475569', accent: '#e2e8f0', texteAccent: '#0f172a' };
-          return el('span', { style: 'display:flex;align-items:stretch;border-radius:9px;overflow:hidden;font-size:13px;line-height:1.2;min-width:0;box-shadow:0 1px 2px rgba(15,23,42,.15)' },
-            el('span', { style: 'background:' + c.fond + ';color:#fff;font-weight:700;padding:9px 13px;white-space:nowrap;display:flex;align-items:center' }, (z.societe || '—') + ' · ' + (z.nom || '')),
-            el('span', { style: 'flex:1;min-width:0;background:' + c.accent + ';color:' + (c.texteAccent || '#fff') + ';font-weight:600;padding:9px 13px;display:flex;align-items:center;gap:10px' },
-              el('span', { style: 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, z.adresse || ''),
-              ouvrable ? el('span', { style: 'font-size:11px' }, '▼') : ''));
-        };
-        const choixDe = el('div', { style: 'position:relative;max-width:620px' });
+        // 16 h 58 (Guillaume) : seulement l'adresse mail, sur une couleur par société — bleu marine Fraisseix, rouge LDL,
+        // orange Bardon. Plus de sigle ni de nom de société.
+        const COUL_DE = { FRA: '#1A2D4B', LDL: '#DA291C', BD: '#FF4A01' };
+        const cartouche = (z, ouvrable) => el('span', { style: 'display:flex;align-items:center;gap:10px;border-radius:9px;padding:9px 13px;font-size:13px;font-weight:700;line-height:1.2;min-width:0;color:#fff;box-shadow:0 1px 2px rgba(15,23,42,.15);background:' + (COUL_DE[z.societe] || '#475569') },
+          el('span', { style: 'flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, z.adresse || ''),
+          ouvrable ? el('span', { style: 'font-size:11px' }, '▼') : '');
+        const choixDe = el('div', { style: 'position:relative;max-width:420px' });
         const champDe = el('button', { type: 'button', title: 'Choisir la boîte d\'envoi', style: 'display:block;width:100%;padding:0;border:0;background:none;cursor:pointer;font:inherit;text-align:left;border-radius:9px' });
         const listeDe = el('div', { style: 'display:none;position:absolute;left:0;right:0;top:calc(100% + 5px);z-index:20;background:#fff;border:1px solid #e2e8f0;border-radius:12px;box-shadow:0 14px 34px rgba(15,23,42,.22);padding:6px;flex-direction:column;gap:6px' });
         const ouvrirDe = (v) => { listeDe.style.display = v ? 'flex' : 'none'; };
@@ -2590,7 +2586,7 @@
             el('span', { style: 'font-size:16px' }, '✎'),
             el('span', { style: 'min-width:0;display:flex;flex-direction:column' },
               el('span', { style: 'font-size:13px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap' }, objet.value.trim() || 'Nouveau mail (sans objet)'),
-              el('span', { style: 'font-size:11.5px;opacity:.75' }, 'Nouveau mail réduit — ' + ((exps.find((y) => y.adresse === de.value) || {}).societe || de.value))),
+              el('span', { style: 'font-size:11.5px;opacity:.75' }, 'Nouveau mail réduit — ' + de.value)),
             croix);
           hoteN.shadowRoot.appendChild(pastilleN);
           window.__extUlyssNouveauReduit.ecrire(brouillonN());
