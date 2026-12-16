@@ -304,7 +304,7 @@
     .avis-haut{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:start}
     .sans-equipe{font-size:11.5px;color:#8a94a6}
     .ph{position:relative;width:39px;height:39px;border-radius:50%;box-shadow:0 0 0 2px #fff,0 0 0 3px #CAAE47;background:#24395C}
-    .ph img{width:100%;height:100%;border-radius:50%;object-fit:cover;display:block}
+    .ph img{width:100%;height:100%;border-radius:50%;object-fit:cover;object-position:50% 35%;display:block}   /* 16/12/2026, 8 h 15 (Guillaume) : cadrage 15 % plus haut, pour voir le haut du visage et moins la tenue */
     .ph button{position:absolute;top:-8px;right:-8px;width:14px;height:14px;border:0;background:none;color:#8a94a6;font-size:11px;line-height:14px;padding:0;cursor:pointer;opacity:.75;transition:opacity .15s,color .15s}
     .ph:hover button,.ph button:focus{opacity:1;color:#1f2a44}
     .puces{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
