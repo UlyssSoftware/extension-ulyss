@@ -193,7 +193,7 @@
       const fiches = {}, avis = [];
       for (const r of lu.fiches || []) {
         fiches[r.s] = { ok: !!r.ok, motif: r.motif || '', nb: r.nb || 0 };
-        for (const a of r.avis || []) avis.push({ s: r.s, auteur: a.auteur, note: a.note, texte: a.texte, jours: a.jours });
+        for (const a of r.avis || []) avis.push({ s: r.s, auteur: a.auteur, note: a.note, texte: a.texte, jours: a.jours, reponse: a.reponse || '' });
       }
       etat = await serveur({ action: 'relever', poste, fiches, avis }, true);
       const aFaire = Object.entries(etat.avis || {}).filter(([, a]) => !a.niveau && !a.manuel);
@@ -256,42 +256,58 @@
   // ---------------------------------------------------------------------------
   // Module
   // ---------------------------------------------------------------------------
+  // 16/12/2026 (Guillaume : « une page plein écran pour les avis, plus sympa à naviguer et chartée comme le reste des pages ») :
+  // même charte que l'Activité commerciale et le Dashboard V2 (fond #eef1fa, cartes blanches, marine #111a66, Manrope).
   const CSS = `
     :host{all:initial}
-    .voile{position:fixed;inset:0;background:rgba(15,23,42,.38);backdrop-filter:blur(2px);z-index:2147483000;display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:40px 12px;font-family:Inter,'Segoe UI',system-ui,-apple-system,Arial,sans-serif}
-    .fen{background:#fff;width:min(1040px,100%);border-radius:18px;box-shadow:0 24px 60px rgba(15,23,42,.28);color:#1f2a44;font-size:13px;overflow:hidden}
-    .tete{padding:20px 26px 14px;display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
-    .tete b{font-size:19px;font-weight:650;letter-spacing:-.2px;display:block} .tete small{display:block;color:#6b7689;font-size:12.5px;margin-top:3px}
-    .x{background:#f1f3f7;border:0;border-radius:10px;width:32px;height:32px;color:#4a5568;font-size:15px;cursor:pointer}
-    .barre{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:0 26px 14px;color:#6b7689;font-size:12px}
-    .fiche{display:inline-flex;align-items:center;gap:6px;background:#f5f7fa;border-radius:999px;padding:4px 10px}
+    *{box-sizing:border-box}
+    .page{position:fixed;top:0;right:0;bottom:0;background:#eef1fa;overflow:auto;z-index:900;font-family:Manrope,system-ui,-apple-system,'Segoe UI',Arial,sans-serif;color:#1f2a44;font-size:13px;padding:26px 32px 40px}
+    h1{margin:0;font-size:24px;font-weight:800;color:#111a66;letter-spacing:-.01em} .sous{color:#6b7392;margin-top:4px;font-size:13px}
+    .haut{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;flex-wrap:wrap;margin-bottom:18px}
+    .actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+    .kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:14px}
+    .carte{background:#fff;border-radius:16px;padding:18px 20px;box-shadow:0 1px 3px rgba(17,26,102,.06);min-width:0}
+    .kpi .t{font-size:12px;font-weight:700;color:#6b7392} .kpi .v{font-size:26px;font-weight:800;color:#111a66;margin:6px 0 2px;letter-spacing:-.02em;white-space:nowrap} .kpi .d{font-size:12px;color:#6b7392;line-height:1.4}
+    .kpi .v .et{font-size:18px;margin-left:6px}
+    .outils{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center;margin:4px 0 12px}
+    .seg{display:inline-flex;background:#fff;border-radius:12px;padding:3px;box-shadow:0 1px 2px rgba(17,26,102,.06);flex-wrap:wrap}
+    .seg button{border:0;background:none;font:600 12.5px Manrope,system-ui,sans-serif;color:#4a5578;padding:7px 12px;border-radius:9px;cursor:pointer;white-space:nowrap}
+    .seg button[aria-pressed=true]{background:#111a66;color:#fff} .seg button .n{font-weight:800;margin-left:5px;opacity:.75}
+    .barre{display:flex;gap:10px;align-items:center;flex-wrap:wrap;color:#6b7392;font-size:12px;margin-bottom:12px}
+    .fiche{display:inline-flex;align-items:center;gap:6px;background:#fff;border-radius:999px;padding:4px 10px;box-shadow:0 1px 2px rgba(17,26,102,.06)}
     .pt{width:8px;height:8px;border-radius:50%;background:#c3cad6} .pt.ok{background:#39a56b} .pt.ko{background:#d9534f}
-    .btn{border:0;border-radius:10px;padding:8px 14px;font-weight:600;cursor:pointer;font-size:12.5px;background:#1f2a44;color:#fff} .btn:disabled{opacity:.5;cursor:default}
-    .lien{background:none;border:0;color:#2d6f8a;cursor:pointer;font-size:12px;padding:0;text-decoration:underline}
-    .msg{flex:1;min-width:200px} .err{color:#c0392b} .msg .lien{width:min(420px,60%);font:12px monospace;padding:4px 6px;border:1px solid #cfd6e4;border-radius:4px;margin:0 6px} .msg a{margin-left:8px}
-    .liste{padding:0 26px 24px;max-height:70vh;overflow:auto}
-    .vide{padding:40px 0;text-align:center;color:#8a94a6}
-    .avis{border:1px solid #e6e9ef;border-radius:14px;padding:14px 16px;margin-bottom:12px;display:grid;grid-template-columns:1fr 330px;gap:18px}
-    .avis.masque{opacity:.55;background:#fafbfc} .avis.vieux{background:#fafbfc}
+    .btn{border:0;background:#111a66;color:#fff;font:700 12.5px Manrope,system-ui,sans-serif;border-radius:10px;padding:8px 14px;cursor:pointer;white-space:nowrap} .btn:disabled{opacity:.5;cursor:default}
+    .mini{border:0;background:#fff;border-radius:10px;padding:8px 12px;font:600 12.5px Manrope,system-ui,sans-serif;cursor:pointer;color:#1f2a44;white-space:nowrap;box-shadow:0 1px 2px rgba(17,26,102,.08)} .mini:disabled{opacity:.5}
+    .avis .mini{box-shadow:none;border:1px solid #dfe4f3;padding:6px 10px;font-size:12px}
+    .lien{background:none;border:0;color:#111a66;cursor:pointer;font:600 12px Manrope,system-ui,sans-serif;padding:0;text-decoration:underline}
+    .msg{flex:1;min-width:200px} .err{color:#a23b1c} .msg .lien{width:min(420px,60%);font:12px monospace;padding:4px 6px;border:1px solid #cfd6e4;border-radius:6px;margin:0 6px;text-decoration:none} .msg a{margin-left:8px;color:#111a66;font-weight:700}
+    .liste{display:grid;gap:12px}
+    .vide{padding:40px 20px;text-align:center;color:#6b7392;background:#fff;border-radius:16px}
+    .avis{background:#fff;border-radius:16px;padding:18px 20px;box-shadow:0 1px 3px rgba(17,26,102,.06);display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:22px}
+    .avis.masque{opacity:.6} .avis.vieux{background:#fbfcfe}
     .l1{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
-    .soc{color:#fff;border-radius:7px;padding:2px 8px;font-weight:650;font-size:11.5px}
-    .et{color:#e0a62a;letter-spacing:1px;font-size:14px} .et i{color:#d5dae3;font-style:normal}
-    .aut{font-weight:650} .date{color:#8a94a6;font-size:12px}
-    .txt{margin:8px 0 0;color:#3d4759;line-height:1.5}
-    .pastille{border-radius:999px;padding:2px 9px;font-size:11px;font-weight:600;background:#eef1f5;color:#566074}
-    .pastille.certain{background:#e3f4ea;color:#23774a} .pastille.probable{background:#fdf2d6;color:#8a6410} .pastille.manuel{background:#e4eefb;color:#2a5a9c} .pastille.non{background:#fbe6e4;color:#a3362c} .pastille.hors{background:#eef1f5;color:#8a94a6}
-    .cote{font-size:12px;color:#566074} .cote a{color:#2d6f8a;font-weight:600}
+    .soc{color:#fff;border-radius:7px;padding:2px 8px;font-weight:800;font-size:11px}
+    .et{color:#e0a62a;letter-spacing:1px;font-size:15px} .et i{color:#d5dae3;font-style:normal}
+    .aut{font-weight:800;color:#111a66} .date{color:#6b7392;font-size:12px}
+    .txt{margin:10px 0 0;color:#2f3a55;line-height:1.55;font-size:13.5px;white-space:pre-line}
+    .pastille{border-radius:999px;padding:2px 9px;font-size:11px;font-weight:700;background:#f1f3f8;color:#4a5578}
+    .pastille.certain{background:#eaf5ec;color:#22693a} .pastille.probable{background:#fdf2d6;color:#8a6410} .pastille.manuel{background:#e4eefb;color:#2a5a9c} .pastille.non{background:#fdebe4;color:#a23b1c} .pastille.hors{background:#f1f3f8;color:#8a94a6}
+    .pastille.arep{background:#fdebe4;color:#a23b1c} .pastille.rep{background:#eaf5ec;color:#22693a} .pastille.brou{background:#fdf2d6;color:#8a6410}
+    .cote{font-size:12px;color:#4a5578;border-left:1px solid #eef1fa;padding-left:18px} .cote a{color:#111a66;font-weight:700;text-decoration:none}
     .puces{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
-    .puce{background:#f1f3f7;border-radius:999px;padding:3px 4px 3px 10px;display:inline-flex;align-items:center;gap:4px}
+    .puce{background:#f1f3f8;border-radius:999px;padding:3px 4px 3px 10px;display:inline-flex;align-items:center;gap:4px}
     .puce button{background:none;border:0;color:#8a94a6;cursor:pointer;font-size:12px;padding:0 4px}
-    .rang{display:flex;gap:6px;margin-top:6px} .rang input{flex:1;min-width:0;border:1px solid #d5dae3;border-radius:8px;padding:6px 8px;font-size:12px;color:#1f2a44}
-    .mini{border:1px solid #d5dae3;background:#fff;border-radius:8px;padding:6px 10px;font-size:12px;cursor:pointer;color:#1f2a44;white-space:nowrap} .mini:disabled{opacity:.5}
-    .info{font-size:11.5px;color:#8a94a6;margin-top:6px;min-height:14px} .info.err{color:#c0392b}
-    .dem{width:100%;border-collapse:collapse;font-size:12.5px} .dem th{text-align:left;font-size:11px;color:#8a94a6;font-weight:650;text-transform:uppercase;letter-spacing:.04em;padding:8px 10px;border-bottom:1px solid #e6e9ef}
-    .dem td{padding:9px 10px;border-bottom:1px solid #f0f2f6;vertical-align:middle} .dem td a{color:#2d6f8a;font-weight:600}
-    .pastille.recu{background:#e3f4ea;color:#23774a} .pastille.attente{background:#fdf2d6;color:#8a6410} .pastille.echec{background:#fbe6e4;color:#a3362c}
-    .resume{display:flex;gap:18px;flex-wrap:wrap;padding:4px 0 12px;color:#566074} .resume b{font-size:18px;color:#1f2a44;margin-right:4px}
-    @media(max-width:900px){.avis{grid-template-columns:1fr}}
+    .rang{display:flex;gap:6px;margin-top:6px} .rang input{flex:1;min-width:0;border:1px solid #dfe4f3;border-radius:8px;padding:6px 8px;font:12px Manrope,system-ui,sans-serif;color:#1f2a44}
+    .info{font-size:11.5px;color:#8a94a6;margin-top:6px;min-height:14px} .info.err{color:#a23b1c}
+    .rep-bloc{margin-top:14px;border-top:1px solid #eef1fa;padding-top:12px}
+    .rep-g{background:#f6f8fd;border-left:3px solid #111a66;border-radius:8px;padding:10px 12px;color:#2f3a55;line-height:1.5;white-space:pre-line;margin-top:6px}
+    .rep-t{font-size:11px;font-weight:800;color:#6b7392;text-transform:uppercase;letter-spacing:.05em}
+    textarea.rep{width:100%;min-height:120px;border:1px solid #dfe4f3;border-radius:10px;padding:10px 12px;font:13px/1.5 Manrope,system-ui,sans-serif;color:#1f2a44;resize:vertical;margin-top:6px}
+    .rep-act{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center}
+    .dem{width:100%;border-collapse:collapse;font-size:13px} .dem th{text-align:left;font-size:11px;font-weight:700;color:#6b7392;text-transform:uppercase;letter-spacing:.04em;padding:0 8px 8px 0} .dem td{padding:9px 8px 9px 0;border-top:1px solid #eef1fa;vertical-align:middle} .dem td a{color:#111a66;font-weight:700;text-decoration:none}
+    .pastille.recu{background:#eaf5ec;color:#22693a} .pastille.attente{background:#fdf2d6;color:#8a6410} .pastille.echec{background:#fdebe4;color:#a23b1c}
+    .resume{display:flex;gap:18px;flex-wrap:wrap;padding:0 0 12px;color:#4a5578} .resume b{font-size:18px;color:#111a66;margin-right:4px}
+    @media(max-width:1100px){.avis{grid-template-columns:1fr}.cote{border-left:0;padding-left:0}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
   `;
   function el(tag, attrs = {}, ...enfants) {
     const n = document.createElement(tag);
@@ -304,16 +320,54 @@
     return n;
   }
 
-  let ouvert = null;
-  function ouvrir() {
-    if (ouvert && ouvert.isConnected) return;
-    const hote = el('div'); ouvert = hote;
-    document.body.append(hote);
-    const racine = hote.attachShadow({ mode: 'open' });
-    racine.append(el('style', {}, CSS));
-    const fermer = () => hote.remove();
-    let etat = null, tout = false;
-    const zoneFiches = el('span', {}), msg = el('span', { class: 'msg' }), liste = el('div', { class: 'liste' });
+  /* Brouillon de réponse proposé (16/12/2026, Guillaume : « répondre directement aux avis depuis le module »). Modèles par
+     note, au nom de la société, sans nommer les déménageurs (réponse publique) ; à relire et ajuster avant publication. */
+  function reponseProposee(a) {
+    const f = TOUTES.find((x) => x.s === a.s) || { nom: 'notre entreprise' };
+    const prenom = String(a.auteur || '').split(' ')[0];
+    const bonjour = 'Bonjour' + (prenom && /^[A-ZÀ-Ý][a-zà-ÿ'-]+$/.test(prenom) ? ' ' + prenom : '') + ',';
+    if (a.note >= 5) return bonjour + '\n\nMerci beaucoup pour ce très bel avis et pour votre confiance. Toute l\'équipe est ravie que votre déménagement se soit bien passé, et nous transmettons vos compliments aux déménageurs qui sont intervenus chez vous.\n\nAu plaisir de vous accompagner à nouveau.\n\nL\'équipe ' + f.nom;
+    if (a.note === 4) return bonjour + '\n\nMerci pour votre avis et pour votre confiance. Nous sommes heureux que votre déménagement se soit bien déroulé. Vos remarques nous aident à progresser : n\'hésitez pas à nous dire ce qui aurait mérité vos cinq étoiles.\n\nAu plaisir de vous accompagner à nouveau.\n\nL\'équipe ' + f.nom;
+    return bonjour + '\n\nMerci d\'avoir pris le temps de nous faire part de votre expérience. Nous sommes sincèrement désolés que notre prestation n\'ait pas été à la hauteur de vos attentes. Nous souhaitons comprendre ce qui s\'est passé et trouver une solution avec vous : pourriez-vous contacter directement notre agence ?\n\nL\'équipe ' + f.nom;
+  }
+  const aRepondre = (a) => !a.reponse_google && !(a.reponse && a.reponse.statut === 'publiee');
+
+  /* Écran plein page (16/12/2026) : remplace la fenêtre. Adresse #avis-clients, comme #activite-commerciale. */
+  const ID_ECRAN = 'ext-ulyss-ecran-avis', ANCRE = '#avis-clients';
+  let ecran = null, veilleSb = null;
+  function caler() {
+    if (!ecran) return;
+    const sb = document.getElementById('global-sidebar'), z = ecran.shadowRoot.querySelector('.page');
+    if (z) z.style.left = (sb ? Math.round(sb.getBoundingClientRect().right) : 0) + 'px';
+  }
+  function monter() {
+    if (ecran && ecran.isConnected) return;
+    ecran = el('div', { id: ID_ECRAN }); document.body.append(ecran);
+    const racine = ecran.attachShadow({ mode: 'open' });
+    const pageEl = el('div', { class: 'page', role: 'main', 'aria-label': 'Avis clients' });
+    racine.append(el('style', {}, CSS), pageEl);
+    caler(); window.addEventListener('resize', caler);
+    const sb = document.getElementById('global-sidebar');
+    if (sb && window.ResizeObserver) { veilleSb = new ResizeObserver(caler); veilleSb.observe(sb); }
+    construire(pageEl);
+  }
+  function demonter() {
+    if (veilleSb) { veilleSb.disconnect(); veilleSb = null; } window.removeEventListener('resize', caler);
+    if (ecran) { ecran.remove(); ecran = null; }
+    const e = document.getElementById(ID_RACCOURCI); if (e) e.classList.remove('active');
+    if (window.__extUlyssEcranQuitte) window.__extUlyssEcranQuitte();
+  }
+  function suivreAdresse() {
+    if (location.hash === ANCRE) { monter(); const e = document.getElementById(ID_RACCOURCI); if (window.__extUlyssEcranActif) window.__extUlyssEcranActif(e, 'Ulyss - Avis clients'); else if (e) e.classList.add('active'); }
+    else if (ecran) demonter();
+  }
+  function ouvrir() { if (location.hash !== ANCRE) history.pushState(history.state, '', location.pathname + location.search + ANCRE); suivreAdresse(); }
+
+  function construire(pageEl) {
+    let etat = null, vue = 'semaine', ste = '';
+    const zoneFiches = el('span', { class: 'barre', style: 'margin:0' }), msg = el('span', { class: 'msg' }), liste = el('div', { class: 'liste' });
+    const kpis = el('div', { class: 'kpis' }), segVue = el('div', { class: 'seg' }), segSte = el('div', { class: 'seg' });
+    function dire(t, erreur) { msg.textContent = t || ''; msg.className = 'msg' + (erreur ? ' err' : ''); }
     const bRelever = el('button', { class: 'btn', onclick: async () => {
       bRelever.disabled = true; dire('Relevé en cours…');
       try {
@@ -322,34 +376,7 @@
         else { etat = r; dire(''); dessiner(); }
       } catch (e) { dire(e.message, true); }
       bRelever.disabled = false;
-    } }, 'Relever maintenant');
-    const bTout = el('button', { class: 'lien', onclick: () => { tout = !tout; dessiner(); } }, '');
-    // 29/11/2026, 19 h 15 (Guillaume) : historique des demandes d'avis envoyées et leur statut (avis reçu ou non).
-    let vueDemandes = false;
-    const bDemandes = el('button', { class: 'mini', title: 'Demandes d\'avis envoyées aux clients et réponses reçues sur Google', onclick: () => { vueDemandes = !vueDemandes; bDemandes.textContent = vueDemandes ? 'Revenir aux avis' : 'Demandes envoyées'; if (vueDemandes) demandes(); else if (etat) dessiner(); } }, 'Demandes envoyées');
-    async function demandes() {
-      liste.replaceChildren(el('div', { class: 'vide' }, 'Lecture des demandes envoyées…'));
-      let r; try { r = await serveur({ action: 'demandes' }); } catch (e) { liste.replaceChildren(el('div', { class: 'vide err' }, 'Historique indisponible : ' + e.message)); return; }
-      if (!vueDemandes) return;
-      const d = r.demandes || [];
-      if (!d.length) { liste.replaceChildren(el('div', { class: 'vide' }, 'Aucune demande d\'avis envoyée pour le moment.')); return; }
-      const recus = d.filter((x) => x.statut === 'repondu').length, envoyees = d.filter((x) => x.statut !== 'echec').length;
-      const jour = (iso) => fr(String(iso).slice(0, 10));
-      const statut = (x) => x.statut === 'repondu'
-        ? el('span', { class: 'pastille recu', title: 'Avis Google relevé et rattaché à ce dossier' + (x.avis.niveau === 'probable' ? ' (rapprochement probable)' : '') }, 'Avis reçu ' + '★'.repeat(x.avis.note || 0) + ' le ' + fr(x.avis.date))
-        : x.statut === 'attente' ? el('span', { class: 'pastille attente' }, 'Pas encore d\'avis' + (x.jours !== null ? ' · envoyée il y a ' + x.jours + ' j' : ''))
-        : el('span', { class: 'pastille echec' }, 'Échec de l\'envoi');
-      liste.replaceChildren(
-        el('div', { class: 'resume' }, el('span', {}, el('b', {}, String(envoyees)), 'demande' + (envoyees > 1 ? 's' : '') + ' envoyée' + (envoyees > 1 ? 's' : '')), el('span', {}, el('b', {}, String(recus)), 'avis reçu' + (recus > 1 ? 's' : '')), envoyees ? el('span', {}, el('b', {}, Math.round(recus / envoyees * 100) + ' %'), 'de réponse') : ''),
-        el('table', { class: 'dem' }, el('thead', {}, el('tr', {}, ['Envoyée le', 'Dossier', 'Client', 'Statut', 'Envois'].map((t) => el('th', {}, t)))),
-          el('tbody', {}, d.map((x) => el('tr', {},
-            el('td', {}, x.premier ? jour(x.premier) : jour(x.dernier)),
-            el('td', {}, x.dossier_id ? el('a', { href: '/contracts/' + x.dossier_id, target: '_blank' }, x.ref) : x.ref),
-            el('td', {}, x.client || '—'),
-            el('td', {}, statut(x)),
-            el('td', { title: x.echecs ? x.echecs + ' échec(s) d\'envoi' : '' }, String(x.envois) + (x.envois > 1 ? ' (renvoyée)' : '')))))),
-        el('div', { class: 'info' }, 'Un avis compte comme reçu quand il a été relevé sur Google et rattaché au dossier (automatiquement ou à la main, depuis la liste des avis). Un client qui signe son avis d\'un autre nom reste « Pas encore d\'avis » tant qu\'on ne rattache pas son avis au dossier.'));
-    }
+    } }, '↻ Relever maintenant');
     const bDepot = el('button', { class: 'mini', title: 'La bande verticale prévue pour l\'écran du dépôt, avec les avis et les équipes du moment', onclick: () => { if (etat) apercuDepot(etat); } }, 'Aperçu écran dépôt');
     const bLien = el('button', { class: 'mini', title: 'Adresse de la page à donner au logiciel de l\'écran du dépôt (TV) ; dépose aussi les photos des équipes affichées', onclick: async () => {
       bLien.disabled = true; dire('Préparation du lien de l\'écran…');
@@ -362,25 +389,60 @@
       } catch (e) { dire('Lien indisponible : ' + e.message, true); }
       bLien.disabled = false;
     } }, 'Lien écran dépôt');
-    function dire(t, erreur) { msg.textContent = t || ''; msg.className = 'msg' + (erreur ? ' err' : ''); }
+
+    async function demandes() {
+      liste.replaceChildren(el('div', { class: 'vide' }, 'Lecture des demandes envoyées…'));
+      let r; try { r = await serveur({ action: 'demandes' }); } catch (e) { liste.replaceChildren(el('div', { class: 'vide err' }, 'Historique indisponible : ' + e.message)); return; }
+      if (vue !== 'demandes') return;
+      const d = (r.demandes || []).filter((x) => !ste || (String(x.ref || '').match(/^DGT[CD]([A-Z])/) || [])[1] === ste);
+      if (!d.length) { liste.replaceChildren(el('div', { class: 'vide' }, 'Aucune demande d\'avis envoyée pour le moment.')); return; }
+      const recus = d.filter((x) => x.statut === 'repondu').length, envoyees = d.filter((x) => x.statut !== 'echec').length;
+      const jour = (iso) => fr(String(iso).slice(0, 10));
+      const statut = (x) => x.statut === 'repondu'
+        ? el('span', { class: 'pastille recu', title: 'Avis Google relevé et rattaché à ce dossier' + (x.avis.niveau === 'probable' ? ' (rapprochement probable)' : '') }, 'Avis reçu ' + '★'.repeat(x.avis.note || 0) + ' le ' + fr(x.avis.date))
+        : x.statut === 'attente' ? el('span', { class: 'pastille attente' }, 'Pas encore d\'avis' + (x.jours !== null ? ' · envoyée il y a ' + x.jours + ' j' : ''))
+        : el('span', { class: 'pastille echec' }, 'Échec de l\'envoi');
+      liste.replaceChildren(el('div', { class: 'carte' },
+        el('div', { class: 'resume' }, el('span', {}, el('b', {}, String(envoyees)), 'demande' + (envoyees > 1 ? 's' : '') + ' envoyée' + (envoyees > 1 ? 's' : '')), el('span', {}, el('b', {}, String(recus)), 'avis reçu' + (recus > 1 ? 's' : '')), envoyees ? el('span', {}, el('b', {}, Math.round(recus / envoyees * 100) + ' %'), 'de réponse') : ''),
+        el('table', { class: 'dem' }, el('thead', {}, el('tr', {}, ['Envoyée le', 'Dossier', 'Client', 'Statut', 'Envois'].map((t) => el('th', {}, t)))),
+          el('tbody', {}, d.map((x) => el('tr', {},
+            el('td', {}, x.premier ? jour(x.premier) : jour(x.dernier)),
+            el('td', {}, x.dossier_id ? el('a', { href: '/contracts/' + x.dossier_id, target: '_blank' }, x.ref) : x.ref),
+            el('td', {}, x.client || '—'),
+            el('td', {}, statut(x)),
+            el('td', { title: x.echecs ? x.echecs + ' échec(s) d\'envoi' : '' }, String(x.envois) + (x.envois > 1 ? ' (renvoyée)' : '')))))),
+        el('div', { class: 'info' }, 'Un avis compte comme reçu quand il a été relevé sur Google et rattaché au dossier (automatiquement ou à la main). Un client qui signe son avis d\'un autre nom reste « Pas encore d\'avis » tant qu\'on ne rattache pas son avis au dossier.')));
+    }
 
     function dessiner() {
-      if (vueDemandes) return;
+      if (!etat) return;
       const fiches = (etat.releve && etat.releve.fiches) || {};
       zoneFiches.replaceChildren(...FICHES.map((f) => {
         const e = fiches[f.s];
         return el('span', { class: 'fiche', title: e ? (e.ok ? 'Lu le ' + new Date(e.quand * 1000).toLocaleString('fr-FR') : 'Échec : ' + e.motif) : 'Jamais relevé' }, el('span', { class: 'pt' + (e ? (e.ok ? ' ok' : ' ko') : '') }), f.nom);
       }));
       const limite = plus(etat.aujourdhui, -(JOURS_AFFICHES - 1));
-      const lignes = Object.entries(etat.avis || {}).filter(([, a]) => SUIVIES.includes(a.s));
-      const recents = lignes.filter(([, a]) => a.date >= limite), anciens = lignes.length - recents.length;
-      bTout.textContent = anciens ? (tout ? 'Masquer les avis de plus de 7 jours' : `Voir aussi les ${anciens} avis de plus de 7 jours (sortis de l'affichage)`) : '';
-      const montres = tout ? lignes : recents;
-      liste.replaceChildren(...(montres.length ? montres.map(([id, a]) => carte(id, a, a.date < limite)) : [el('div', { class: 'vide' }, lignes.length ? 'Aucun avis de moins de 7 jours : la bande du dépôt est vide.' : 'Aucun avis relevé pour le moment.')]));
+      const tous = Object.entries(etat.avis || {}).filter(([, a]) => SUIVIES.includes(a.s) && (!ste || a.s === ste)).sort(([, u], [, v]) => String(v.date).localeCompare(String(u.date)));
+      const semaine = tous.filter(([, a]) => a.date >= limite);
+      const notes = tous.map(([, a]) => a.note), moy = notes.length ? notes.reduce((t, n) => t + n, 0) / notes.length : 0;
+      const nArep = tous.filter(([, a]) => aRepondre(a)).length, nNeg = tous.filter(([, a]) => a.note <= 3).length;
+      const kpi = (t, v, d) => el('div', { class: 'carte kpi' }, el('div', { class: 't' }, t), el('div', { class: 'v' }, v), el('div', { class: 'd' }, d));
+      kpis.replaceChildren(
+        kpi('Note moyenne', [notes.length ? moy.toFixed(1).replace('.', ',') : '—', el('span', { class: 'et' }, '★')], notes.length + ' avis relevés sur 30 jours'),
+        kpi('Cette semaine', String(semaine.length), 'avis de moins de 7 jours, sur l\'écran du dépôt s\'ils ne sont pas retirés'),
+        kpi('À répondre', String(nArep), nArep ? 'avis sans réponse de l\'entreprise sur Google' : 'tous les avis ont une réponse'),
+        kpi('3 étoiles ou moins', String(nNeg), nNeg ? 'à traiter en priorité' : 'aucun avis négatif sur 30 jours'));
+      const VUES = [['semaine', 'Cette semaine', semaine.length], ['repondre', 'À répondre', nArep], ['tout', 'Tous (30 jours)', tous.length], ['retires', 'Retirés de l\'écran', tous.filter(([, a]) => a.masque).length], ['demandes', 'Demandes envoyées', null]];
+      segVue.replaceChildren(...VUES.map(([k, t, n]) => el('button', { 'aria-pressed': String(vue === k), onclick: () => { vue = k; dessiner(); } }, t, n !== null ? el('span', { class: 'n' }, String(n)) : '')));
+      segSte.replaceChildren(...[['', 'Toutes']].concat(FICHES.map((f) => [f.s, { F: 'Fraisseix', L: 'LDL', B: 'Bardon' }[f.s] || f.nom])).map(([k, t]) => el('button', { 'aria-pressed': String(ste === k), onclick: () => { ste = k; dessiner(); } }, t)));
+      if (vue === 'demandes') { demandes(); return; }
+      const montres = vue === 'semaine' ? semaine : vue === 'repondre' ? tous.filter(([, a]) => aRepondre(a)) : vue === 'retires' ? tous.filter(([, a]) => a.masque) : tous;
+      liste.replaceChildren(...(montres.length ? montres.map(([id, a]) => carte(id, a, a.date < limite))
+        : [el('div', { class: 'vide' }, vue === 'semaine' ? (tous.length ? 'Aucun avis de moins de 7 jours : la bande du dépôt est vide.' : 'Aucun avis relevé pour le moment.') : vue === 'repondre' ? 'Aucun avis en attente de réponse. 👍' : 'Aucun avis.')]));
     }
 
     function carte(id, a, vieux) {
-      const f = FICHES.find((x) => x.s === a.s) || { nom: a.s, couleur: '#566074' };
+      const f = FICHES.find((x) => x.s === a.s) || { nom: a.s, couleur: '#566074', url: '' };
       const info = el('div', { class: 'info' });
       const noter = (t, erreur) => { info.textContent = t || ''; info.className = 'info' + (erreur ? ' err' : ''); };
       const envoyer = async (donnees, texte) => {
@@ -391,10 +453,8 @@
       const fRef = el('input', { placeholder: 'N° de dossier (DGTDF2611-087)', value: '' });
       const bRef = el('button', { class: 'mini', onclick: async () => {
         bRef.disabled = true; noter('Lecture du dossier et du Planning…');
-        try {
-          const r = await rattacher(fRef.value);
-          await envoyer({ dossier: r.dossier, dem: r.dem, equipe: r.equipe }, 'Enregistrement…');
-        } catch (e) { noter(e.message, true); bRef.disabled = false; }
+        try { const r = await rattacher(fRef.value); await envoyer({ dossier: r.dossier, dem: r.dem, equipe: r.equipe }, 'Enregistrement…'); }
+        catch (e) { noter(e.message, true); bRef.disabled = false; }
       } }, 'Rattacher');
       const fNom = el('input', { placeholder: 'Ajouter une personne (nom dans Ulyss)' });
       const bNom = el('button', { class: 'mini', onclick: async () => {
@@ -406,11 +466,36 @@
         envoyer({ equipe: [...(a.equipe || []), c] });
       } }, 'Ajouter');
       const etoiles = el('span', { class: 'et' }, '★'.repeat(a.note), el('i', {}, '★'.repeat(5 - a.note)));
+
+      // Réponse (16/12/2026) : publiée sur Google (lue au relevé) ; sinon brouillon proposé, à copier sur la fiche Google.
+      const blocRep = el('div', { class: 'rep-bloc' });
+      const dessinerRep = (ouvert) => {
+        const r = a.reponse || null;
+        if (a.reponse_google) { blocRep.replaceChildren(el('div', { class: 'rep-t' }, 'Réponse publiée sur Google'), el('div', { class: 'rep-g' }, a.reponse_google)); return; }
+        if (!ouvert && !r) { blocRep.replaceChildren(el('div', { class: 'rep-act' }, el('button', { class: 'btn', onclick: () => dessinerRep(true) }, '✎ Répondre'), el('span', { class: 'info', style: 'margin:0' }, 'Pas encore de réponse de l\'entreprise sur Google.'))); return; }
+        const zone = el('textarea', { class: 'rep' }); zone.value = r ? r.texte : reponseProposee(a);
+        const statut = r ? (r.statut === 'publiee' ? 'Marquée publiée — elle sera confirmée au prochain relevé' : r.statut === 'copiee' ? 'Copiée vers Google le ' + new Date(r.le * 1000).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) + ' — à coller et publier sur la fiche' : 'Brouillon enregistré') : 'Réponse proposée : relisez-la et ajustez-la avant de la publier.';
+        const garder = (st) => envoyer({ reponse: { texte: zone.value, statut: st } }, 'Enregistrement de la réponse…');
+        blocRep.replaceChildren(el('div', { class: 'rep-t' }, 'Votre réponse'), zone,
+          el('div', { class: 'rep-act' },
+            el('button', { class: 'btn', title: 'Copie le texte, ouvre la fiche Google de la société dans un nouvel onglet : cliquez « Répondre » sous cet avis, collez, publiez.', onclick: async () => {
+              try { await navigator.clipboard.writeText(zone.value); } catch (e) { zone.select(); document.execCommand('copy'); }
+              if (f.url) window.open(f.url, '_blank', 'noopener');
+              garder('copiee');
+            } }, 'Copier et ouvrir Google'),
+            el('button', { class: 'mini', onclick: () => garder('brouillon') }, 'Enregistrer le brouillon'),
+            el('button', { class: 'mini', title: 'Déjà publiée sur Google ; le prochain relevé la confirmera', onclick: () => garder('publiee') }, 'Marquer publiée'),
+            r ? '' : el('button', { class: 'lien', onclick: () => dessinerRep(false) }, 'Annuler')),
+          el('div', { class: 'info' }, statut));
+      };
+      dessinerRep(false);
+      const etiquetteRep = a.reponse_google ? el('span', { class: 'pastille rep' }, 'Répondu') : a.reponse && a.reponse.statut !== 'brouillon' ? el('span', { class: 'pastille ' + (a.reponse.statut === 'publiee' ? 'rep' : 'brou') }, a.reponse.statut === 'publiee' ? 'Répondu (déclaré)' : 'Copiée — à publier sur Google') : a.reponse ? el('span', { class: 'pastille brou' }, 'Brouillon') : el('span', { class: 'pastille arep' }, 'À répondre');
       return el('div', { class: 'avis' + (a.masque ? ' masque' : '') + (vieux ? ' vieux' : '') },
         el('div', {},
-          el('div', { class: 'l1' }, el('span', { class: 'soc', style: 'background:' + f.couleur }, f.nom), etoiles, el('span', { class: 'aut' }, a.auteur), el('span', { class: 'date' }, 'avis du ' + fr(a.date)),
+          el('div', { class: 'l1' }, el('span', { class: 'soc', style: 'background:' + f.couleur }, f.nom), etoiles, el('span', { class: 'aut' }, a.auteur), el('span', { class: 'date' }, 'avis du ' + fr(a.date)), etiquetteRep,
             vieux ? el('span', { class: 'pastille hors' }, 'Plus de 7 jours') : (a.masque ? el('span', { class: 'pastille hors' }, 'Retiré de l\'affichage') : '')),
-          el('p', { class: 'txt' }, a.texte || '(note sans commentaire)')),
+          el('p', { class: 'txt' }, a.texte || '(note sans commentaire)'),
+          blocRep),
         el('div', { class: 'cote' },
           el('div', { class: 'l1' }, el('span', { class: 'pastille ' + (a.niveau || '') }, NIVEAUX[a.niveau || '']),
             a.dossier ? el('a', { href: '/contracts/' + a.dossier.id, target: '_blank' }, a.dossier.ref) : '',
@@ -424,11 +509,14 @@
           info));
     }
 
-    racine.append(el('div', { class: 'voile', onclick: (e) => { if (e.target === e.currentTarget) fermer(); } },
-      el('div', { class: 'fen' },
-        el('div', { class: 'tete' }, el('div', {}, el('b', {}, 'Avis clients'), el('small', {}, 'Avis Google de la semaine, rapprochés des dossiers et des équipes. Un avis reste affiché 7 jours.')), el('button', { class: 'x', title: 'Fermer', onclick: fermer }, '✕')),
-        el('div', { class: 'barre' }, zoneFiches, msg, bTout, bDemandes, bDepot, bLien, bRelever),
-        liste)));
+    pageEl.append(
+      el('div', { class: 'haut' },
+        el('div', {}, el('h1', {}, 'Avis clients'), el('div', { class: 'sous' }, 'Avis Google des sociétés, rapprochés des dossiers et des équipes. Un avis reste sur l\'écran du dépôt 7 jours.')),
+        el('div', { class: 'actions' }, bDepot, bLien, bRelever)),
+      kpis,
+      el('div', { class: 'outils' }, segVue, segSte),
+      el('div', { class: 'barre' }, zoneFiches, msg),
+      liste);
     liste.append(el('div', { class: 'vide' }, 'Chargement…'));
     serveur({ action: 'lire', poste: idPoste() }).then((r) => { etat = r; dessiner(); if (r.releve && r.releve.en_cours && !r.releve.a_moi) dire('Un poste relève les avis en ce moment.'); })
       .catch((e) => { liste.replaceChildren(el('div', { class: 'vide err' }, 'Avis indisponibles : ' + e.message)); });
@@ -563,16 +651,20 @@
     const liens = zone ? [...zone.querySelectorAll(':scope > a.sidebar-link')] : [];
     if (!liens.length) return;
     const r = document.createElement('a');
-    r.id = ID_RACCOURCI; r.href = '#'; r.className = 'sidebar-link';
+    r.id = ID_RACCOURCI; r.href = ANCRE; r.className = 'sidebar-link';
     r.title = 'Avis clients : avis Google de la semaine et équipes (Extension Ulyss)';
     r.innerHTML = '<div class="text-3xl mr-3.75"><svg width="1em" height="1em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" style="display:block;margin:3px 0"><path d="M12 3.6l2.5 5.2 5.7.8-4.1 4 1 5.7-5.1-2.7-5.1 2.7 1-5.7-4.1-4 5.7-.8z"/></svg></div><div class="reductible">Avis clients</div>';
     r.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); ouvrir(); });
     (document.getElementById('ext-ulyss-raccourci-charge') || liens[0]).insertAdjacentElement('afterend', r);
+    // Toute autre entrée de la barre latérale referme l'écran (comme l'Activité commerciale).
+    zone.addEventListener('click', (e) => { const l = e.target.closest && e.target.closest('a.sidebar-link'); if (l && l.id !== ID_RACCOURCI && ecran) { if (!/^ext-ulyss-/.test(l.id)) history.replaceState(history.state, '', location.pathname + location.search); demonter(); } }, true);
   }
   if (window.__extUlyssAvisEssai) Object.assign(window.__extUlyssAvisEssai, { rapprocher, rattacher, chercherDossiers, datesDuDossier, relever });
   const poser = () => { if (window.__extUlyssActif && !window.__extUlyssActif('avis')) return; insererRaccourci(); };
-  document.addEventListener('turbo:load', poser);
+  const poserEcran = () => { if (window.__extUlyssActif && !window.__extUlyssActif('avis')) return; insererRaccourci(); suivreAdresse(); };
+  document.addEventListener('turbo:load', poserEcran);
+  window.addEventListener('hashchange', poserEcran); window.addEventListener('popstate', poserEcran);
   (window.__extUlyssSurveiller || ((f, o) => new MutationObserver(f).observe(document.documentElement, o && o.attributs ? { childList: true, subtree: true, attributes: true, attributeFilter: o.attributs } : { childList: true, subtree: true })))(poser);
-  poser();
+  poserEcran();
   setTimeout(() => (window.__extUlyssFileMatin || ((n, f) => f()))('avis', releveDuMatin), 20000);   // file du matin (02/12/2026)   // après le préchargement du taux de charge, sans gêner l'ouverture de la page
 })();

@@ -44,9 +44,12 @@
     const avis = blocs.map((b) => {
       const etoiles = (b.querySelector('.kvMYJc') || { getAttribute: () => '' }).getAttribute('aria-label') || '';
       const age = propre((b.querySelector('.rsqaWe') || {}).textContent);
-      return { auteur: propre((b.querySelector('.d4r55') || {}).textContent), note: parseInt((etoiles.match(/\d/) || ['5'])[0], 10), texte: texteClient(b), age, jours: jours(age) };
+      // 16/12/2026 : réponse de l'entreprise (« Réponse du propriétaire », bloc .CDe7pd), pour savoir qu'un avis est répondu.
+      const rep = b.querySelector('.CDe7pd .wiI7pd');
+      return { auteur: propre((b.querySelector('.d4r55') || {}).textContent), note: parseInt((etoiles.match(/\d/) || ['5'])[0], 10), texte: texteClient(b), age, jours: jours(age), reponse: rep ? String(rep.innerText || rep.textContent || '').trim() : '' };
     }).filter((a) => a.auteur);
-    return { ok: true, nb: avis.length, avis: avis.filter((a) => a.jours <= 6) };
+    // Tous les avis lus partent : le serveur n'ajoute que ceux de moins de 7 jours, et met à jour la réponse des avis connus.
+    return { ok: true, nb: avis.length, avis };
   }
   if (typeof window !== 'undefined' && window.__extUlyssMapsEssai) { window.__extUlyssMapsEssai.lire = lire; return; }
   let ext = null;
