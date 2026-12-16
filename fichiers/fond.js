@@ -200,21 +200,22 @@ function envoyerRdv(donnees, cible) {
 // y lit les avis récents et les renvoie ; l'onglet est refermé. Si l'onglet en arrière-plan ne rend rien (Google Maps
 // dessine peu dans un onglet caché), second essai dans une petite fenêtre non active. Une fiche à la fois.
 // Seules des adresses de fiche Google Maps sont acceptées ; maps-avis.js n'agit que dans les onglets listés ici.
-var ongletsAvis = {};
-function ouvrirFiche(url, fenetre) {
+var ongletsAvis = {}, missionsAvis = {};
+// mission (16/12/2026) : { type: 'publier', auteur, texte } pour publier une réponse ; absente pour un relevé.
+function ouvrirFiche(url, fenetre, mission, delai) {
   return new Promise(function (ok) {
     var fini = false, minuterie = null, idOnglet = null, idFenetre = null;
     var fin = function (r) {
       if (fini) return; fini = true; clearTimeout(minuterie);
-      if (idOnglet !== null) delete ongletsAvis[idOnglet];
+      if (idOnglet !== null) { delete ongletsAvis[idOnglet]; delete missionsAvis[idOnglet]; }
       try { if (idFenetre !== null) chrome.windows.remove(idFenetre, function () { void chrome.runtime.lastError; }); else if (idOnglet !== null) chrome.tabs.remove(idOnglet, function () { void chrome.runtime.lastError; }); } catch (e) {}
       ok(r);
     };
     var suivre = function (onglet, f) {
       if (chrome.runtime.lastError || !onglet) return fin({ ok: false, motif: "onglet Google Maps impossible à ouvrir" });
-      idOnglet = onglet.id; idFenetre = f; ongletsAvis[idOnglet] = fin;
+      idOnglet = onglet.id; idFenetre = f; ongletsAvis[idOnglet] = fin; if (mission) missionsAvis[idOnglet] = mission;
     };
-    minuterie = setTimeout(function () { fin({ ok: false, motif: "Google Maps n'a pas répondu en 50 s (page de consentement Google ou connexion lente)" }); }, 50000);
+    minuterie = setTimeout(function () { fin({ ok: false, motif: "Google Maps n'a pas répondu en " + Math.round((delai || 50000) / 1000) + " s (page de consentement Google ou connexion lente)", delai: true }); }, delai || 50000);
     try {
       if (fenetre) chrome.windows.create({ url: url, type: 'popup', focused: false, width: 520, height: 760 }, function (w) { suivre(w && w.tabs && w.tabs[0], w ? w.id : null); });
       else chrome.tabs.create({ url: url, active: false }, function (t) { suivre(t, null); });
@@ -304,7 +305,15 @@ chrome.runtime.onMessage.addListener(function (msg, expediteur, repondre) {
     chrome.tabs.create({ url: 'chrome://extensions/?id=' + chrome.runtime.id }, function () { void chrome.runtime.lastError; repondre({ ok: true }); });
     return true;
   }
-  if (msg.type === 'gc-avis-onglet') { repondre({ oui: !!(expediteur && expediteur.tab && ongletsAvis[expediteur.tab.id]) }); return; }
+  if (msg.type === 'gc-avis-onglet') { var idT = expediteur && expediteur.tab ? expediteur.tab.id : null; repondre({ oui: !!(idT !== null && ongletsAvis[idT]), mission: idT !== null ? missionsAvis[idT] || null : null }); return; }
+  if (msg.type === 'gc-avis-publier') {
+    // Publication d'une réponse à un avis Google (16/12/2026) : demandée par une page d'Ulyss seulement, fiche Google Maps seulement.
+    // Un seul essai : jamais de second essai automatique, pour ne pas risquer une double publication.
+    if (!expediteur || !expediteur.tab || !DEPUIS_ULYSS.test(String(expediteur.url || expediteur.tab.url || ''))) { repondre({ ok: false, motif: 'demande refusée' }); return; }
+    if (!/^https:\/\/www\.google\.com\/maps\/place\/[^?#]+$/.test(String(msg.url)) || !String(msg.auteur || '').trim() || !String(msg.texte || '').trim()) { repondre({ ok: false, motif: 'demande incomplète' }); return; }
+    ouvrirFiche(String(msg.url), true, { type: 'publier', auteur: String(msg.auteur).slice(0, 120), texte: String(msg.texte).slice(0, 4000) }, 90000).then(repondre);
+    return true;
+  }
   if (msg.type === 'gc-avis-lu') { var f = expediteur && expediteur.tab && ongletsAvis[expediteur.tab.id]; if (f) f(msg.resultat && typeof msg.resultat === 'object' ? msg.resultat : { ok: false, motif: 'réponse illisible' }); return; }
   if (msg.type === 'gc-avis-releve') {
     // demandé par une page d'Ulyss seulement

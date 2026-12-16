@@ -471,14 +471,35 @@
       const blocRep = el('div', { class: 'rep-bloc' });
       const dessinerRep = (ouvert) => {
         const r = a.reponse || null;
-        if (a.reponse_google) { blocRep.replaceChildren(el('div', { class: 'rep-t' }, 'Réponse publiée sur Google'), el('div', { class: 'rep-g' }, a.reponse_google)); return; }
+        if (a.reponse_google) { blocRep.replaceChildren(el('div', { class: 'rep-t' }, 'Réponse publiée sur Google' + (a.reponse && a.reponse.verifiee ? ' depuis le module, le ' + new Date(a.reponse.le * 1000).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) : '')), el('div', { class: 'rep-g' }, a.reponse_google)); return; }
         if (!ouvert && !r) { blocRep.replaceChildren(el('div', { class: 'rep-act' }, el('button', { class: 'btn', onclick: () => dessinerRep(true) }, '✎ Répondre'), el('span', { class: 'info', style: 'margin:0' }, 'Pas encore de réponse de l\'entreprise sur Google.'))); return; }
         const zone = el('textarea', { class: 'rep' }); zone.value = r ? r.texte : reponseProposee(a);
         const statut = r ? (r.statut === 'publiee' ? 'Marquée publiée — elle sera confirmée au prochain relevé' : r.statut === 'copiee' ? 'Copiée vers Google le ' + new Date(r.le * 1000).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }) + ' — à coller et publier sur la fiche' : 'Brouillon enregistré') : 'Réponse proposée : relisez-la et ajustez-la avant de la publier.';
         const garder = (st) => envoyer({ reponse: { texte: zone.value, statut: st } }, 'Enregistrement de la réponse…');
+        /* « Publier sur Google » (16/12/2026, Guillaume : « go ») : premier clic = arme, second = publie. L'extension ouvre la
+           fiche dans une petite fenêtre à elle, retrouve l'avis, saisit le texte, clique « Répondre », puis relit la réponse sous
+           l'avis. Il faut que ce Chrome soit connecté au compte Google gestionnaire des fiches. Un seul essai, jamais repris
+           automatiquement (pas de double publication). */
+        let arme = false;
+        const etatPub = el('div', { class: 'info' });
+        const bPub = el('button', { class: 'btn', title: 'Publie cette réponse sous l\'avis, sur la fiche Google de la société (ce Chrome doit être connecté au compte Google gestionnaire des fiches)', onclick: async () => {
+          const texte = zone.value.trim();
+          if (!texte) { etatPub.textContent = 'La réponse est vide.'; etatPub.className = 'info err'; return; }
+          if (!arme) { arme = true; bPub.textContent = 'Confirmer la publication publique'; bPub.style.background = '#a23b1c'; etatPub.className = 'info'; etatPub.textContent = 'La réponse sera visible de tous sur Google. Cliquez de nouveau pour publier.'; setTimeout(() => { if (arme && bPub.isConnected && !bPub.disabled) { arme = false; bPub.textContent = 'Publier sur Google'; bPub.style.background = ''; } }, 8000); return; }
+          arme = false; bPub.disabled = true; bPub.textContent = 'Publication…'; bPub.style.background = '';
+          etatPub.className = 'info'; etatPub.textContent = 'Ouverture de la fiche Google, saisie et publication (jusqu\'à 1 min 30)…';
+          await envoyer({ reponse: { texte, statut: 'brouillon' } }, 'Enregistrement de la réponse…').catch(() => {});
+          const r = await demander({ type: 'gc-avis-publier', url: f.url, auteur: a.auteur, texte });
+          if (r && r.ok) { await envoyer({ reponse: { texte, statut: 'publiee', verifiee: true }, reponse_google: r.reponse || texte }, 'Réponse publiée et relue sur Google ✓'); return; }
+          if (r && r.deja) { await envoyer({ reponse_google: r.reponse || '' }, 'Cet avis avait déjà une réponse sur Google : rien n\'a été publié.'); return; }
+          bPub.disabled = false; bPub.textContent = 'Publier sur Google';
+          etatPub.className = 'info err';
+          etatPub.textContent = (r && r.avant ? '✖ Rien n\'a été publié : ' : '⚠ Publication non confirmée : ') + ((r && r.motif) || 'pas de réponse de l\'extension (la recharger ?)') + (r && r.avant ? '' : ' — regardez la fiche Google avant de recommencer.');
+        } }, 'Publier sur Google');
         blocRep.replaceChildren(el('div', { class: 'rep-t' }, 'Votre réponse'), zone,
           el('div', { class: 'rep-act' },
-            el('button', { class: 'btn', title: 'Copie le texte, ouvre la fiche Google de la société dans un nouvel onglet : cliquez « Répondre » sous cet avis, collez, publiez.', onclick: async () => {
+            bPub,
+            el('button', { class: 'mini', title: 'Copie le texte, ouvre la fiche Google de la société dans un nouvel onglet : cliquez « Répondre » sous cet avis, collez, publiez.', onclick: async () => {
               try { await navigator.clipboard.writeText(zone.value); } catch (e) { zone.select(); document.execCommand('copy'); }
               if (f.url) window.open(f.url, '_blank', 'noopener');
               garder('copiee');
@@ -486,7 +507,7 @@
             el('button', { class: 'mini', onclick: () => garder('brouillon') }, 'Enregistrer le brouillon'),
             el('button', { class: 'mini', title: 'Déjà publiée sur Google ; le prochain relevé la confirmera', onclick: () => garder('publiee') }, 'Marquer publiée'),
             r ? '' : el('button', { class: 'lien', onclick: () => dessinerRep(false) }, 'Annuler')),
-          el('div', { class: 'info' }, statut));
+          etatPub, el('div', { class: 'info' }, statut));
       };
       dessinerRep(false);
       const etiquetteRep = a.reponse_google ? el('span', { class: 'pastille rep' }, 'Répondu') : a.reponse && a.reponse.statut !== 'brouillon' ? el('span', { class: 'pastille ' + (a.reponse.statut === 'publiee' ? 'rep' : 'brou') }, a.reponse.statut === 'publiee' ? 'Répondu (déclaré)' : 'Copiée — à publier sur Google') : a.reponse ? el('span', { class: 'pastille brou' }, 'Brouillon') : el('span', { class: 'pastille arep' }, 'À répondre');
