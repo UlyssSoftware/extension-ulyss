@@ -2449,6 +2449,8 @@
          société de la boîte choisie (le serveur ajoute la vraie, avec le logo). Envoi par l'action « envoyer », mode « nouveau ». */
       const STE_DOMAINE = (adr) => /bardon/i.test(adr) ? 'BD' : /limousin/i.test(adr) ? 'LDL' : /fraisseix/i.test(adr) ? 'FRA' : '';
       const NOMS_STE = { FRA: 'Fraisseix Déménagements', LDL: 'Les Déménageurs Limousins', BD: 'Bardon Déménagements' };
+      // Couleurs des chartes (mêmes que les logos et les modèles de mails) : fond et accent.
+      const CHARTE_STE = { FRA: { fond: '#1A2D4B', accent: '#CAAE47' }, LDL: { fond: '#002554', accent: '#DA291C' }, BD: { fond: '#151E5F', accent: '#FF4A01' } };
       // Logos pour fond blanc : les mêmes que ceux de la signature envoyée (serveur, photos/…), 15/12/2026 16 h 25.
       const LOGOS_SIG = { FRA: 'photos/fraisseix/logo.png', LDL: 'photos/ldl/logo-signature.png', BD: 'photos/bardon/logo-marine.png' };
       const logoSig = (z) => z.logo || (LOGOS_SIG[z.societe] ? 'https://www.ulyss-software.com/extension-ulyss/' + LOGOS_SIG[z.societe] : '');
@@ -2459,8 +2461,15 @@
         const champ = (v, ph) => el('input', { type: 'text', value: v || '', placeholder: ph || '', style: 'width:100%;box-sizing:border-box;font:inherit;font-size:13px;padding:7px 9px;border:1px solid #cbd5e1;border-radius:8px' });
         let dernier = ''; try { dernier = localStorage.getItem('ext-ulyss-mail-nouveau-de') || ''; } catch (e) { /* */ }
         const de = el('select', { style: 'width:100%;box-sizing:border-box;font:inherit;font-size:13px;padding:7px 9px;border:1px solid #cbd5e1;border-radius:8px;background:#fff' },
-          ...exps.map((z) => el('option', { value: z.adresse }, (z.societe || '—') + ' · ' + (z.nom || '') + ' — ' + z.adresse)));
+          ...exps.map((z) => { const c = CHARTE_STE[z.societe]; return el('option', { value: z.adresse, style: c ? 'background:' + c.fond + ';color:#fff' : 'background:#fff;color:#0f172a' }, (z.societe || '—') + ' · ' + (z.nom || '') + ' — ' + z.adresse); }));
         if (exps.some((z) => z.adresse === dernier)) de.value = dernier;
+        // 16/12/2026, 16 h 02 (Guillaume) : le sélecteur « De » prend les couleurs de la société de la boîte choisie
+        // (fond de la charte, liseré gauche de sa couleur d'accent, texte blanc) ; neutre si la société est inconnue.
+        const colorerDe = () => {
+          const z = exps.find((y) => y.adresse === de.value) || {}; const c = CHARTE_STE[z.societe];
+          Object.assign(de.style, c ? { background: c.fond, color: '#fff', borderColor: c.fond, borderLeft: '6px solid ' + c.accent, fontWeight: '600', colorScheme: 'dark' } : { background: '#fff', color: '#0f172a', borderColor: '#cbd5e1', borderLeft: '1px solid #cbd5e1', fontWeight: '400', colorScheme: 'light' });
+        };
+        colorerDe();
         const aIn = champ('', 'adresse du destinataire'), ccIn = champ('', 'facultatif — plusieurs adresses séparées par des virgules'), cciIn = champ('', 'copie cachée, facultatif');
         let champActif = aIn;
         [aIn, ccIn, cciIn].forEach((z) => z.addEventListener('focus', () => { champActif = z; }));
@@ -2489,7 +2498,7 @@
               el('b', { style: 'color:#111a66;font-size:13px' }, z.nom || z.adresse || ''), z.telephone ? el('div', {}, 'Tél. ' + z.telephone) : '', el('div', { style: 'color:#1d4ed8' }, z.adresse || ''), site ? el('div', { style: 'color:#1d4ed8' }, site) : ''),
             el('span', { style: 'margin-left:auto;font-size:11.5px;color:#64748b;max-width:220px;text-align:right' }, 'Signature ajoutée sous votre texte')));
         };
-        de.addEventListener('change', () => { dessinerSig(); try { localStorage.setItem('ext-ulyss-mail-nouveau-de', de.value); } catch (e) { /* */ } });
+        de.addEventListener('change', () => { colorerDe(); dessinerSig(); try { localStorage.setItem('ext-ulyss-mail-nouveau-de', de.value); } catch (e) { /* */ } });
         dessinerSig();
         /* Mettre le mail dans Ulyss (15/12/2026, 16 h 25, Guillaume : « intégrer également l'outil d'envoi en échange client…
            dans le cas où on souhaiterait que ce mail soit rattaché à la chronologie d'un dossier »). Même bloc que Répondre : type
