@@ -292,6 +292,7 @@
     .avis.masque{opacity:.6} .avis.vieux{background:#fbfcfe}
     .l1{display:flex;gap:9px;align-items:center;flex-wrap:wrap}
     .soc{color:#fff;border-radius:7px;padding:2px 8px;font-weight:800;font-size:11px}
+    .soc-logo{height:40px;max-width:150px;object-fit:contain;display:block;flex:none} .soc-logo-F{height:46px} .soc-logo-B{height:46px}
     .et{color:#e0a62a;letter-spacing:1px;font-size:15px} .et i{color:#d5dae3;font-style:normal}
     .aut{font-weight:800;color:#111a66} .date{color:#6b7392;font-size:12px}
     .txt{margin:10px 0 0;color:#2f3a55;line-height:1.55;font-size:13.5px;white-space:pre-line}
@@ -539,7 +540,7 @@
       // les photos de l'équipe puis le dossier, « Rattacher », « Ajouter » et « Retirer de l'affichage ».
       return el('div', { class: 'avis' + (a.masque ? ' masque' : '') + (vieux ? ' vieux' : '') },
         el('div', { class: 'principal' },
-          el('div', { class: 'l1' }, el('span', { class: 'soc', style: 'background:' + f.couleur }, f.nom), etoiles, el('span', { class: 'aut' }, a.auteur), el('span', { class: 'date' }, 'avis du ' + fr(a.date)), etiquetteRep,
+          el('div', { class: 'l1' }, logoSociete(a.s, f), etoiles, el('span', { class: 'aut' }, a.auteur), el('span', { class: 'date' }, 'avis du ' + fr(a.date)), etiquetteRep,
             vieux ? el('span', { class: 'pastille hors' }, 'Plus de 7 jours') : (a.masque ? el('span', { class: 'pastille hors' }, 'Retiré de l\'affichage') : '')),
           el('p', { class: 'txt' }, a.texte || '(note sans commentaire)'),
           blocRep),
@@ -577,6 +578,15 @@
   // rapproché sans équipe, bande vide s'il n'y a pas d'avis récent. Rien n'est enregistré : c'est un aperçu.
   // ---------------------------------------------------------------------------
   const LOGOS_DEPOT = { F: 'photos/fraisseix/logo.png', L: 'photos/ldl/logo-signature.png', B: 'photos/bardon/logo-marine.png' };
+  // 16/12/2026, 8 h 31 (Guillaume) : sur les cartes du module aussi, le vrai logo de la société à la place de l'étiquette
+  // au nom complet. L'étiquette revient d'elle-même si l'image ne se charge pas.
+  function logoSociete(s, f) {
+    const etiquette = el('span', { class: 'soc', style: 'background:' + (f.couleur || '#4a5578') }, f.nom);
+    const chemin = LOGOS_DEPOT[s]; if (!chemin) return etiquette;
+    const img = el('img', { class: 'soc-logo soc-logo-' + s, src: 'https://www.ulyss-software.com/extension-ulyss/' + chemin, alt: f.nom, title: f.nom });
+    img.onerror = () => img.replaceWith(etiquette);
+    return img;
+  }
   const SILHOUETTE = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" fill="#24395C"/><circle cx="40" cy="31" r="14" fill="#7C8BA6"/><path d="M12 80c2-18 14-27 28-27s26 9 28 27z" fill="#7C8BA6"/></svg>');
   const photos = new Map();   // id de fiche → adresse de la photo (gardée le temps de la page)
   async function photoFiche(id) {
