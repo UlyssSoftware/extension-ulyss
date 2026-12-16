@@ -215,13 +215,26 @@
     var bouton = function (texte) { return '<button type="button" id="gc-version-go" style="margin-top:6px;padding:8px 12px;border:0;border-radius:6px;background:#0b4f5a;color:#fff;font:inherit;font-weight:600;cursor:pointer">' + texte + '</button>'; };
     var rouge = function (t) { return '<span style="color:#8a1c1c">' + t + '</span>'; };
     // Vérifie tout de suite (sans attendre le délai habituel) ; si une version plus récente est publiée, elle est téléchargée dans la foulée.
+    // 16/12/2026 (Guillaume : « mettre un pourcentage de progression pour que ce soit plus dynamique ») : pendant la vérification,
+    // l'étape et un pourcentage, relus toutes les 300 ms auprès du service de l'extension.
+    var ETAPES = { liste: ['Lecture de la version publiée', 0, 10], compare: ['Comparaison avec vos fichiers', 10, 30], controle: ['Contrôle des fichiers modifiés', 30, 50], telechargement: ['Téléchargement des fichiers modifiés', 50, 100] };
+    var suivi = setInterval(function () {
+      if (!m.isConnected) { clearInterval(suivi); return; }
+      demander({ type: 'gc-verifier-progres' }).then(function (p) {
+        if (!p || !p.enCours || !ETAPES[p.etape] || !m.isConnected || !suivi) return;
+        var e = ETAPES[p.etape], pc = Math.round(e[1] + (p.total ? (e[2] - e[1]) * p.fait / p.total : 0));
+        m.innerHTML = '<b>Extension Ulyss</b><div style="margin:6px 0 4px">' + echappe(e[0]) + (p.total ? ' (' + p.fait + ' / ' + p.total + ')' : '') + '… <b>' + pc + ' %</b></div>' +
+          '<div style="height:6px;border-radius:999px;background:#e5e9f2;overflow:hidden"><div style="height:100%;width:' + pc + '%;background:#111a66;border-radius:999px;transition:width .3s"></div></div>';
+      });
+    }, 300);
     demander({ type: 'gc-verifier', force: true }).then(function (e) {
+      clearInterval(suivi); suivi = null;
       if (!m.isConnected) return;
       if (!e) { m.textContent = 'L\'extension vient d\'être mise à jour : rechargez la page.'; return; }
       marquerVersion(e);
       var lignes = ['<b>Extension Ulyss</b>', 'Version en service : ' + echappe(e.chargee)], suite = '';
       if (e.etat === 'a_jour') lignes.push('<span style="color:#17572a">À jour' + (e.date ? ' (version du ' + echappe(e.date) + ')' : '') + '.</span>');
-      else if (e.etat === 'telechargee') { lignes.push('La version ' + echappe(e.publiee) + ' est téléchargée : il reste à la mettre en service.'); suite = bouton('Mettre en service maintenant'); }
+      else if (e.etat === 'telechargee') { lignes.push('La version ' + echappe(e.publiee) + ' est téléchargée' + (e.changes ? ' (' + e.changes + ' fichier' + (e.changes > 1 ? 's' : '') + ' modifié' + (e.changes > 1 ? 's' : '') + ')' : '') + ' : il reste à la mettre en service.'); suite = bouton('Mettre en service maintenant'); }
       else if (e.etat === 'hors_dossier') lignes.push(rouge('La version ' + echappe(e.publiee) + ' est téléchargée dans « ' + echappe(e.dossier || 'Téléchargements\\ulyss-chiffrage-extension') + ' », mais ce navigateur charge l\'extension depuis un autre dossier.') + ' Une seule fois : dans la page des extensions, supprimez celle-ci, puis « Charger l\'extension non empaquetée » et choisissez ce dossier. Les mises à jour suivantes se feront seules.');
       else lignes.push(rouge('La vérification n\'a pas abouti : ' + echappe(e.motif || 'raison inconnue') + '.') + ' Nouvel essai automatique dans quelques minutes.');
       m.innerHTML = lignes.map(function (l) { return '<div style="margin-bottom:4px">' + l + '</div>'; }).join('') + suite;

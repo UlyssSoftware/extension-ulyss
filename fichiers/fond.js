@@ -65,77 +65,101 @@ function telecharger(nom, reference) {
 function discret(oui) { try { var p = chrome.downloads.setUiOptions({ enabled: !oui }); if (p && p.catch) p.catch(function () {}); } catch (e) {} }
 
 var enCours = null;
-// Résultat : { etat: 'a_jour' | 'telechargee' | 'hors_dossier' | 'echec', chargee, publiee, dossier, motif }
+// Avancement de la vérification en cours (16/12/2026, Guillaume : « mettre un pourcentage de progression ») : lu par la fenêtre
+// du badge « ext x.y.z » (message gc-verifier-progres) pendant qu'elle attend.
+var progres = { etape: '', fait: 0, total: 0 };
+function avancer(etape, fait, total) { progres = { etape: etape, fait: fait || 0, total: total || 0 }; }
+// Exécute f sur chaque élément, n à la fois (au lieu d'un par un).
+function parLots(liste, n, f) {
+  var i = 0, res = new Array(liste.length);
+  var ouvrier = function () { if (i >= liste.length) return Promise.resolve(); var k = i++; return Promise.resolve(f(liste[k], k)).then(function (r) { res[k] = r; return ouvrier(); }); };
+  var lots = []; for (var t = 0; t < Math.min(n, liste.length); t++) lots.push(ouvrier());
+  return Promise.all(lots).then(function () { return res; });
+}
+// Empreinte d'un fichier tel qu'il est dans le dossier de l'extension (vide s'il manque).
+function empreinteLocale(nom) {
+  return fetch(chrome.runtime.getURL(nom) + '?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.arrayBuffer().then(empreinte) : ''; }).catch(function () { return ''; });
+}
+// Résultat : { etat: 'a_jour' | 'telechargee' | 'hors_dossier' | 'echec', chargee, publiee, dossier, motif, changes }
+// 16/12/2026 (Guillaume : « les temps de vérification de l'extension sont très longs ») : avant, les 28 fichiers (1,3 Mo) étaient
+// contrôlés puis téléchargés UN PAR UN à chaque version, avec une relecture patiente après chacun. Désormais :
+//   1. empreintes des fichiers déjà présents dans le dossier de l'extension (lecture locale, en parallèle) ;
+//   2. seuls les fichiers DIFFÉRENTS de la version publiée (en général 1 à 3, plus le manifeste) sont contrôlés sur le site, 6 à la fois ;
+//   3. puis téléchargés, 4 à la fois, le manifeste toujours en dernier ; mêmes relectures et mêmes garde-fous qu'avant.
 function verifier(force) {
   if (enCours) return enCours;
   var chargee = chrome.runtime.getManifest().version;
+  avancer('liste', 0, 0);
   enCours = lire(CLE).then(function (memo) {
     memo = memo || {};
     if (!force && memo.quand && Date.now() - memo.quand < DELAI && memo.resultat && memo.resultat.chargee === chargee) return memo.resultat;
-    var fin = function (r, delai) { r.chargee = chargee; return ecrire(CLE, { quand: Date.now() - (delai ? DELAI - delai : 0), resultat: r }).then(function () { return r; }); };
+    var fin = function (r, delai) { r.chargee = chargee; avancer('', 0, 0); return ecrire(CLE, { quand: Date.now() - (delai ? DELAI - delai : 0), resultat: r }).then(function () { return r; }); };
     return listePubliee().then(function (liste) {
       if (!plusRecente(liste.version, chargee)) return fin({ etat: 'a_jour', publiee: liste.version, date: liste.date });
       return versionDisque().then(function (disque) {
         if (disque === liste.version) return fin({ etat: 'telechargee', publiee: liste.version });
-        // 1. Tout contrôler avant d'écrire quoi que ce soit : un dépôt en cours sur le site ne doit pas donner une extension à moitié à jour.
-        return liste.fichiers.reduce(function (suite, nom) {
-          return suite.then(function () {
+        // 1. Ce qui a changé : on compare les fichiers du dossier de l'extension aux empreintes publiées.
+        avancer('compare', 0, liste.fichiers.length);
+        var compares = 0;
+        return parLots(liste.fichiers, 8, function (nom) {
+          return empreinteLocale(nom).then(function (h) { avancer('compare', ++compares, liste.fichiers.length); return h === liste.empreintes[nom] ? null : nom; });
+        }).then(function (diff) {
+          var changes = diff.filter(Boolean);
+          if (changes.indexOf('manifest.json') < 0) changes.push('manifest.json');
+          // 2. Contrôle sur le site des seuls fichiers à changer, avant d'écrire quoi que ce soit (dépôt en cours = rien n'est écrit).
+          var controles = 0;
+          avancer('controle', 0, changes.length);
+          return parLots(changes, 6, function (nom) {
             return fetch(baseFichiers(liste.reference) + nom, { cache: 'no-store' }).then(function (r) {
               if (!r.ok) throw new Error('fichier « ' + nom + ' » pas encore disponible (' + r.status + ')');
               return r.arrayBuffer();
-            }).then(empreinte).then(function (h) { if (h !== liste.empreintes[nom]) throw new Error('fichier « ' + nom + ' » différent de celui annoncé (dépôt en cours ?)'); });
-          });
-        }, Promise.resolve()).then(function () {
-          // 2. Télécharger, le manifeste en dernier : un rechargement au milieu ne lirait pas un manifeste neuf avec des fichiers anciens.
-          var ordre = liste.fichiers.filter(function (n) { return n !== 'manifest.json'; }).concat(['manifest.json']), dossier = '', echecs = [];
-          // Relit un fichier juste téléchargé dans le dossier de l'extension : s'il n'y est pas ou n'a pas la bonne empreinte, on s'arrête
-          // avant le manifeste (sauf si l'extension est chargée d'un autre dossier, cas traité plus bas).
-          var relu = function (nom) {
-            return fetch(chrome.runtime.getURL(nom) + '?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.arrayBuffer().then(empreinte) : ''; }).catch(function () { return ''; });
-          };
-          var premier = true, ailleurs = false;
-          discret(true);
-          return ordre.reduce(function (suite, nom) {
-            return suite.then(function () {
-              if (echecs.length) return;
-              // 03/12/2026 (poste d'un commercial : « dashboard2.js : enregistré sous un autre nom ou incomplet ») : la relecture
-              // juste après l'écriture peut tomber pendant que l'antivirus examine le fichier. On relit jusqu'à 4 fois (0,5 s, 1,5 s,
-              // 3 s), puis on retélécharge une fois avant de conclure ; le motif dit si le fichier manque, porte un autre nom ou diffère.
-              var attendre = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
-              var reluPatient = function (n) {
-                var essais = [0, 500, 1500, 3000], k = 0;
-                var un = function () { return attendre(essais[k]).then(function () { return relu(n); }).then(function (h) { if (h === liste.empreintes[n] || ++k >= essais.length) return h; return un(); }); };
-                return un();
-              };
-              var essai = function (reprise) {
-                return telecharger(nom, liste.reference).then(function (t) {
-                  if (t.motif) { if (!reprise) return essai(true); echecs.push(nom + ' : ' + t.motif); return; }
-                  if (!dossier) dossier = t.chemin.replace(/[\\/][^\\/]+$/, '');
-                  if (nom === 'manifest.json' || ailleurs) return;
-                  var nomDisque = String(t.chemin || '').split(/[\\/]/).pop();
-                  return reluPatient(nom).then(function (h) {
-                    if (h === liste.empreintes[nom]) { premier = false; return; }
-                    if (premier && !reprise) return essai(true);
-                    if (premier) { ailleurs = true; return; }   // dès le premier fichier, rien n'arrive dans le dossier chargé : extension installée ailleurs
-                    if (!reprise) return essai(true);
-                    echecs.push(nom + ' : ' + (nomDisque && nomDisque !== nom ? 'enregistré sous le nom « ' + nomDisque + ' »' : !h ? 'fichier absent du dossier après l\'écriture (antivirus ?)' : 'contenu différent après l\'écriture (antivirus ?)'));
-                  });
+            }).then(empreinte).then(function (h) { if (h !== liste.empreintes[nom]) throw new Error('fichier « ' + nom + ' » différent de celui annoncé (dépôt en cours ?)'); avancer('controle', ++controles, changes.length); });
+          }).then(function () {
+            // 3. Téléchargement des fichiers changés, le manifeste en dernier.
+            var autres = changes.filter(function (n) { return n !== 'manifest.json'; }), dossier = '', echecs = [], absents = [], relusOk = 0, ailleurs = false, faits = 0, total = changes.length;
+            var attendre = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+            // 03/12/2026 : la relecture juste après l'écriture peut tomber pendant que l'antivirus examine le fichier : jusqu'à 4 lectures.
+            var reluPatient = function (n) {
+              var essais = [0, 500, 1500, 3000], k = 0;
+              var un = function () { return attendre(essais[k]).then(function () { return empreinteLocale(n); }).then(function (h) { if (h === liste.empreintes[n] || ++k >= essais.length) return h; return un(); }); };
+              return un();
+            };
+            var essai = function (nom, reprise) {
+              return telecharger(nom, liste.reference).then(function (t) {
+                if (t.motif) { if (!reprise) return essai(nom, true); echecs.push(nom + ' : ' + t.motif); return; }
+                if (!dossier) dossier = t.chemin.replace(/[\\/][^\\/]+$/, '');
+                if (nom === 'manifest.json' || ailleurs) return;
+                var nomDisque = String(t.chemin || '').split(/[\\/]/).pop();
+                return reluPatient(nom).then(function (h) {
+                  if (h === liste.empreintes[nom]) { relusOk++; return; }
+                  if (!reprise) return essai(nom, true);
+                  if (nomDisque && nomDisque !== nom) { echecs.push(nom + ' : enregistré sous le nom « ' + nomDisque + ' »'); return; }
+                  // Pas (ou pas bien) arrivé dans le dossier chargé : tranché une fois tous les fichiers passés (voir plus bas).
+                  absents.push(nom + ' : ' + (!h ? 'fichier absent du dossier après l\'écriture (antivirus ?)' : 'contenu différent après l\'écriture (antivirus ?)'));
                 });
-              };
-              return essai(false);
-            });
-          }, Promise.resolve()).then(function () {
-            discret(false);
-            if (echecs.length) return fin({ etat: 'echec', publiee: liste.version, motif: 'téléchargement interrompu (' + echecs[0] + ')' }, DELAI_ECHEC);
-            // 3. Si le dossier chargé par le navigateur n'a pas changé, c'est que l'extension est installée ailleurs.
-            return versionDisque().then(function (apres) {
-              return fin(apres === liste.version ? { etat: 'telechargee', publiee: liste.version, dossier: dossier } : { etat: 'hors_dossier', publiee: liste.version, dossier: dossier });
+              }).then(function () { avancer('telechargement', ++faits, total); });
+            };
+            avancer('telechargement', 0, total);
+            discret(true);
+            return parLots(autres, 4, function (nom) { return echecs.length ? null : essai(nom, false); }).then(function () {
+              // Aucun fichier n'est arrivé dans le dossier chargé par le navigateur : l'extension est installée ailleurs (point 4).
+              // Certains sont arrivés et d'autres non : on s'arrête AVANT le manifeste (jamais d'extension à moitié à jour).
+              if (absents.length && !echecs.length) { if (relusOk === 0) ailleurs = true; else echecs.push(absents[0]); }
+              if (echecs.length) return;
+              return essai('manifest.json', false);
+            }).then(function () {
+              discret(false);
+              if (echecs.length) return fin({ etat: 'echec', publiee: liste.version, motif: 'téléchargement interrompu (' + echecs[0] + ')' }, DELAI_ECHEC);
+              // 4. Si le dossier chargé par le navigateur n'a pas changé, c'est que l'extension est installée ailleurs.
+              return versionDisque().then(function (apres) {
+                return fin(apres === liste.version ? { etat: 'telechargee', publiee: liste.version, dossier: dossier, changes: total } : { etat: 'hors_dossier', publiee: liste.version, dossier: dossier });
+              });
             });
           });
         });
       });
     }).catch(function (e) { discret(false); return fin({ etat: 'echec', motif: (e && e.message) || String(e) }, DELAI_ECHEC); });
-  }).then(function (r) { enCours = null; return r; }, function (e) { enCours = null; return { etat: 'echec', chargee: chargee, motif: String(e) }; });
+  }).then(function (r) { enCours = null; return r; }, function (e) { enCours = null; avancer('', 0, 0); return { etat: 'echec', chargee: chargee, motif: String(e) }; });
   return enCours;
 }
 
@@ -328,6 +352,7 @@ chrome.runtime.onMessage.addListener(function (msg, expediteur, repondre) {
   if (msg.type === 'gc-rdv') { envoyerRdv(msg.donnees, msg.cible).then(repondre); return true; }
   if (msg.type === 'gc-code') { enregistrerCode(msg.code).then(repondre); return true; }
   if (msg.type === 'gc-verifier') { verifier(msg.force === true).then(repondre); return true; }
+  if (msg.type === 'gc-verifier-progres') { repondre({ enCours: !!enCours, etape: progres.etape, fait: progres.fait, total: progres.total }); return; }
   if (msg.type === 'gc-recharger') {
     // On note l'onglet qui a demandé : c'est l'extension rechargée qui le réaffichera, une fois prête (voir onInstalled).
     var onglet = expediteur && expediteur.tab ? expediteur.tab.id : null;
