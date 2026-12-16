@@ -576,6 +576,7 @@
   // Règles de Guillaume (26/11) : titre neutre, avis négatifs comme les autres, « probable » avec son équipe, avis non
   // rapproché sans équipe, bande vide s'il n'y a pas d'avis récent. Rien n'est enregistré : c'est un aperçu.
   // ---------------------------------------------------------------------------
+  const LOGOS_DEPOT = { F: 'photos/fraisseix/logo.png', L: 'photos/ldl/logo-signature.png', B: 'photos/bardon/logo-marine.png' };
   const SILHOUETTE = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" fill="#24395C"/><circle cx="40" cy="31" r="14" fill="#7C8BA6"/><path d="M12 80c2-18 14-27 28-27s26 9 28 27z" fill="#7C8BA6"/></svg>');
   const photos = new Map();   // id de fiche → adresse de la photo (gardée le temps de la page)
   async function photoFiche(id) {
@@ -614,6 +615,7 @@
     .points{display:flex;justify-content:center;gap:8px;padding:8px 0 12px;background:#FAF7EE}
     .points i{width:8px;height:8px;border-radius:50%;background:#DDD6C2;transition:background .4s} .points i.on{background:#CAAE47}
     .haut{display:flex;align-items:center;justify-content:space-between}
+.marque{display:flex;align-items:center;min-height:64px} .logo-img{display:block;height:54px;width:auto;max-width:220px;object-fit:contain} .logo-img.logo-F{height:66px} .logo-img.logo-B{height:68px}
     .logo{background:#1A2D4B;color:#CAAE47;font-family:'Cormorant Garamond','Cormorant Infant',Georgia,serif;letter-spacing:3px;border-radius:3px;border-bottom:2px solid #CAAE47;text-align:center}
     .logo i{display:block;font-style:normal;font-family:Montserrat,'Segoe UI',Arial,sans-serif;color:#fff;font-weight:400;letter-spacing:2px}
     .droite{display:flex;flex-direction:column;align-items:flex-end}
@@ -657,7 +659,14 @@
       const equipe = a.equipe || [];
       articles.push(el('article', {},
         el('div', { class: 'haut' },
-          el('div', { class: 'logo', title: f.nom, style: f.pastille ? 'background:' + f.pastille[2] + ';border-bottom-color:' + f.pastille[3] + ';color:' + f.pastille[4] : '' }, el('i', {}, f.pastille ? f.pastille[0] : 'DÉMÉNAGEMENTS'), f.pastille ? f.pastille[1] : mots),
+          // 16/12/2026, 8 h 22 (Guillaume) : le vrai logo de la société (le même que sur la page TV du dépôt), pastille en secours.
+          (() => {
+            const pastille = el('div', { class: 'logo', title: f.nom, style: f.pastille ? 'background:' + f.pastille[2] + ';border-bottom-color:' + f.pastille[3] + ';color:' + f.pastille[4] : '' }, el('i', {}, f.pastille ? f.pastille[0] : 'DÉMÉNAGEMENTS'), f.pastille ? f.pastille[1] : mots);
+            const chemin = LOGOS_DEPOT[a.s]; if (!chemin) return pastille;
+            const img = el('img', { class: 'logo-img logo-' + a.s, src: 'https://www.ulyss-software.com/extension-ulyss/' + chemin, alt: f.nom });
+            img.onerror = () => img.replaceWith(pastille);
+            return el('div', { class: 'marque' }, img);
+          })(),
           el('div', { class: 'droite' },
             el('div', { class: 'et' }, '★'.repeat(a.note), el('i', {}, '★'.repeat(5 - a.note))),
             el('div', { class: 'qui' }, el('strong', {}, nomCourt(a.auteur)), d ? ` · déménagement du ${d.getDate()} ${MOIS_COURTS[d.getMonth()]}` : ''))),
