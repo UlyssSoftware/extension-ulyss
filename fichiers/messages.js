@@ -102,6 +102,16 @@
     .texte{font-size:13px;margin-top:6px;white-space:pre-wrap;color:#334155}
     .petit{border:0;background:none;color:#b91c1c;font:inherit;font-size:12px;font-weight:700;cursor:pointer;padding:2px 4px}
     .vide{font-size:13px;color:#64748b}
+    .reps{margin-top:8px;border-left:3px solid #c7d2fe;padding-left:10px;display:flex;flex-direction:column;gap:6px}
+    .rep{font-size:13px;background:#f5f7ff;border-radius:8px;padding:6px 9px}
+    .rep .qui{font-size:11.5px;color:#64748b;font-weight:600;margin-bottom:2px}
+    .rep .t{white-space:pre-wrap;color:#1e293b}
+    .lien{border:0;background:none;color:#1d4ed8;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;padding:0;margin-top:7px}
+    .saisie{margin-top:8px;display:flex;flex-direction:column;gap:7px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:9px;padding:9px}
+    .saisie textarea{min-height:60px;font-size:13px}
+    .saisie .bas{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:#475569}
+    .saisie input[type=datetime-local]{width:auto;font-size:12.5px;padding:5px 8px}
+    .saisie .btn{padding:6px 12px;font-size:13px}
   `;
 
   function ouvrir() {
@@ -150,10 +160,39 @@
             if (!r.ok || !vu || vu.statut !== 'retire') { etat.className = 'etat ko'; etat.textContent = '⚠ Retrait non confirmé' + (r.ok ? '' : ' : ' + r.motif); }
             else { etat.className = 'etat ok'; etat.textContent = '✓ Message retiré : il n\'apparaîtra plus dans Telemak.'; }
           } }, 'Retirer');
+        // Réponses du collaborateur (17/12/2026, 7 h 14) : reçues de Telemak ou notées ici par le bureau (appel, passage au bureau…).
+        const reps = (x.reponses || []).map((y) => el('div', { class: 'rep' },
+          el('div', { class: 'qui' }, '↩ Réponse ' + (y.source === 'telemak' ? 'reçue de Telemak' : 'notée par ' + (y.saisi_par || 'le bureau')) + ' — ' + dateFr(y.quand)),
+          el('div', { class: 't' }, y.texte)));
+        const zoneSaisie = el('div', {});
+        const ouvrirSaisie = () => {
+          const ta = el('textarea', { maxlength: '1500', placeholder: 'Ce que ' + (nom ? nom.split(' ').slice(-1)[0] : 'la personne') + ' a répondu (appel, passage au bureau, SMS…)' });
+          const maintenant = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+          const quand = el('input', { type: 'datetime-local', value: maintenant, max: maintenant });
+          const info = el('span', {});
+          const ok = el('button', { type: 'button', class: 'btn principal', onclick: async () => {
+            const tx = ta.value.trim(); if (!tx) { info.textContent = 'Réponse vide.'; return; }
+            ok.disabled = true; info.textContent = 'Enregistrement…';
+            const q = quand.value ? new Date(quand.value).toISOString() : '';
+            const r = await serveur({ action: 'reponse', collaborateur: { id: idCollab }, id: x.id, texte: tx, qui: utilisateur(), quand: q });
+            const relu = await charger();
+            const vu = relu && relu.find((z) => z.id === x.id);
+            const present = vu && (vu.reponses || []).some((z) => z.texte === tx.slice(0, 1500).trim() && z.source === 'bureau');
+            if (!r.ok || !present) { etat.className = 'etat ko'; etat.textContent = '⚠ Réponse non enregistrée' + (r.ok ? ' (relecture impossible)' : ' : ' + r.motif) + '.'; ok.disabled = false; info.textContent = ''; return; }
+            etat.className = 'etat ok'; etat.textContent = '✓ Réponse enregistrée dans l\'historique.';
+          } }, 'Enregistrer la réponse');
+          zoneSaisie.replaceChildren(el('div', { class: 'saisie' }, ta,
+            el('div', { class: 'bas' }, 'Répondu le', quand, ok, el('button', { type: 'button', class: 'btn', onclick: () => zoneSaisie.replaceChildren(lienSaisie) }, 'Annuler'), info)));
+          ta.focus();
+        };
+        const lienSaisie = el('button', { type: 'button', class: 'lien', onclick: ouvrirSaisie }, '+ Noter une réponse');
+        zoneSaisie.append(lienSaisie);
         return el('div', { class: 'msg' + (x.statut === 'retire' ? ' retire' : '') },
           el('div', { class: 'ligne1' }, el('span', {}, t[1]), el('b', {}, x.objet), el('span', { class: 'pastille p-' + x.statut }, libEtat), retirer),
           el('div', { class: 'meta' }, t[2] + (x.echeance ? ' · ' + dateFr(x.echeance) + (x.heure ? ' à ' + x.heure.replace(':', ' h ') : '') : '') + (x.lieu ? ' · ' + x.lieu : '') + ' — envoyé le ' + dateFr(x.cree) + (x.de ? ' par ' + x.de : '')),
-          el('div', { class: 'texte' }, x.texte));
+          el('div', { class: 'texte' }, x.texte),
+          reps.length ? el('div', { class: 'reps' }, reps) : '',
+          zoneSaisie);
       }));
     };
     const charger = async () => {
@@ -190,7 +229,7 @@
         el('div', { class: 'rang' }, el('div', {}, libDate, date), el('div', {}, el('label', { class: 'l' }, 'Heure'), heure), el('div', {}, el('label', { class: 'l' }, 'Lieu'), lieu)),
         el('div', { class: 'note' }, 'Ce message est personnel : seul ce collaborateur le voit dans Telemak. N\'y mettez ni information de santé ni document RH sensible (ils restent dans les Documents de Telemak).')),
       el('div', { class: 'pied' }, envoyer, etat),
-      el('div', { class: 'histo' }, el('h3', {}, 'Messages déjà envoyés'), histo));
+      el('div', { class: 'histo' }, el('h3', {}, 'Historique des messages'), histo));
     racine.append(el('div', { class: 'fond', onclick: fermer }, boite));
     document.documentElement.appendChild(hote);
     histo.replaceChildren(el('div', { class: 'vide' }, 'Lecture de l\'historique…'));

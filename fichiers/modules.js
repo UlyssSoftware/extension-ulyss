@@ -76,7 +76,7 @@
   ];
   // Modules RÉSERVÉS (28/11/2026) : coupés pour tout le monde d'office, sur tous les postes et sans passer par le serveur.
   // Ils ne s'allument que poste par poste, avec le code d'accès (« Sur ce poste »). « Activité commerciale » : Guillaume seul pour le moment.
-  const RESERVES = ['commercial', 'dashboard2', 'projet', 'factures', 'documents', 'fichiers', 'messages'];   // « Messages aux collaborateurs » : 17/12/2026, tant que Telemak ne les lit pas   // « Fichiers récents » : 30/11/2026   // « Documents en bibliothèque » : 29/11/2026   // « Gestion de projet » : Guillaume seul pour le moment (29/11/2026)
+  const RESERVES = ['commercial', 'dashboard2', 'projet', 'factures', 'documents', 'fichiers'];   // « Messages aux collaborateurs » : réservé à 7 h 05 puis ouvert à tous le 17/12/2026 à 7 h 14 (Guillaume ne voyait pas le bouton)   // « Fichiers récents » : 30/11/2026   // « Documents en bibliothèque » : 29/11/2026   // « Gestion de projet » : Guillaume seul pour le moment (29/11/2026)
   // 29/11/2026, 15 h 09 (Guillaume) : un module réservé peut être OUVERT à tout le monde depuis les réglages (code d'accès).
   // Le serveur ne garde qu'une liste de mots : « ouvert-<module> » dans cette liste = module réservé ouvert à tous.
   const avecReserves = (c) => c.concat(RESERVES.filter((n) => c.indexOf(n) < 0 && c.indexOf('ouvert-' + n) < 0));
