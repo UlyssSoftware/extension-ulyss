@@ -237,13 +237,30 @@
     setTimeout(() => objet.focus(), 50);
   }
 
+  /* 17/12/2026, 7 h 19 (Guillaume, capture annotée) : le bouton passe dans la carte « Détails collaborateur », sur la ligne du
+     nom, à droite (relevé production, lecture seule : carte div.rounded-15.bg-white.grid.grid-cols-3, colonne texte
+     div.col-span-2.grid…, première ligne div.col-span-2 > div.text-sub-title = le nom). À défaut, au-dessus de « Modifier ». */
+  function emplacement() {
+    const lab = [...document.querySelectorAll('div.text-secondary-title')].find((e) => /^matricule$/i.test(propre(e.textContent)));
+    const colonne = lab && lab.closest('div.col-span-2.grid');
+    const ligne = colonne && [...colonne.children].find((x) => x.classList.contains('col-span-2') && x.querySelector(':scope > .text-sub-title'));
+    return ligne || null;
+  }
   function poser() {
     if (!RE_PAGE.test(location.pathname)) { const h = document.getElementById(ID_HOTE); if (h) h.remove(); return; }
     if (document.getElementById(ID_BOUTON)) return;
+    const b = el('a', { id: ID_BOUTON, href: '#', class: 'btn', title: 'Écrire un message à ce collaborateur, affiché dans l\'application terrain Telemak',
+      onclick: (e) => { e.preventDefault(); ouvrir(); } }, '✉ Message');
+    const ligne = emplacement();
+    if (ligne) {
+      ligne.style.display = 'flex'; ligne.style.alignItems = 'flex-start'; ligne.style.justifyContent = 'space-between'; ligne.style.gap = '16px';
+      b.style.flex = 'none';
+      ligne.appendChild(b);
+      return;
+    }
     const modifier = [...document.querySelectorAll('a.btn')].find((a) => /^\/collaborators\/\d+\/edit$/.test(a.getAttribute('href') || ''));
     if (!modifier) return;
-    const b = el('a', { id: ID_BOUTON, href: '#', class: 'btn mb-3', title: 'Écrire un message à ce collaborateur, affiché dans l\'application terrain Telemak',
-      onclick: (e) => { e.preventDefault(); ouvrir(); } }, '✉ Message');
+    b.classList.add('mb-3');
     modifier.parentElement.insertBefore(b, modifier);
   }
   poser();
