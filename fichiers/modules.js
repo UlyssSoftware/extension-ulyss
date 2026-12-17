@@ -71,11 +71,12 @@
     ['factures', 'Facturation au Planning', 'Pastille « € » sur les cartes du Planning : facturé, réglé, à facturer, en retard'],
     ['charge', 'Taux de charge', 'Module de la barre latérale, bouton du Planning et lecture du Planning le matin'],
     ['deplacement', 'Déplacement', 'Coche de la phase et liseré rouge au Planning'],
+    ['messages', 'Messages aux collaborateurs', 'Bouton « Message » de la fiche collaborateur : rappel de rendez-vous, papier à fournir… affiché dans l\'application terrain Telemak'],
     ['logos', 'Logos', 'Logo de la barre latérale et logo en haut des pages'],
   ];
   // Modules RÉSERVÉS (28/11/2026) : coupés pour tout le monde d'office, sur tous les postes et sans passer par le serveur.
   // Ils ne s'allument que poste par poste, avec le code d'accès (« Sur ce poste »). « Activité commerciale » : Guillaume seul pour le moment.
-  const RESERVES = ['commercial', 'dashboard2', 'projet', 'factures', 'documents', 'fichiers'];   // « Fichiers récents » : 30/11/2026   // « Documents en bibliothèque » : 29/11/2026   // « Gestion de projet » : Guillaume seul pour le moment (29/11/2026)
+  const RESERVES = ['commercial', 'dashboard2', 'projet', 'factures', 'documents', 'fichiers', 'messages'];   // « Messages aux collaborateurs » : 17/12/2026, tant que Telemak ne les lit pas   // « Fichiers récents » : 30/11/2026   // « Documents en bibliothèque » : 29/11/2026   // « Gestion de projet » : Guillaume seul pour le moment (29/11/2026)
   // 29/11/2026, 15 h 09 (Guillaume) : un module réservé peut être OUVERT à tout le monde depuis les réglages (code d'accès).
   // Le serveur ne garde qu'une liste de mots : « ouvert-<module> » dans cette liste = module réservé ouvert à tous.
   const avecReserves = (c) => c.concat(RESERVES.filter((n) => c.indexOf(n) < 0 && c.indexOf('ouvert-' + n) < 0));
