@@ -1257,9 +1257,13 @@
       var premier = parPhase.reduce(function (a, evs) { return a || evs[0]; }, null);
       if (!premier) { $('sous').textContent = 'Aucun moyen trouvé dans la pré-planification de ce dossier.'; return; }
       var societe = societeDe(premier);
-      return Promise.all([Promise.all(parPhase.map(function (evs) { return Promise.all(evs.map(lireVehicules)).then(function (vs) { return calculerCircuits(evs, vs).then(function (c) { vs.circuits = c; return vs; }, function (e) { vs.circuitsErreur = String((e && e.message) || 'service muet').slice(0, 80); return vs; }); }); })), memoire('grille-' + societe), memoire('dossier-' + premier.numero), lirePanneauxDossier(premier.url)]).then(function (r) {
+      // 18/12/2026 : Ulyss ne met PAS le numéro du dossier dans les événements de la pré-planification (contract_number vide,
+      // relevé en production). Sans numéro, le prix de la grille n'était jamais retenu (« Sans » partout dans la liste des
+      // dossiers) et la mémoire du panneau était commune à tous les dossiers. Le numéro est pris dans l'en-tête de la page.
+      var numeroDossier = premier.numero || numeroDeLaPage();
+      return Promise.all([Promise.all(parPhase.map(function (evs) { return Promise.all(evs.map(lireVehicules)).then(function (vs) { return calculerCircuits(evs, vs).then(function (c) { vs.circuits = c; return vs; }, function (e) { vs.circuitsErreur = String((e && e.message) || 'service muet').slice(0, 80); return vs; }); }); })), memoire('grille-' + societe), memoire('dossier-' + numeroDossier), lirePanneauxDossier(premier.url)]).then(function (r) {
         bandeau.panneaux = r[3];
-        etat = { societe: societe, numero: premier.numero, grille: societe, saison: 1, suivant: 1000, phase: 0, unite: 'h' };   // durées affichées en heures et minutes par défaut
+        etat = { societe: societe, numero: numeroDossier, grille: societe, saison: 1, suivant: 1000, phase: 0, unite: 'h' };   // durées affichées en heures et minutes par défaut
         etat.phases = liens.map(function (ph, i) {
           var depart = construireLignes(parPhase[i], r[0][i], bandeau, i === 0), c = JSON.parse(JSON.stringify(depart));
           return { id: ph.id, titre: ph.titre, illisible: !!ph.illisible, depart: depart, lignes: c.lignes, groupes: c.groupes, forces: {}, remise: { mode: 'R0', rn: 10, x: 0, xType: 'pct', motif: '' } };
@@ -1736,7 +1740,7 @@
         // Prix de référence de chaque phase reportée : ce que calcule la grille, sans forçage ni remise, items compris.
         var refs = {};
         etat.phases.forEach(function (ph) { var idP = ph.id || (ph === phaseR ? phaseIdR : ''); if (!ph.reporte || !idP) return; var r = chiffrer(g, etat.saison, ph.lignes, {}, { mode: 'R0' }); refs[idP] = { m: 'g', v: Math.round((r.brut + r.libres) * 100) / 100 }; });
-        noterPrix(etat.numero, refs, etat.saison);
+        noterPrix(etat.numero || numeroDeLaPage(), refs, etat.saison);
         // « Valider » recharge la page d'Ulyss : ce qu'il reste à faire est noté dans l'onglet et repris à la page suivante.
         var reste = etat.phases.filter(function (ph) { return !ph.reporte; });
         ecrireAttente({ quand: Date.now(), dossier: dossierR, phase: phaseIdR, lignes: complements, avant: devisAvant, envoyees: 0, titre: phaseR.titre, nb: etat.phases.length, reste: reste.length, suite: reste[0] ? { id: reste[0].id, titre: reste[0].titre } : null });
