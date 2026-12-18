@@ -275,7 +275,7 @@
         if (r.statut === 409) {
           dire((j.erreur || 'Cette confirmation a déjà été envoyée.') + ' Renvoyer quand même ?', 'ko');
           boutons.innerHTML = '';
-          bouton('Annuler', 's', function () { f.remove(); });
+          bouton('Fermer', 's', function () { f.remove(); });
           bouton('Renvoyer quand même', 'p', function () { o.forcer = true; appeler(o, ensuite); });
           return;
         }
@@ -289,7 +289,7 @@
       if (cadre) { cadre.remove(); cadre = null; }
       corps.querySelectorAll('h4,.g,.lieu').forEach(function (x) { x.style.display = ''; });
       boutons.innerHTML = '';
-      bouton('Annuler', 's', function () { f.remove(); });
+      bouton('Fermer', 's', function () { f.remove(); });
       bouton('Voir le mail', 'p', apercu);
     };
     var apercu = function () {
@@ -306,6 +306,8 @@
         msg.parentElement.insertBefore(cadre, msg);
         dire('Objet : ' + (j.objet || ''));
         boutons.innerHTML = '';
+        // 18/12/2026, 14 h 22 (Guillaume) : pouvoir fermer l'écran de confirmation sans envoyer le mail.
+        bouton('Fermer', 's', function () { f.remove(); }).title = 'Fermer sans envoyer la confirmation par mail';
         bouton('Modifier', 's', function () { dire(''); retourFormulaire(); });
         bouton(opts.avantEnvoi ? 'Enregistrer et envoyer à ' + o.client_email : 'Envoyer à ' + o.client_email, 'p', function () {
           var envoyer = function () { dire('Envoi en cours…'); appeler(o, fin); };
