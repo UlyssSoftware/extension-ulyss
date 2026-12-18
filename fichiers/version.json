@@ -1,5 +1,5 @@
 {
- "version": "1.8.204",
+ "version": "1.8.205",
  "date": "2026-12-18",
  "fichiers": [
   "LISEZMOI.txt",
@@ -50,18 +50,18 @@
   "fond.js": "d71a7c0652fc3572090f572aee12da18fcba626fba2494388d2f38ee1e4503b5",
   "images.js": "7cd6e3aeb3bd4ded9c1a12d909ffe110ee56251021aa11c335925e3cdb84cd45",
   "logo.js": "118e0d403ffcff3270cb7c4281affb7eb7a08fd6885e0ef295bf62f612b68d12",
-  "manifest.json": "66773d721988688d12c104b4ff0d2ce5c94b011ad45e0e7a4cbcca4e74541a47",
+  "manifest.json": "5547d477e0a747fb265733888aa333ce6b11378710d9dd9a826a1017278c8e35",
   "maps-avis.js": "e533a86d402cac67cbca293c9a240172a27ac1af6a78d8de4ba14b14fbfec95b",
   "messages.js": "bedad6aa3d067a956acbcc71b9bc70acea744d9db2a2186a93561a434129d421",
   "modules.js": "f77f994ef87add2d4ca698f4b63be5b2fb1cd391ab10c929ead2e5da6d41b5b6",
   "prix.js": "e1eee4004d226859782a760a3a8cad7b63014b1b07fb1431a846e373f5fa6b2d",
   "projet.js": "79dea6bdaeb2f021a2ce2814210a8ff05e8f7008f44b5ad1a2e5584a6b98cc10",
   "rappel.js": "66a2a617753f551b506c5684eecfdeba95ef9551f73c3f27c6110ec0870c85fa",
-  "rdv.js": "c24fb99f2d84934972ddbff5232b40b4efd24e1e56b94354def011c71725b186",
+  "rdv.js": "e3aaf6d95755f607cdddde5de71a805bfded1b8e9aec8a81a38487c5a12e4d74",
   "suivi.js": "f6f917bb8997ded91495dd266def9c18171ceea177ac3fa67964789ca88bbbfe",
   "tableau-de-bord.js": "39dda7531b45e788b51bf8397cec89416fb1985c64edfb5347e77f9e1455a0b8",
   "tarifs.json": "d52b3d2f8c784ae85e0c2dcf0c976190480e0c939c34073ad6c60924b01febbe",
   "voile.js": "73384220fbd768e26430d5654151523005a20b88e9f513c474513434c4a6ab07"
  },
- "reference": "1522b93bf04fb361239ecad248a958154f6aaec2"
+ "reference": "1ceb74f70327871caf3702726fe4a8038e8ef081"
 }
