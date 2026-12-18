@@ -258,6 +258,26 @@
     };
     var bouton = function (libelle, classe, action) { var b = document.createElement('button'); b.type = 'button'; b.className = classe; b.textContent = libelle; b.addEventListener('click', action); boutons.appendChild(b); return b; };
     var occupe = function (oui) { boutons.querySelectorAll('button').forEach(function (b) { b.disabled = oui; }); };
+    /* 18/12/2026, 14 h 44 (Guillaume) — trois sorties distinctes :
+       « Annuler » = on abandonne, rien n'est pris ; « Fermer » = le rendez-vous est ENREGISTRÉ dans l'agenda d'Ulyss, sans mail
+       au client ; « Envoyer » = enregistré + confirmation au client. Depuis la fiche dossier, le rendez-vous est déjà dans
+       Ulyss : seul « Fermer » (sans envoi) est proposé. */
+    var enregistre = false;   // le rendez-vous est déjà dans l'agenda d'Ulyss (enregistré par cette fenêtre)
+    var sorties = function () {
+      if (!opts.avantEnvoi || enregistre) { bouton('Fermer', 's', function () { f.remove(); }).title = 'Fermer sans envoyer la confirmation au client'; return; }
+      bouton('Annuler', 's', function () { f.remove(); }).title = 'Abandonner : le rendez-vous n\'est pas pris, aucun mail';
+      bouton('Fermer', 's', function () {
+        occupe(true);
+        dire(opts.texteAttente || 'Enregistrement du rendez-vous dans Ulyss…');
+        opts.avantEnvoi().then(function () {
+          enregistre = true;
+          dire((opts.texteFait || 'Rendez-vous enregistré dans Ulyss. ') + 'Aucune confirmation envoyée au client.', 'ok');
+          boutons.innerHTML = '';
+          bouton('Fermer', 'p', function () { f.remove(); });
+          setTimeout(function () { f.remove(); }, 2500);
+        }, function (e) { occupe(false); dire(String((e && e.message) || e).replace(/ ?Mail non envoyé\.?/, ' Aucun mail envoyé.'), 'ko'); });
+      }).title = 'Enregistrer le rendez-vous dans l\'agenda d\'Ulyss, sans envoyer de confirmation au client';
+    };
 
     // Appel du script. Réponse : 200 envoyé (ou aperçu), 403 clé, 409 déjà envoyée, 422 champ, 429 plafond, 502 refus de la boîte.
     var appeler = function (o, ensuite) {
@@ -275,7 +295,7 @@
         if (r.statut === 409) {
           dire((j.erreur || 'Cette confirmation a déjà été envoyée.') + ' Renvoyer quand même ?', 'ko');
           boutons.innerHTML = '';
-          bouton('Fermer', 's', function () { f.remove(); });
+          sorties();
           bouton('Renvoyer quand même', 'p', function () { o.forcer = true; appeler(o, ensuite); });
           return;
         }
@@ -289,7 +309,7 @@
       if (cadre) { cadre.remove(); cadre = null; }
       corps.querySelectorAll('h4,.g,.lieu').forEach(function (x) { x.style.display = ''; });
       boutons.innerHTML = '';
-      bouton('Fermer', 's', function () { f.remove(); });
+      sorties();
       bouton('Voir le mail', 'p', apercu);
     };
     var apercu = function () {
@@ -306,15 +326,15 @@
         msg.parentElement.insertBefore(cadre, msg);
         dire('Objet : ' + (j.objet || ''));
         boutons.innerHTML = '';
-        // 18/12/2026, 14 h 22 (Guillaume) : pouvoir fermer l'écran de confirmation sans envoyer le mail.
-        bouton('Fermer', 's', function () { f.remove(); }).title = 'Fermer sans envoyer la confirmation par mail';
+        // 18/12/2026 : Annuler / Fermer (enregistrer sans mail) / Envoyer — voir « sorties ».
+        sorties();
         bouton('Modifier', 's', function () { dire(''); retourFormulaire(); });
         bouton(opts.avantEnvoi ? 'Enregistrer et envoyer à ' + o.client_email : 'Envoyer à ' + o.client_email, 'p', function () {
           var envoyer = function () { dire('Envoi en cours…'); appeler(o, fin); };
           if (!opts.avantEnvoi) { envoyer(); return; }
           occupe(true);
           dire(opts.texteAttente || 'Enregistrement du rendez-vous dans Ulyss…');
-          opts.avantEnvoi().then(function () { occupe(false); envoyer(); }, function (e) { occupe(false); dire((e && e.message) || String(e), 'ko'); });
+          opts.avantEnvoi().then(function () { enregistre = true; occupe(false); envoyer(); }, function (e) { occupe(false); dire((e && e.message) || String(e), 'ko'); });
         });
         var fin = function (k) {
             boutons.innerHTML = '';
