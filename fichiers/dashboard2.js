@@ -588,7 +588,7 @@
       pastille(x),
       el('div', { class: 'fil-c' }, el('div', { class: 'fil-t' }, x.titre || '—'), x.sous.length ? el('div', { class: 'fil-s' }, x.sous.join(' · ')) : null, x.suivi && x.suivi.puces && x.suivi.puces.length ? el('div', { class: 'puces' }, x.suivi.puces.map((p) => el('span', { title: p[1] || null }, p[0]))) : null),
       el('div', { class: 'fil-d' }, x.montant ? el('div', { class: 'fil-m' + (x.mtn < 0 ? ' neg' : '') }, x.montant) : null, el('div', { class: 'fil-tags' }, x.etat && x.etat.t ? el('span', { class: 'pil ' + x.etat.ton }, x.etat.t) : null, x.type ? el('span', { class: 'pil' }, x.type) : null, quand(x))),
-      nbPhotos(x.l), el('span', { class: 'fil-va' }, '›'));
+      x.l.equipe !== undefined ? el('div', { style: 'flex:none;margin-left:8px' }, vignettes(x.l.equipe)) : null, nbPhotos(x.l), el('span', { class: 'fil-va' }, '›'));
     const tout = ouverts.has(b.id) || !!rechercheTexte, limite = tout ? Infinity : 8; let n = 0;
     const contenu = ordre.flatMap((g) => { const xs = lignes.filter((x) => groupeDe(x) === g); if (!xs.length) return []; const vis = xs.filter(() => n++ < limite); if (!vis.length) return []; return [g ? el('div', { class: 'fil-g' }, g, el('span', {}, xs.length)) : null, ...vis.map(ligne)]; });
     const reste = lignes.length - Math.min(lignes.length, limite);
@@ -754,6 +754,7 @@
       if (col.genre === 'suivi') return el('td', {}, el('div', { class: 'puces' }, x.puces.map((p) => el('span', { title: p[1] || null }, p[0]))));
       if (col.genre === 'etat') return el('td', {}, x.t ? el('span', { class: 'pil ' + x.ton }, x.t) : '');
       if (col.genre === 'type') return el('td', {}, x.t ? el('span', { class: 'pil' }, x.t) : '');
+      if (col.genre === 'equipe') return el('td', {}, vignettes(x.equipe));
       return el('td', { class: (droite(col.genre) ? 'd ' : '') + col.genre + (col.genre === 'montant' && /^\s*[-−]/.test(x.t) ? ' neg' : '') }, x.t);
     };
     const aller = (l) => (e) => { if (!l.href || (e.target.closest && e.target.closest('a'))) return; if (e.ctrlKey || e.metaKey) window.open(l.href, '_blank'); else location.href = l.href; };
@@ -3748,105 +3749,113 @@
     });
   }
   /* 21/12/2026, 12 h 42 (Guillaume) : « une nouvelle carte de dashboard qui indique les déplacements de la semaine en cours et
-     de la semaine suivante… les déménagements ont une coche dans l'onglet pré-planification qui s'appelle déplacement… je
-     voudrais en garder trace sur ce module de dashboard. »
-     Source : la liste des phases cochées du serveur deplacement/ (identifiants seulement, aucun nom), puis, pour chaque phase,
-     sa page /contracts/<dossier>/phases/<phase> (≈ 0,7 s, lecture seule) : dates de la phase (en-tête « 15 Jan. 2027 - 18 Jan.
-     2027 »), titre de la phase, et dans le bandeau du dossier : nom de l'opération, numéro, état, client, volume, distance.
-     Mémoire du poste : une phase relue au plus toutes les 4 heures ; une phase finie avant la semaine en cours, une fois par
-     semaine. Trois lectures à la fois. Rien n'est écrit dans Ulyss. */
-  const CLE_DEPL = 'ext-ulyss-depl-dash-v1';
-  function lirePhaseDepl(doc) {
-    const b = doc.querySelector('#contract_header_banner'), t = doc.getElementById('phase-title');
-    if (!b || !t) return null;
-    const sous = [...b.querySelectorAll('h2#subtitle')].map((h) => propre(h.textContent));
-    const num = (b.textContent.match(/DGT[CD][A-Z]\d{4}-\d{3}(?:_\d+)?/) || [''])[0];
-    const op = sous.filter((x) => x !== num && !/^détails dossier$/i.test(x))[0] || '';
-    const badge = b.querySelector('.badge.embed') || b.querySelector('.badge[class*="contract-"]');
-    const cli = b.querySelector('span.text-secondary-title');
-    const pastilles = [...b.querySelectorAll('.rounded-full')].map((x) => propre(x.textContent));
-    const blocD = t.parentElement.querySelector('#phase-dates') || t.parentElement.querySelector('.ml-2');
-    const m = blocD ? propre(blocD.textContent).match(/(\d{1,2} [^\d-]+? \d{4})\s*-\s*(\d{1,2} [^\d-]+? \d{4})/) : null;
-    const d1 = m ? dateU(m[1]) : null, d2 = m ? dateU(m[2]) : null;
-    return { debut: d1 ? isoJ(d1) : '', fin: d2 ? isoJ(d2) : '', dates: m ? m[1] + ' - ' + m[2] : '', titre: propre(t.textContent), op, num, etat: badge ? propre(badge.textContent) : '',
-      client: cli ? propre(cli.textContent) : '', vol: pastilles.find((x) => /m³$/.test(x)) || '', km: pastilles.find((x) => /km$/.test(x)) || '' };
+     de la semaine suivante ». 17 h 41 : miniatures des membres de l'équipe partante seulement (ni le chargement seul, ni la
+     livraison seule). 17 h 56 - 17 h 58 : les découchés se lisent dans la PRÉ-PLANIFICATION (dernière étape de chaque jour : ni
+     87, ni L, ni GM = l'équipe ne rentre pas), seulement pour la semaine en cours et la suivante.
+     Calcul par decouchers.js (window.__extUlyssDecouchers) : cartes des deux semaines au Planning (vue semaine filtrée par
+     société, 6 jours ouvrés par page, ≈ 6 s, 6 pages), pré-planification de chaque dossier (≈ 0,7 s), panneau d'affectation des
+     jours de découcher (intérimaires, n° de fiche). Équipe partante = personnes des cartes d'un jour où l'équipe découche (hors
+     intérimaires, EXT et « matin seulement »). Photos de fiche réduites à 96 px. Mémoire du poste 4 h (ext-ulyss-depl-dash-v2),
+     photos 30 jours (ext-ulyss-photos-v1). Lecture seule. La coche « Déplacement » ne sert plus à ce bloc. */
+  const CLE_DEPL2 = 'ext-ulyss-depl-dash-v2', CLE_PH = 'ext-ulyss-photos-v1';
+  const lireLS = (k) => { try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch (e) { return {}; } };
+  const ecrireLS = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  let calculDepl = null;
+  async function photoFiche(id) {
+    try {
+      const doc = new DOMParser().parseFromString(await fetch('/collaborators/' + id, { credentials: 'same-origin' }).then((r) => r.text()), 'text/html');
+      const img = [...doc.querySelectorAll('img')].find((i) => /active_storage/.test(i.getAttribute('src') || '') && !/logotype|logo/i.test(decodeURIComponent(i.getAttribute('src'))));
+      if (!img) return '';
+      const blob = await fetch(img.getAttribute('src'), { credentials: 'same-origin' }).then((r) => (r.ok ? r.blob() : null));
+      if (!blob) return '';
+      const bmp = await createImageBitmap(blob), cote = Math.min(bmp.width, bmp.height), sx = (bmp.width - cote) / 2, sy = bmp.height > bmp.width ? (bmp.height - cote) * 0.12 : 0;
+      const c = document.createElement('canvas'); c.width = c.height = 96; c.getContext('2d').drawImage(bmp, sx, sy, cote, cote, 0, 0, 96, 96);
+      return c.toDataURL('image/jpeg', 0.8);
+    } catch (e) { return ''; }
   }
-  let relectureDepl = null;
+  async function calculerDeplacements() {
+    const D = window.__extUlyssDecouchers;
+    const { L1, D2, lundi } = D.fenetre();
+    // 6 pages : chaque société, à partir du lundi et du mardi suivant (6 jours ouvrés chacune = 2 semaines).
+    const mardi2 = isoJ(new Date(lundi.getTime() + 8 * 86400000)), pages = [];
+    [1, 2, 3].forEach((st) => [L1, mardi2].forEach((j) => pages.push({ st, j })));
+    const cartes = []; let k = 0, erreurs = 0;
+    const ouv = async () => { while (k < pages.length) { const x = pages[k++]; try { cartes.push(...D.cartesDuPlanning(await D.html('/exploitation_requirements?date=' + x.j + '&structures%5B%5D=' + x.st)).filter((c) => c.dossier && c.jour >= L1 && c.jour <= D2).map((c) => { delete c.el; return c; })); } catch (e) { erreurs++; } } };
+    await Promise.all([ouv(), ouv(), ouv()]);
+    const dossiers = [...new Set(cartes.map((c) => c.dossier))], infos = {}; let q = 0;
+    const ouvD = async () => { while (q < dossiers.length) { const d = dossiers[q++]; try { infos[d] = await D.lireDossier(d); } catch (e) { infos[d] = null; erreurs++; } } };
+    await Promise.all([ouvD(), ouvD(), ouvD()]);
+    const groupes = {};
+    cartes.forEach((c) => {
+      const r = D.nuitDeCarte(infos[c.dossier], c.jour, c.compteur); if (!r || !r.phase) return;
+      const cle = c.dossier + '|' + (r.phase.id || ''), g = groupes[cle] = groupes[cle] || { d: c.dossier, ph: r.phase, nb: infos[c.dossier].phases.length, titre: c.titre, nuits: new Set(), cartesNuit: [], aVoir: false };
+      if (r.nuit) { g.nuits.add(c.jour); g.cartesNuit.push(c); } else if (r.nuit === null) g.aVoir = true;
+    });
+    const avec = Object.values(groupes).filter((g) => g.nuits.size);
+    const f = await D.fiches([...new Set(avec.flatMap((g) => [...g.nuits]))]);
+    const photos = lireLS(CLE_PH), maint = Date.now();
+    const lignes = avec.map((g) => {
+      const noms = [...new Set(g.cartesNuit.flatMap((c) => D.personnes(c, f)))];
+      return { d: g.d, p: g.ph.id, nb: g.nb, titre: g.titre, num: g.ph.num, op: g.ph.op, etat: g.ph.etat, client: g.ph.client, vol: g.ph.vol, km: g.ph.km, debut: g.ph.debut, fin: g.ph.fin, titrePhase: g.ph.titre,
+        nuits: [...g.nuits].sort(), aVoir: g.aVoir, equipe: noms.map((n) => ({ nom: n, id: (f[n] || {}).id || '' })) };
+    });
+    const ids = [...new Set(lignes.flatMap((l) => l.equipe.map((m) => m.id)).filter(Boolean))].filter((id) => !photos[id] || maint - photos[id].lu > 30 * 86400000);
+    let z = 0; const ouvP = async () => { while (z < ids.length) { const id = ids[z++]; photos[id] = { lu: maint, src: await photoFiche(id) }; } };
+    await Promise.all([ouvP(), ouvP(), ouvP()]);
+    ecrireLS(CLE_PH, photos);
+    const r = { lu: maint, L1, lignes, erreurs };
+    ecrireLS(CLE_DEPL2, r);
+    return r;
+  }
   async function blocDeplacements() {
-    const r = await demander({ type: 'gc-rdv', cible: 'deplacement', donnees: { instance: location.hostname, action: 'lire' } });
-    if (!r || !r.ok) return blocVide('x-deplacements', { erreur: (r && r.motif) || 'pas de réponse de l\'extension' });
-    if (!r.corps || !r.corps.ok) return blocVide('x-deplacements', { erreur: (r.corps && r.corps.erreur) || 'serveur « deplacement » illisible' });
-    const phases = r.corps.phases || {};
-    const auj = new Date(); auj.setHours(0, 0, 0, 0);
-    const lundi = new Date(auj); lundi.setDate(lundi.getDate() - ((lundi.getDay() + 6) % 7));
-    const L1 = isoJ(lundi);
-    let memo = {}; try { memo = JSON.parse(localStorage.getItem(CLE_DEPL) || '{}') || {}; } catch (e) { memo = {}; }
-    const maintenant = Date.now();
-    const aLire = Object.keys(phases).filter((p) => { const x = memo[p]; if (!x || !x.lu) return true; const age = maintenant - x.lu; return x.fin && x.fin < L1 ? age > 7 * 86400000 : age > 4 * 3600000; });
-    const relire = async () => {
-      let k = 0, erreurs = 0;
-      const ouvrier = async () => {
-        while (k < aLire.length) {
-          const p = aLire[k++], d = phases[p].dossier;
-          try {
-            const rr = await fetch('/contracts/' + d + '/phases/' + p, { credentials: 'same-origin', headers: { Accept: 'text/html' } });
-            if (rr.redirected && /sign_in|login/.test(rr.url)) throw new Error('session');
-            if (!rr.ok) { memo[p] = { lu: maintenant, absent: true }; continue; }
-            const x = lirePhaseDepl(new DOMParser().parseFromString((await rr.text()).replace(/<script[\s\S]*?<\/script>/gi, ''), 'text/html'));
-            if (x) memo[p] = { lu: maintenant, ...x }; else erreurs++;
-          } catch (e) { erreurs++; }
-        }
-      };
-      await Promise.all([ouvrier(), ouvrier(), ouvrier()]);
-      Object.keys(memo).forEach((p) => { if (!phases[p]) delete memo[p]; });   // décochée : oubliée
-      try { localStorage.setItem(CLE_DEPL, JSON.stringify(memo)); } catch (e) {}
-      return erreurs;
-    };
-    // Rien en mémoire : on attend la lecture (≈ 15 s pour 74 phases). Sinon, la carte s'affiche tout de suite avec la mémoire du
-    // poste et se redessine quand la relecture est finie.
-    const connues = Object.keys(phases).filter((p) => memo[p] && memo[p].lu).length;
-    if (!aLire.length) return carteDeplacements(phases, memo, 0, false);
-    if (connues < Object.keys(phases).length / 2) return carteDeplacements(phases, memo, await relire(), false);
-    if (!relectureDepl) {
-      relectureDepl = relire().then((err) => {
+    if (!window.__extUlyssDecouchers) return blocVide('x-deplacements', { erreur: 'module « Déplacement » coupé sur ce poste, ou extension à recharger (F5)' });
+    const { L1 } = window.__extUlyssDecouchers.fenetre();
+    const memo = lireLS(CLE_DEPL2), frais = memo.lu && memo.L1 === L1 && Date.now() - memo.lu < 4 * 3600000;
+    if (frais) return carteDeplacements(memo, false);
+    if (!memo.lu || memo.L1 !== L1) { try { return carteDeplacements(await (calculDepl || (calculDepl = calculerDeplacements().finally(() => { calculDepl = null; }))), false); } catch (e) { return blocVide('x-deplacements', { erreur: String((e && e.message) || e) }); } }
+    if (!calculDepl) {
+      calculDepl = calculerDeplacements().then((r) => {
         const n = blocs ? blocs.findIndex((b) => b && b.id === 'x-deplacements') : -1;
-        if (n >= 0) { blocs[n] = carteDeplacements(phases, memo, err, false); if (ecran) dessiner(); }
-      }).finally(() => { relectureDepl = null; });
+        if (n >= 0) { blocs[n] = carteDeplacements(r, false); if (ecran) dessiner(); }
+      }).catch(() => {}).finally(() => { calculDepl = null; });
     }
-    return carteDeplacements(phases, memo, 0, true);
+    return carteDeplacements(memo, true);
   }
-  function carteDeplacements(phases, memo, erreurs, enCours) {
-    const auj = new Date(); auj.setHours(0, 0, 0, 0);
-    const lundi = new Date(auj); lundi.setDate(lundi.getDate() - ((lundi.getDay() + 6) % 7));
+  function vignettes(eq) {
+    if (!eq) return el('span', { style: 'font-size:11px;color:#94a3b8' }, '…');
+    if (!eq.length) return el('span', { style: 'font-size:11px;color:#b45309;font-weight:700', title: 'Personne d\'affecté les jours de découcher' }, 'À affecter');
+    const ph = lireLS(CLE_PH);
+    return el('span', { style: 'display:inline-flex;gap:3px;flex-wrap:wrap;align-items:center' }, eq.map((m) => { const src = (ph[m.id] || {}).src || '';
+      return src ? el('img', { src, alt: m.nom, title: m.nom, style: 'width:28px;height:28px;border-radius:50%;object-fit:cover;border:2px solid #fff;box-shadow:0 0 0 1px #cbd5e1' })
+        : el('span', { title: m.nom, style: 'width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;background:#e2e8f0;color:#334155;box-shadow:0 0 0 1px #cbd5e1' }, m.nom.slice(0, 2).toUpperCase()); }));
+  }
+  function carteDeplacements(memo, enCours) {
+    const { lundi } = window.__extUlyssDecouchers.fenetre();
     const lundi2 = new Date(lundi); lundi2.setDate(lundi2.getDate() + 7);
-    const dim2 = new Date(lundi); dim2.setDate(dim2.getDate() + 13);
-    const L1 = isoJ(lundi), L2 = isoJ(lundi2), D2 = isoJ(dim2);
+    const L1 = isoJ(lundi), L2 = isoJ(lundi2), D2 = isoJ(new Date(lundi.getTime() + 13 * 86400000));
     const numSem = (d) => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())), j = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - j); const a = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return Math.ceil(((t - a) / 86400000 + 1) / 7); };
     const jm = (iso) => iso.slice(8, 10) + '/' + iso.slice(5, 7);
-    const S1 = 'Cette semaine · S' + numSem(lundi) + ' (' + jm(L1) + ' – ' + jm(isoJ(new Date(lundi2.getTime() - 86400000))) + ')';
-    const S2 = 'Semaine prochaine · S' + numSem(lundi2) + ' (' + jm(L2) + ' – ' + jm(D2) + ')';
-    const ANNULE = /^(annulé|sans suite)$/i;
-    const vus = Object.keys(phases).map((p) => ({ p, d: phases[p].dossier, nb: phases[p].nb || 1, ...(memo[p] || {}) }))
-      .filter((x) => x.debut && x.fin && x.debut <= D2 && x.fin >= L1 && !ANNULE.test(x.etat || ''))
-      .sort((a, b) => (a.debut < b.debut ? -1 : a.debut > b.debut ? 1 : 0));
-    // Phase cochée sans dates : pas encore au planning (dossier devisé : l'en-tête ne donne que la « Période » souhaitée).
-    const pasPlanifiees = Object.keys(phases).filter((p) => memo[p] && memo[p].lu && !memo[p].absent && !memo[p].debut).length;
-    const colonnes = [{ nom: 'Dates', genre: 'date' }, { nom: 'Chantier', genre: 'client' }, { nom: 'Numéro', genre: 'numero' }, { nom: 'Opération', genre: 'texte' }, { nom: 'Phase', genre: 'texte' }, { nom: 'Volume', genre: 'nombre' }, { nom: 'État', genre: 'etat' }];
     const JS = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
     const court2 = (iso) => JS[new Date(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)).getDay()] + ' ' + jm(iso);
-    const semaine = (l) => (l.debut < L2 ? S1 : S2);
+    const S1 = 'Cette semaine · S' + numSem(lundi) + ' (' + jm(L1) + ' – ' + jm(isoJ(new Date(lundi2.getTime() - 86400000))) + ')';
+    const S2 = 'Semaine prochaine · S' + numSem(lundi2) + ' (' + jm(L2) + ' – ' + jm(D2) + ')';
+    const lignes = (memo.lignes || []).filter((x) => !/^(annulé|sans suite)$/i.test(x.etat || '')).sort((a, b) => (a.nuits[0] < b.nuits[0] ? -1 : 1));
+    const colonnes = [{ nom: 'Dates', genre: 'date' }, { nom: 'Chantier', genre: 'client' }, { nom: 'Numéro', genre: 'numero' }, { nom: 'Opération', genre: 'texte' }, { nom: 'Découchent', genre: 'texte' }, { nom: 'Volume', genre: 'nombre' }, { nom: 'État', genre: 'etat' }, { nom: 'Équipe partante', genre: 'equipe' }];
     return blocVide('x-deplacements', {
-      titre: TITRES_LONGS['x-deplacements'], table: true, figure: false, colonnes, total: vus.length,
-      groupes: { de: semaine, ordre: [S1, S2] },
-      vide: ['Aucun déplacement', 'Aucune phase cochée « Déplacement » n\'a de jour du ' + jm(L1) + ' au ' + jm(D2) + '.'],
-      lignes: vus.map((x) => ({ ste: steDuNumero(x.num), couleur: '', href: '/contracts/' + x.d + '/phases/' + x.p, dossier: String(x.d), debut: x.debut,
-        cellules: [{ t: court2(x.debut) + (x.fin !== x.debut ? ' → ' + court2(x.fin) : '') }, { t: x.client || '—' }, { t: x.num }, { t: x.op }, { t: x.nb > 1 ? x.titre : '' }, { t: [x.vol, x.km].filter(Boolean).join(' · ') }, { t: x.etat, ton: /réalisé|clôturé/i.test(x.etat) ? 'fini' : 'neuf' }] })),
-      info: 'Phases cochées « Déplacement » en pré-planification (liseré rouge au Planning) qui ont au moins un jour du ' + jm(L1) + ' au ' + jm(D2) + ' ; une phase à cheval est rangée dans la semaine où elle commence.'
-        + (pasPlanifiees ? ' ' + pasPlanifiees + ' autre' + (pasPlanifiees > 1 ? 's' : '') + ' phase' + (pasPlanifiees > 1 ? 's' : '') + ' cochée' + (pasPlanifiees > 1 ? 's' : '') + ' pas encore au planning.' : '')
-        + (erreurs ? ' ⚠ ' + erreurs + ' phase' + (erreurs > 1 ? 's' : '') + ' illisible' + (erreurs > 1 ? 's' : '') + ' (réessayé au prochain affichage).' : '')
+      titre: TITRES_LONGS['x-deplacements'], table: true, figure: false, colonnes, total: lignes.length,
+      groupes: { de: (l) => (l.nuit1 < L2 ? S1 : S2), ordre: [S1, S2] },
+      vide: ['Aucun déplacement', 'Aucune étape de pré-planification ne fait découcher une équipe du ' + jm(L1) + ' au ' + jm(D2) + '.'],
+      lignes: lignes.map((x) => ({ ste: steDuNumero(x.num), couleur: '', href: '/contracts/' + x.d + '/phases' + (x.p ? '/' + x.p : ''), dossier: String(x.d), nuit1: x.nuits[0], equipe: x.equipe,
+        cellules: [{ t: x.debut ? court2(x.debut) + (x.fin !== x.debut ? ' → ' + court2(x.fin) : '') : '' }, { t: x.client || x.titre || '—' }, { t: x.num }, { t: x.op + (x.nb > 1 && x.titrePhase ? ' · ' + x.titrePhase : '') },
+          { t: x.nuits.length + ' nuit' + (x.nuits.length > 1 ? 's' : '') + ' : ' + x.nuits.map(court2).join(', ') + (x.aVoir ? ' ⚠' : '') }, { t: [x.vol, x.km].filter(Boolean).join(' · ') },
+          { t: x.etat, ton: /réalisé|clôturé/i.test(x.etat) ? 'fini' : 'neuf' }, { t: '', equipe: x.equipe }] })),
+      info: 'Déménagements dont une étape de pré-planification fait découcher l\'équipe (dernière étape du jour ni dans le 87, ni à L, ni au GM), du ' + jm(L1) + ' au ' + jm(D2) + '. Équipe partante = personnes au Planning les jours de découcher, intérimaires compris (hors EXT et « matin seulement »).'
+        + (lignes.some((x) => x.aVoir) ? ' ⚠ = un jour du chantier a une dernière étape sans trajet ni adresse : pré-planification à vérifier.' : '')
+        + (memo.erreurs ? ' ' + memo.erreurs + ' lecture(s) en échec, réessayée(s) au prochain calcul.' : '')
         + (enCours ? ' Mise à jour en cours…' : ''),
     });
   }
+
   /* 21/12/2026, 13 h 14 (Guillaume) : bloc « Ressenti client » (dossier claude/extension-ressenti-client.md). À la fin d'une
      livraison, le déménageur dit sur le téléphone (module Terrain de Telemak) si le client est content, « difficile à dire » ou
      pas content ; le bureau voit ici le niveau de satisfaction des clients. 🔴 Correction de Guillaume, 21/12/2026, 13 h 17 :
