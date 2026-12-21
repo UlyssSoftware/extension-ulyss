@@ -31,7 +31,7 @@
     ['Relation client', '#1d4fd7', ['x-mails', 'communication-requests', 'after_sales-requests']],
     ['Devis et dossiers', '#be185d', ['proposals-list', 'to_be_processed-contracts', 'follow_up-contracts']],
     ['Stationnement', '#7c3aed', ['waiting_authorizations-parking_decrees', 'authorizations_needed-parking_decrees']],
-    ['Exploitation', '#0f766e', ['need_planning-contracts', 'movings-to-plan', 'movings-to-store', 'external-needs', 'validated_waiting-contracts', 'validities', 'x-maintenances', 'x-charge']],
+    ['Exploitation', '#0f766e', ['need_planning-contracts', 'movings-to-plan', 'movings-to-store', 'external-needs', 'validated_waiting-contracts', 'validities', 'x-deplacements', 'x-maintenances', 'x-charge']],
     ['Personnel', '#0369a1', ['current-unavailabilities', 'indisponibilities', 'temporary-workers']],
     ['Facturation', '#b45309', ['late_payment-contracts', 'x-impayes', 'manual-invoices']],
     ['Stockage', '#4d7c0f', ['furniture-storage-occupation-rates', 'self-storage-occupation-rates']],
@@ -575,8 +575,8 @@
     // 29/11/2026, 15 h 14 (Guillaume) : échanges client et SAV gardent l'ordre d'Ulyss — le dernier échange du fil en haut —,
     // pour tout le monde : pas de regroupement par ancienneté, qui les remettait dans l'ordre de leur date de création.
     const avecGroupes = datees.length >= 4 && !ORDRE_ULYSS.has(b.id);
-    const groupeDe = (x) => { if (!avecGroupes || !x.d1) return ''; const j = jours(x); if (futur) return j < 0 ? 'Date passée' : j <= 7 ? 'Dans les 7 jours' : j <= 15 ? 'Sous quinze jours' : 'Plus tard'; return -j > 60 ? 'Depuis plus de 60 jours' : -j > 30 ? 'Depuis 30 à 60 jours' : 'Depuis moins de 30 jours'; };
-    const ordre = !avecGroupes ? [''] : futur ? ['Date passée', 'Dans les 7 jours', 'Sous quinze jours', 'Plus tard', ''] : ['Depuis plus de 60 jours', 'Depuis 30 à 60 jours', 'Depuis moins de 30 jours', ''];
+    const groupeDe = b.groupes ? (x) => b.groupes.de(x.l) : (x) => { if (!avecGroupes || !x.d1) return ''; const j = jours(x); if (futur) return j < 0 ? 'Date passée' : j <= 7 ? 'Dans les 7 jours' : j <= 15 ? 'Sous quinze jours' : 'Plus tard'; return -j > 60 ? 'Depuis plus de 60 jours' : -j > 30 ? 'Depuis 30 à 60 jours' : 'Depuis moins de 30 jours'; };
+    const ordre = b.groupes ? b.groupes.ordre.concat(['']) : !avecGroupes ? [''] : futur ? ['Date passée', 'Dans les 7 jours', 'Sous quinze jours', 'Plus tard', ''] : ['Depuis plus de 60 jours', 'Depuis 30 à 60 jours', 'Depuis moins de 30 jours', ''];
     const quand = (x) => { if (!x.d1) return x.dt ? el('span', { class: 'fil-quand' }, x.dt) : null; const j = jours(x), t = j === 0 ? 'aujourd\'hui' : j === 1 ? 'demain' : j === -1 ? 'hier' : j > 0 ? 'dans ' + j + ' j' : 'il y a ' + (-j) + ' j'; const ton = futur ? (j <= 7 ? 'rouge' : j <= 15 ? 'orange' : '') : (-j > 60 ? 'rouge' : -j > 30 ? 'orange' : ''); return el('span', { class: 'fil-quand ' + ton, title: x.dt }, t); };
     const pastille = (x) => {
       if (!avecSte) return el('span', { class: 'ste av ini' }, initiales(x.titre));
@@ -762,13 +762,13 @@
     if (b.erreur) corps = el('div', { class: 'rien err' }, 'Bloc illisible : ' + b.erreur + '.');
     else if (b.noeud) corps = b.noeud();   // bloc dessiné par l'extension elle-même (taux de charge)
     else if (b.table && listes === 'fil' && b.lignes.length) corps = filListe(b, aller);
-    else if (b.table) corps = !b.lignes.length ? el('div', { class: 'rien' }, el('b', {}, 'Rien à traiter'), 'Ce bloc est vide dans Ulyss.') :
+    else if (b.table) corps = !b.lignes.length ? el('div', { class: 'rien' }, el('b', {}, b.vide ? b.vide[0] : 'Rien à traiter'), b.vide ? b.vide[1] : 'Ce bloc est vide dans Ulyss.') :
       el('div', { class: 'liste' }, el('table', {},
         el('thead', {}, el('tr', {}, avecSte ? el('th', {}, 'Ste') : null, cols.map((col) => el('th', { class: droite(col.genre) ? 'd' : '' }, col.nom)), el('th', {}))),
-        el('tbody', {}, b.lignes.map((l) => el('tr', { onclick: aller(l), title: l.href ? 'Ouvrir dans Ulyss' : null },
+        el('tbody', {}, b.lignes.flatMap((l, k) => (b.groupes && (k === 0 || b.groupes.de(b.lignes[k - 1]) !== b.groupes.de(l)) ? [el('tr', { class: 'groupe' }, el('td', { colspan: String(cols.length + (avecSte ? 2 : 1)), style: 'font-weight:700;font-size:12px;color:#0f766e;background:#f0fdfa;padding:6px 10px' }, b.groupes.de(l)))] : []).concat([el('tr', { onclick: aller(l), title: l.href ? 'Ouvrir dans Ulyss' : null },
           avecSte ? el('td', {}, STES[l.ste] ? el('span', { class: 'ste', style: 'background:' + STES[l.ste] }, l.ste) : l.ste ? el('span', { class: 'ste', style: 'background:' + (l.couleur || '#56608a') }, l.ste) : el('span', { class: 'ste vide', 'data-dossier': l.dossier || null, title: 'Société en cours de lecture' }, '···')) : null,
           cols.map((col) => cellule(col, l.cellules[col.i])),
-          el('td', { class: 'va' }, nbPhotos(l), l.href ? el('a', { href: l.href, 'aria-label': 'Ouvrir dans Ulyss' }, '›') : ''))))));
+          el('td', { class: 'va' }, nbPhotos(l), l.href ? el('a', { href: l.href, 'aria-label': 'Ouvrir dans Ulyss' }, '›') : ''))])))));
     else corps = [
       b.gros ? el('div', { class: 'gros' }, el('b', {}, beau(b.gros)), el('span', {}, b.note)) : null,
       b.chiffres.length ? el('div', { class: 'stats' }, b.chiffres.map((k) => el('div', { class: 'stat' }, el('div', { class: 'n' }, k.nom), el('div', { class: 'v' + (k.rouge ? ' rouge' : '') }, k.valeur), k.plus ? el('div', { class: 'p' }, k.plus) : null))) : null,
@@ -836,7 +836,10 @@
   const NOMS_PROFILS = { assistant: 'Assistante', direction: 'Direction', commercial: 'Commercial', exploitation: 'Exploitation', comptability: 'Comptabilité', stockage: 'Stockage' };
   const TITRES_LONGS = { 'communication-requests': 'Échanges client', 'after_sales-requests': 'Demandes de SAV', 'waiting_authorizations-parking_decrees': 'Demandes d\'autorisation à effectuer', 'authorizations_needed-parking_decrees': 'Arrêtés en attente de réception', 'external-needs': 'Besoins externes < 90 j', 'validated_waiting-contracts': 'Dossiers validés mais en attente', 'late_payment-contracts': 'Règlements en attente depuis plus de 30 jours', 'need_planning-contracts': 'Devis à mettre au planning', 'manual-invoices': 'Factures non envoyées', 'in-progress-figures': 'En cours (encours, paiements)', 'sales-figures': 'Chiffre d\'affaires', 'cumulative-sales-figures': 'Chiffre d\'affaires cumulé', 'cumulative-self-stockage-figures': 'Chiffre d\'affaires cumulé self-stockage', 'temporary-workers': 'Journées d\'intérim', 'proposals-list': 'Devis acceptés', 'to_be_processed-contracts': 'Dossiers à traiter', 'follow_up-contracts': 'Dossiers à relancer (Ulyss)', 'conversion-rate': 'Taux de transformation (calcul Limo Dem)', 'movings-to-plan': 'Déménagements à planifier', 'movings-to-store': 'Déménagements à placer au garde-meuble', 'validities': 'Validités', 'current-unavailabilities': 'Arrêts en cours', 'indisponibilities': 'Journées d\'absence', 'furniture-storage-occupation-rates': 'Taux d\'occupation garde-meuble', 'self-storage-occupation-rates': 'Taux d\'occupation self-stockage',
     'x-relances': 'Devis à relancer (15 à 60 jours)', 'x-activite': 'Activité commerciale du mois', 'x-niveau-prix': 'Niveau de prix (écart à la grille)', 'x-maintenances': 'Maintenances prévues', 'x-impayes': 'Factures impayées depuis plus de 30 jours' };
-  const EXTENSION = ['x-relances', 'x-activite', 'x-niveau-prix', 'x-maintenances', 'x-impayes', 'x-charge', 'x-mails'];
+  const EXTENSION = ['x-relances', 'x-activite', 'x-niveau-prix', 'x-maintenances', 'x-impayes', 'x-charge', 'x-mails', 'x-deplacements'];
+  TITRES_LONGS['x-deplacements'] = 'Déplacements — semaine en cours et semaine prochaine';
+  COURTS['x-deplacements'] = 'Déplacements';
+  ICONES['x-deplacements'] = '<path d="M3 17h11V7H3z"/><path d="M14 10h4l3 3v4h-7"/><circle cx="7" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/><path d="M20 4.5a2.5 2.5 0 1 1-2.6 3.3"/>';
   TITRES_LONGS['x-mails'] = 'Mails des boîtes contact';
   TITRES_LONGS['x-charge'] = 'Taux de charge — déménageurs libres (8 semaines)';
   Object.assign(COURTS, { 'x-mails': 'Mails', 'x-charge': 'Taux de charge', 'x-impayes': 'Impayés + 30 j', 'x-maintenances': 'Maintenances', 'x-relances': 'À relancer', 'x-activite': 'Activité du mois', 'x-niveau-prix': 'Niveau de prix' });
@@ -3738,7 +3741,107 @@
       info: lignes.length ? fr(lignes.length) + ' devis chiffrés à la grille depuis le ' + String(px.depuis || '').split('-').reverse().join('/') + ', écart moyen ' + (moy >= 0 ? '+' : '−') + fr(Math.abs(moy * 100), 1) + ' %' + (id ? ', suivis par ' + personne : '') + '. Les plus en dessous de la grille sont listés.' : 'Aucun devis chiffré à la grille depuis la mise en service du module' + (px.depuis ? ' (' + String(px.depuis).split('-').reverse().join('/') + ')' : '') + '.',
     });
   }
-  function blocExtension(id, personne) { if (id === 'x-mails') return blocMails(); if (id === 'x-charge') return blocCharge(); if (id === 'x-impayes') return blocImpayes(); if (id === 'x-maintenances') return blocMaintenances(); return id === 'x-relances' ? blocRelances(personne) : id === 'x-activite' ? blocActivite(personne) : id === 'x-niveau-prix' ? blocNiveauPrix(personne) : Promise.resolve(blocVide(id, { erreur: 'bloc inconnu' })); }
+  /* 21/12/2026, 12 h 42 (Guillaume) : « une nouvelle carte de dashboard qui indique les déplacements de la semaine en cours et
+     de la semaine suivante… les déménagements ont une coche dans l'onglet pré-planification qui s'appelle déplacement… je
+     voudrais en garder trace sur ce module de dashboard. »
+     Source : la liste des phases cochées du serveur deplacement/ (identifiants seulement, aucun nom), puis, pour chaque phase,
+     sa page /contracts/<dossier>/phases/<phase> (≈ 0,7 s, lecture seule) : dates de la phase (en-tête « 15 Jan. 2027 - 18 Jan.
+     2027 »), titre de la phase, et dans le bandeau du dossier : nom de l'opération, numéro, état, client, volume, distance.
+     Mémoire du poste : une phase relue au plus toutes les 4 heures ; une phase finie avant la semaine en cours, une fois par
+     semaine. Trois lectures à la fois. Rien n'est écrit dans Ulyss. */
+  const CLE_DEPL = 'ext-ulyss-depl-dash-v1';
+  function lirePhaseDepl(doc) {
+    const b = doc.querySelector('#contract_header_banner'), t = doc.getElementById('phase-title');
+    if (!b || !t) return null;
+    const sous = [...b.querySelectorAll('h2#subtitle')].map((h) => propre(h.textContent));
+    const num = (b.textContent.match(/DGT[CD][A-Z]\d{4}-\d{3}(?:_\d+)?/) || [''])[0];
+    const op = sous.filter((x) => x !== num && !/^détails dossier$/i.test(x))[0] || '';
+    const badge = b.querySelector('.badge.embed') || b.querySelector('.badge[class*="contract-"]');
+    const cli = b.querySelector('span.text-secondary-title');
+    const pastilles = [...b.querySelectorAll('.rounded-full')].map((x) => propre(x.textContent));
+    const blocD = t.parentElement.querySelector('#phase-dates') || t.parentElement.querySelector('.ml-2');
+    const m = blocD ? propre(blocD.textContent).match(/(\d{1,2} [^\d-]+? \d{4})\s*-\s*(\d{1,2} [^\d-]+? \d{4})/) : null;
+    const d1 = m ? dateU(m[1]) : null, d2 = m ? dateU(m[2]) : null;
+    return { debut: d1 ? isoJ(d1) : '', fin: d2 ? isoJ(d2) : '', dates: m ? m[1] + ' - ' + m[2] : '', titre: propre(t.textContent), op, num, etat: badge ? propre(badge.textContent) : '',
+      client: cli ? propre(cli.textContent) : '', vol: pastilles.find((x) => /m³$/.test(x)) || '', km: pastilles.find((x) => /km$/.test(x)) || '' };
+  }
+  let relectureDepl = null;
+  async function blocDeplacements() {
+    const r = await demander({ type: 'gc-rdv', cible: 'deplacement', donnees: { instance: location.hostname, action: 'lire' } });
+    if (!r || !r.ok) return blocVide('x-deplacements', { erreur: (r && r.motif) || 'pas de réponse de l\'extension' });
+    if (!r.corps || !r.corps.ok) return blocVide('x-deplacements', { erreur: (r.corps && r.corps.erreur) || 'serveur « deplacement » illisible' });
+    const phases = r.corps.phases || {};
+    const auj = new Date(); auj.setHours(0, 0, 0, 0);
+    const lundi = new Date(auj); lundi.setDate(lundi.getDate() - ((lundi.getDay() + 6) % 7));
+    const L1 = isoJ(lundi);
+    let memo = {}; try { memo = JSON.parse(localStorage.getItem(CLE_DEPL) || '{}') || {}; } catch (e) { memo = {}; }
+    const maintenant = Date.now();
+    const aLire = Object.keys(phases).filter((p) => { const x = memo[p]; if (!x || !x.lu) return true; const age = maintenant - x.lu; return x.fin && x.fin < L1 ? age > 7 * 86400000 : age > 4 * 3600000; });
+    const relire = async () => {
+      let k = 0, erreurs = 0;
+      const ouvrier = async () => {
+        while (k < aLire.length) {
+          const p = aLire[k++], d = phases[p].dossier;
+          try {
+            const rr = await fetch('/contracts/' + d + '/phases/' + p, { credentials: 'same-origin', headers: { Accept: 'text/html' } });
+            if (rr.redirected && /sign_in|login/.test(rr.url)) throw new Error('session');
+            if (!rr.ok) { memo[p] = { lu: maintenant, absent: true }; continue; }
+            const x = lirePhaseDepl(new DOMParser().parseFromString((await rr.text()).replace(/<script[\s\S]*?<\/script>/gi, ''), 'text/html'));
+            if (x) memo[p] = { lu: maintenant, ...x }; else erreurs++;
+          } catch (e) { erreurs++; }
+        }
+      };
+      await Promise.all([ouvrier(), ouvrier(), ouvrier()]);
+      Object.keys(memo).forEach((p) => { if (!phases[p]) delete memo[p]; });   // décochée : oubliée
+      try { localStorage.setItem(CLE_DEPL, JSON.stringify(memo)); } catch (e) {}
+      return erreurs;
+    };
+    // Rien en mémoire : on attend la lecture (≈ 15 s pour 74 phases). Sinon, la carte s'affiche tout de suite avec la mémoire du
+    // poste et se redessine quand la relecture est finie.
+    const connues = Object.keys(phases).filter((p) => memo[p] && memo[p].lu).length;
+    if (!aLire.length) return carteDeplacements(phases, memo, 0, false);
+    if (connues < Object.keys(phases).length / 2) return carteDeplacements(phases, memo, await relire(), false);
+    if (!relectureDepl) {
+      relectureDepl = relire().then((err) => {
+        const n = blocs ? blocs.findIndex((b) => b && b.id === 'x-deplacements') : -1;
+        if (n >= 0) { blocs[n] = carteDeplacements(phases, memo, err, false); if (ecran) dessiner(); }
+      }).finally(() => { relectureDepl = null; });
+    }
+    return carteDeplacements(phases, memo, 0, true);
+  }
+  function carteDeplacements(phases, memo, erreurs, enCours) {
+    const auj = new Date(); auj.setHours(0, 0, 0, 0);
+    const lundi = new Date(auj); lundi.setDate(lundi.getDate() - ((lundi.getDay() + 6) % 7));
+    const lundi2 = new Date(lundi); lundi2.setDate(lundi2.getDate() + 7);
+    const dim2 = new Date(lundi); dim2.setDate(dim2.getDate() + 13);
+    const L1 = isoJ(lundi), L2 = isoJ(lundi2), D2 = isoJ(dim2);
+    const numSem = (d) => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())), j = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - j); const a = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return Math.ceil(((t - a) / 86400000 + 1) / 7); };
+    const jm = (iso) => iso.slice(8, 10) + '/' + iso.slice(5, 7);
+    const S1 = 'Cette semaine · S' + numSem(lundi) + ' (' + jm(L1) + ' – ' + jm(isoJ(new Date(lundi2.getTime() - 86400000))) + ')';
+    const S2 = 'Semaine prochaine · S' + numSem(lundi2) + ' (' + jm(L2) + ' – ' + jm(D2) + ')';
+    const ANNULE = /^(annulé|sans suite)$/i;
+    const vus = Object.keys(phases).map((p) => ({ p, d: phases[p].dossier, nb: phases[p].nb || 1, ...(memo[p] || {}) }))
+      .filter((x) => x.debut && x.fin && x.debut <= D2 && x.fin >= L1 && !ANNULE.test(x.etat || ''))
+      .sort((a, b) => (a.debut < b.debut ? -1 : a.debut > b.debut ? 1 : 0));
+    // Phase cochée sans dates : pas encore au planning (dossier devisé : l'en-tête ne donne que la « Période » souhaitée).
+    const pasPlanifiees = Object.keys(phases).filter((p) => memo[p] && memo[p].lu && !memo[p].absent && !memo[p].debut).length;
+    const colonnes = [{ nom: 'Dates', genre: 'date' }, { nom: 'Chantier', genre: 'client' }, { nom: 'Numéro', genre: 'numero' }, { nom: 'Opération', genre: 'texte' }, { nom: 'Phase', genre: 'texte' }, { nom: 'Volume', genre: 'nombre' }, { nom: 'État', genre: 'etat' }];
+    const JS = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.'];
+    const court2 = (iso) => JS[new Date(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)).getDay()] + ' ' + jm(iso);
+    const semaine = (l) => (l.debut < L2 ? S1 : S2);
+    return blocVide('x-deplacements', {
+      titre: TITRES_LONGS['x-deplacements'], table: true, figure: false, colonnes, total: vus.length,
+      groupes: { de: semaine, ordre: [S1, S2] },
+      vide: ['Aucun déplacement', 'Aucune phase cochée « Déplacement » n\'a de jour du ' + jm(L1) + ' au ' + jm(D2) + '.'],
+      lignes: vus.map((x) => ({ ste: steDuNumero(x.num), couleur: '', href: '/contracts/' + x.d + '/phases/' + x.p, dossier: String(x.d), debut: x.debut,
+        cellules: [{ t: court2(x.debut) + (x.fin !== x.debut ? ' → ' + court2(x.fin) : '') }, { t: x.client || '—' }, { t: x.num }, { t: x.op }, { t: x.nb > 1 ? x.titre : '' }, { t: [x.vol, x.km].filter(Boolean).join(' · ') }, { t: x.etat, ton: /réalisé|clôturé/i.test(x.etat) ? 'fini' : 'neuf' }] })),
+      info: 'Phases cochées « Déplacement » en pré-planification (liseré rouge au Planning) qui ont au moins un jour du ' + jm(L1) + ' au ' + jm(D2) + ' ; une phase à cheval est rangée dans la semaine où elle commence.'
+        + (pasPlanifiees ? ' ' + pasPlanifiees + ' autre' + (pasPlanifiees > 1 ? 's' : '') + ' phase' + (pasPlanifiees > 1 ? 's' : '') + ' cochée' + (pasPlanifiees > 1 ? 's' : '') + ' pas encore au planning.' : '')
+        + (erreurs ? ' ⚠ ' + erreurs + ' phase' + (erreurs > 1 ? 's' : '') + ' illisible' + (erreurs > 1 ? 's' : '') + ' (réessayé au prochain affichage).' : '')
+        + (enCours ? ' Mise à jour en cours…' : ''),
+    });
+  }
+  function blocExtension(id, personne) { if (id === 'x-deplacements') return blocDeplacements(); if (id === 'x-mails') return blocMails(); if (id === 'x-charge') return blocCharge(); if (id === 'x-impayes') return blocImpayes(); if (id === 'x-maintenances') return blocMaintenances(); return id === 'x-relances' ? blocRelances(personne) : id === 'x-activite' ? blocActivite(personne) : id === 'x-niveau-prix' ? blocNiveauPrix(personne) : Promise.resolve(blocVide(id, { erreur: 'bloc inconnu' })); }
   // --- composition (Guillaume, avec le code d'accès) ---
   function ouvrirComposeur() {
     const racine = ecran && ecran.shadowRoot; if (!racine || racine.querySelector('.compo-voile')) return;
@@ -3873,6 +3976,8 @@
       let cadresProfil = p.scope === 'exploitation' && !p.cadres.some((c) => c.id === 'x-maintenances') ? p.cadres.concat([{ id: 'x-maintenances', src: '', large: false }]) : p.cadres;
       // 11/12/2026 : bloc « Mails des boîtes contact » en tête du profil Assistante (le bureau traite les mails).
       if (p.scope === 'assistant' && !cadresProfil.some((c) => c.id === 'x-mails')) cadresProfil = [{ id: 'x-mails', src: '', large: true }].concat(cadresProfil);
+      // 21/12/2026 : bloc « Déplacements » (phases cochées « Déplacement ») ajouté aux profils Exploitation et Direction.
+      if ((p.scope === 'exploitation' || p.scope === 'direction') && !cadresProfil.some((c) => c.id === 'x-deplacements')) cadresProfil = cadresProfil.concat([{ id: 'x-deplacements', src: '', large: true }]);
       if (p.scope === 'exploitation' && !cadresProfil.some((c) => c.id === 'x-charge')) cadresProfil = cadresProfil.concat([{ id: 'x-charge', src: '', large: false }]);
       if ((p.scope === 'comptability' || p.scope === 'assistant') && !cadresProfil.some((c) => c.id === 'x-impayes')) cadresProfil = cadresProfil.concat([{ id: 'x-impayes', src: '', large: false }]);
       const liste = profil.scope === 'perso' ? tableau.blocs.map((x) => ({ id: x.id, src: CATALOGUE[x.id] ? sid(CATALOGUE[x.id]) : '', large: x.t === 'plein', perso: true })) : cadresProfil, lus = new Array(liste.length); let i = 0;
