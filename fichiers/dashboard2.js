@@ -28,7 +28,7 @@
   // Thèmes : [titre, couleur, identifiants des blocs d'Ulyss dans l'ordre d'affichage]
   const THEMES = [
     ['Chiffres', '#111a66', ['in-progress-figures', 'sales-figures', 'cumulative-sales-figures', 'cumulative-self-stockage-figures', 'conversion-rate']],
-    ['Relation client', '#1d4fd7', ['x-mails', 'communication-requests', 'after_sales-requests']],
+    ['Relation client', '#1d4fd7', ['x-mails', 'communication-requests', 'after_sales-requests', 'x-ressenti']],
     ['Devis et dossiers', '#be185d', ['proposals-list', 'to_be_processed-contracts', 'follow_up-contracts']],
     ['Stationnement', '#7c3aed', ['waiting_authorizations-parking_decrees', 'authorizations_needed-parking_decrees']],
     ['Exploitation', '#0f766e', ['need_planning-contracts', 'movings-to-plan', 'movings-to-store', 'external-needs', 'validated_waiting-contracts', 'validities', 'x-deplacements', 'x-maintenances', 'x-charge']],
@@ -837,6 +837,12 @@
   const TITRES_LONGS = { 'communication-requests': 'Échanges client', 'after_sales-requests': 'Demandes de SAV', 'waiting_authorizations-parking_decrees': 'Demandes d\'autorisation à effectuer', 'authorizations_needed-parking_decrees': 'Arrêtés en attente de réception', 'external-needs': 'Besoins externes < 90 j', 'validated_waiting-contracts': 'Dossiers validés mais en attente', 'late_payment-contracts': 'Règlements en attente depuis plus de 30 jours', 'need_planning-contracts': 'Devis à mettre au planning', 'manual-invoices': 'Factures non envoyées', 'in-progress-figures': 'En cours (encours, paiements)', 'sales-figures': 'Chiffre d\'affaires', 'cumulative-sales-figures': 'Chiffre d\'affaires cumulé', 'cumulative-self-stockage-figures': 'Chiffre d\'affaires cumulé self-stockage', 'temporary-workers': 'Journées d\'intérim', 'proposals-list': 'Devis acceptés', 'to_be_processed-contracts': 'Dossiers à traiter', 'follow_up-contracts': 'Dossiers à relancer (Ulyss)', 'conversion-rate': 'Taux de transformation (calcul Limo Dem)', 'movings-to-plan': 'Déménagements à planifier', 'movings-to-store': 'Déménagements à placer au garde-meuble', 'validities': 'Validités', 'current-unavailabilities': 'Arrêts en cours', 'indisponibilities': 'Journées d\'absence', 'furniture-storage-occupation-rates': 'Taux d\'occupation garde-meuble', 'self-storage-occupation-rates': 'Taux d\'occupation self-stockage',
     'x-relances': 'Devis à relancer (15 à 60 jours)', 'x-activite': 'Activité commerciale du mois', 'x-niveau-prix': 'Niveau de prix (écart à la grille)', 'x-maintenances': 'Maintenances prévues', 'x-impayes': 'Factures impayées depuis plus de 30 jours' };
   const EXTENSION = ['x-relances', 'x-activite', 'x-niveau-prix', 'x-maintenances', 'x-impayes', 'x-charge', 'x-mails', 'x-deplacements'];
+  // 21/12/2026 : bloc « Satisfaction client » (réponses des équipes dans Telemak, lues par le serveur ressenti/ →
+  // fonction Telemak « ressentis-bureau »). Ouvert le 21/12 à 17 h 18 (Guillaume) ; profils Assistante et Direction.
+  EXTENSION.push('x-ressenti');
+  TITRES_LONGS['x-ressenti'] = 'Satisfaction client — retour des équipes après livraison';
+  COURTS['x-ressenti'] = 'Satisfaction client';
+  ICONES['x-ressenti'] = '<circle cx="12" cy="12" r="8.5"/><path d="M8.5 14c.9 1.3 2.1 2 3.500 2s2.600-.7 3.500-2"/><path d="M9 9.5v.5M15 9.500v.500"/>';
   TITRES_LONGS['x-deplacements'] = 'Déplacements — semaine en cours et semaine prochaine';
   COURTS['x-deplacements'] = 'Déplacements';
   ICONES['x-deplacements'] = '<path d="M3 17h11V7H3z"/><path d="M14 10h4l3 3v4h-7"/><circle cx="7" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/><path d="M20 4.5a2.5 2.5 0 1 1-2.6 3.3"/>';
@@ -3841,7 +3847,85 @@
         + (enCours ? ' Mise à jour en cours…' : ''),
     });
   }
-  function blocExtension(id, personne) { if (id === 'x-deplacements') return blocDeplacements(); if (id === 'x-mails') return blocMails(); if (id === 'x-charge') return blocCharge(); if (id === 'x-impayes') return blocImpayes(); if (id === 'x-maintenances') return blocMaintenances(); return id === 'x-relances' ? blocRelances(personne) : id === 'x-activite' ? blocActivite(personne) : id === 'x-niveau-prix' ? blocNiveauPrix(personne) : Promise.resolve(blocVide(id, { erreur: 'bloc inconnu' })); }
+  /* 21/12/2026, 13 h 14 (Guillaume) : bloc « Ressenti client » (dossier claude/extension-ressenti-client.md). À la fin d'une
+     livraison, le déménageur dit sur le téléphone (module Terrain de Telemak) si le client est content, « difficile à dire » ou
+     pas content ; le bureau voit ici le niveau de satisfaction des clients. 🔴 Correction de Guillaume, 21/12/2026, 13 h 17 :
+     le bloc ne parle pas de demande d'avis (« il est aussi important d'appeler les clients pas contents que ceux qui sont
+     contents ») : ni vue ni tuile « à solliciter », aucune mention d'avis. Aucune lecture dans Ulyss : une
+     requête au serveur (cible « ressenti », action « lire », jours 7 / 30 / 90). Contrat de données : § 5 du dossier. */
+  const TONS_RESSENTI = { content: ['Satisfait', '#157F47', '#E4F6EC'], neutre: ['Difficile à dire', '#B27A00', '#FFF3D6'], mecontent: ['Pas satisfait', '#C4281C', '#FDE8E6'] };
+  const CLE_RESSENTI = 'ext-ulyss-ressenti-v2';
+  async function lireRessentis(jours) {
+    const r = await demander({ type: 'gc-rdv', cible: 'ressenti', donnees: { instance: location.hostname, action: 'lire', jours } });
+    if (!r || !r.ok) throw new Error((r && r.motif) || 'pas de réponse de l\'extension');
+    if (!r.corps || !r.corps.ok) throw new Error((r.corps && r.corps.erreur) || (r.statut === 404 ? 'dossier « ressenti » pas encore déposé sur le serveur' : 'serveur « ressenti » illisible'));
+    return r.corps;
+  }
+  async function blocRessenti() {
+    let reg = {}; try { reg = JSON.parse(localStorage.getItem(CLE_RESSENTI) || '{}') || {}; } catch (e) {}
+    let jours = [7, 30, 90].indexOf(+reg.jours) >= 0 ? +reg.jours : 30, vue = ['satisfaits', 'mecontents', 'tout'].indexOf(reg.vue) >= 0 ? reg.vue : 'tout';
+    let corps; try { corps = await lireRessentis(jours); } catch (e) { return blocVide('x-ressenti', { erreur: String((e && e.message) || e) }); }
+    const steChoisie = { 1: 'FRA', 2: 'LDL', 3: 'BD' }[choix.ste] || '';
+    const duFiltre = (c) => (c.ressentis || []).filter((x) => !steChoisie || x.societe === steChoisie).sort((a, b) => (a.le < b.le ? 1 : a.le > b.le ? -1 : 0));
+    const garder = () => { try { localStorage.setItem(CLE_RESSENTI, JSON.stringify({ jours, vue })); } catch (e) {} };
+    const jma = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : ('0' + d.getDate()).slice(-2) + '/' + ('0' + (d.getMonth() + 1)).slice(-2) + '/' + d.getFullYear(); };
+    const noeud = () => {
+      const zone = el('div');
+      let attente = false, panne = '';
+      const bouton = (actif, texte, titre, clic) => el('button', { type: 'button', 'aria-pressed': String(actif), title: titre || null, onclick: (e) => { e.stopPropagation(); clic(); },
+        style: 'font:inherit;font-size:12px;font-weight:700;padding:5px 12px;border-radius:999px;cursor:pointer;border:1px solid ' + (actif ? '#111a66;background:#111a66;color:#fff' : '#cbd5e1;background:#fff;color:#334155') }, texte);
+      const rendre = () => {
+        const l = duFiltre(corps), n = { content: 0, neutre: 0, mecontent: 0 }; l.forEach((x) => { if (n[x.ressenti] !== undefined) n[x.ressenti]++; });
+        const lignes = vue === 'satisfaits' ? l.filter((x) => x.ressenti === 'content') : vue === 'mecontents' ? l.filter((x) => x.ressenti === 'mecontent') : l;
+        const compteurs = el('div', { style: 'display:flex;flex-wrap:wrap;gap:8px;padding:2px 16px 10px' }, ['content', 'neutre', 'mecontent'].map((k) => el('div', { style: 'flex:1 1 120px;border-radius:10px;padding:8px 12px;background:' + TONS_RESSENTI[k][2] + ';color:' + TONS_RESSENTI[k][1] },
+          el('div', { style: 'font-size:22px;font-weight:800;line-height:1.1' }, String(n[k])), el('div', { style: 'font-size:11.5px;font-weight:700' }, TONS_RESSENTI[k][0]))));
+        const barre = el('div', { style: 'display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:0 16px 8px' },
+          bouton(vue === 'tout', 'Tout · ' + l.length, 'Les trois réponses', () => { vue = 'tout'; garder(); rendre(); }),
+          bouton(vue === 'satisfaits', 'Satisfaits · ' + n.content, 'Clients satisfaits', () => { vue = 'satisfaits'; garder(); rendre(); }),
+          bouton(vue === 'mecontents', 'Pas satisfaits · ' + n.mecontent, 'Clients pas satisfaits, avec le commentaire de l\'équipe', () => { vue = 'mecontents'; garder(); rendre(); }),
+          el('span', { style: 'margin-left:auto;display:inline-flex;gap:4px;align-items:center;font-size:11.5px;color:#64748b' }, attente ? 'Lecture… ' : '', [7, 30, 90].map((j) => bouton(jours === j, j + ' j', 'Réponses des ' + j + ' derniers jours', async () => {
+            if (jours === j || attente) return; attente = true; rendre();
+            try { corps = await lireRessentis(j); jours = j; panne = ''; garder(); } catch (e) { panne = String((e && e.message) || e); }
+            attente = false; rendre();
+          }))));
+        const ligne = (x) => {
+          const ton = TONS_RESSENTI[x.ressenti] || ['?', '#4a5578', '#f1f3f8'], equipe = (x.equipe || []).filter((a) => !x.auteur || a !== x.auteur.alias);
+          // 21/12/2026, 17 h 12 (Guillaume) : bouton « Demander un avis » sur chaque ligne, sans ouvrir le dossier ; le mail part
+          // au nom de la société du dossier (fenêtre de demande-avis.js). Sur toutes les lignes, quel que soit le niveau de
+          // satisfaction (règle du 21/12, 13 h 17 : ne pas réserver les sollicitations aux clients satisfaits).
+          const bAvis = el('button', { type: 'button', title: 'Préparer la demande d\'avis Google pour ce client (aperçu avant envoi), sans ouvrir le dossier',
+            style: 'font:inherit;font-size:11.5px;font-weight:700;padding:4px 10px;border-radius:999px;border:1px solid #cbd5e1;background:#fff;color:#111a66;cursor:pointer;white-space:nowrap;align-self:center',
+            onclick: async (e) => {
+              e.preventDefault(); e.stopPropagation();
+              if (!window.__extUlyssDemanderAvis) { bAvis.textContent = 'Indisponible'; bAvis.title = 'Module « Demande d\'avis » absent : rechargez la page (F5).'; return; }
+              const t = bAvis.textContent; bAvis.disabled = true; bAvis.textContent = '…';
+              const r = await window.__extUlyssDemanderAvis(x.contrat).catch((er) => ({ ok: false, raison: String(er && er.message || er) }));
+              bAvis.disabled = false; bAvis.textContent = t;
+              if (!r || !r.ok) { bAvis.style.borderColor = '#C4281C'; bAvis.style.color = '#C4281C'; bAvis.title = (r && r.raison) || 'Demande impossible.'; bAvis.textContent = 'Pas possible'; }
+            } }, '★ Demander un avis');
+          return el('div', { role: 'link', tabindex: '0', title: 'Ouvrir le dossier dans Ulyss', onclick: () => { location.href = '/contracts/' + encodeURIComponent(x.contrat); },
+            style: 'display:flex;gap:10px;align-items:flex-start;padding:9px 16px;border-top:1px solid #eef1fa;cursor:pointer;color:inherit' },
+            STES[x.societe] ? el('span', { class: 'ste', style: 'background:' + STES[x.societe] + ';margin-top:1px' }, x.societe) : el('span', { class: 'ste vide' }, x.societe || '?'),
+            el('div', { style: 'flex:1 1 auto;min-width:0' },
+              el('div', { style: 'display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline' }, el('b', { style: 'color:#111a66' }, x.client || '—'), el('span', { style: 'font-weight:700;font-size:12.5px' }, x.numero || ''),
+                vue === 'tout' ? el('span', { style: 'font-size:11px;font-weight:700;border-radius:999px;padding:2px 9px;background:' + ton[2] + ';color:' + ton[1] }, ton[0]) : null),
+              el('div', { style: 'font-size:12px;color:#64748b;margin-top:2px' }, 'Livré le ' + jma(x.le) + (x.auteur && x.auteur.alias ? ' · réponse de ' + x.auteur.alias : '') + (equipe.length ? ' · avec ' + equipe.join(', ') : '')),
+              x.commentaire ? el('div', { style: 'margin-top:5px;padding:6px 10px;border-radius:8px;font-size:12.5px;white-space:pre-wrap;background:' + ton[2] + ';color:' + ton[1] }, x.commentaire) : null),
+            bAvis, el('span', { style: 'color:#94a3b8;font-size:18px;align-self:center' }, '›'));
+        };
+        const rien = { satisfaits: ['Aucun client satisfait', 'Aucune réponse « satisfait » sur les ' + jours + ' derniers jours.'], mecontents: ['Aucun client pas satisfait', 'Aucune réponse « pas satisfait » sur les ' + jours + ' derniers jours.'], tout: ['Aucune réponse', 'Les équipes n\'ont rien répondu sur les ' + jours + ' derniers jours.'] }[vue];
+        const liste = lignes.length ? el('div', { style: 'max-height:420px;overflow:auto' }, lignes.map(ligne)) : el('div', { class: 'rien' }, el('b', {}, rien[0]), rien[1]);
+        const pied = el('div', { style: 'padding:8px 16px 12px;font-size:11.5px;color:#64748b;border-top:1px solid #eef1fa' },
+          panne ? el('span', { style: 'color:#C4281C;font-weight:700' }, 'Lecture impossible (' + panne + ') : période inchangée. ') : '',
+          'Réponse donnée par l\'équipe sur le téléphone à la fin de la livraison (module Terrain de Telemak)' + (steChoisie ? ' · ' + steChoisie + ' seulement' : '') + (corps.lu_le ? ' · lu le ' + jma(corps.lu_le) : '') + '. Un clic ouvre le dossier ; « Demander un avis » prépare le mail au nom de la société du dossier, sans l\'ouvrir.');
+        zone.replaceChildren(compteurs, barre, liste, pied);
+      };
+      rendre();
+      return zone;
+    };
+    return blocVide('x-ressenti', { titre: TITRES_LONGS['x-ressenti'], figure: false, gros: String(duFiltre(corps).length), note: '', noeud });
+  }
+  function blocExtension(id, personne) { if (id === 'x-ressenti') return blocRessenti(); if (id === 'x-deplacements') return blocDeplacements(); if (id === 'x-mails') return blocMails(); if (id === 'x-charge') return blocCharge(); if (id === 'x-impayes') return blocImpayes(); if (id === 'x-maintenances') return blocMaintenances(); return id === 'x-relances' ? blocRelances(personne) : id === 'x-activite' ? blocActivite(personne) : id === 'x-niveau-prix' ? blocNiveauPrix(personne) : Promise.resolve(blocVide(id, { erreur: 'bloc inconnu' })); }
   // --- composition (Guillaume, avec le code d'accès) ---
   function ouvrirComposeur() {
     const racine = ecran && ecran.shadowRoot; if (!racine || racine.querySelector('.compo-voile')) return;
@@ -3978,6 +4062,7 @@
       if (p.scope === 'assistant' && !cadresProfil.some((c) => c.id === 'x-mails')) cadresProfil = [{ id: 'x-mails', src: '', large: true }].concat(cadresProfil);
       // 21/12/2026 : bloc « Déplacements » (phases cochées « Déplacement ») ajouté aux profils Exploitation et Direction.
       if ((p.scope === 'exploitation' || p.scope === 'direction') && !cadresProfil.some((c) => c.id === 'x-deplacements')) cadresProfil = cadresProfil.concat([{ id: 'x-deplacements', src: '', large: true }]);
+      if ((p.scope === 'assistant' || p.scope === 'direction') && !cadresProfil.some((c) => c.id === 'x-ressenti')) cadresProfil = cadresProfil.concat([{ id: 'x-ressenti', src: '', large: true }]);
       if (p.scope === 'exploitation' && !cadresProfil.some((c) => c.id === 'x-charge')) cadresProfil = cadresProfil.concat([{ id: 'x-charge', src: '', large: false }]);
       if ((p.scope === 'comptability' || p.scope === 'assistant') && !cadresProfil.some((c) => c.id === 'x-impayes')) cadresProfil = cadresProfil.concat([{ id: 'x-impayes', src: '', large: false }]);
       const liste = profil.scope === 'perso' ? tableau.blocs.map((x) => ({ id: x.id, src: CATALOGUE[x.id] ? sid(CATALOGUE[x.id]) : '', large: x.t === 'plein', perso: true })) : cadresProfil, lus = new Array(liste.length); let i = 0;

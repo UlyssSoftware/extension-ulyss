@@ -76,10 +76,11 @@
     const p = await datesDuDossier(id);
     return !!p && p.fin < aujourdhui();
   }
-  async function lireClient() {
-    const reference = numeroDossier();
+  async function lireClient(doc) {
+    const reference = doc ? ((doc.querySelector('#contract_header_banner') || doc.body || doc).textContent.match(/DGT[CD][A-Z]\d{4}-\d{3}(?:_\d+)?/) || [''])[0] : numeroDossier();
     const r = { nom: '', email: '', civilite: '', reference };
-    const lien = [...document.querySelectorAll('#contract_header_banner a[href]'), ...document.querySelectorAll('a[href]')].map((a) => a.getAttribute('href')).find((h) => /^\/customers\/\d+(\/|$)/.test(h));
+    const d0 = doc || document;
+    const lien = [...d0.querySelectorAll('#contract_header_banner a[href]'), ...d0.querySelectorAll('a[href]')].map((a) => a.getAttribute('href')).find((h) => /^\/customers\/\d+(\/|$)/.test(h));
     if (!lien) return r;
     try {
       const html = await fetch('/customers/' + lien.match(/\d+/)[0] + '/edit', { credentials: 'same-origin' }).then((x) => x.text());
@@ -152,7 +153,7 @@
     B: '--nuit:#151E5F;--nuit2:#2C2E45;--accent:#FF4A01;--accent-fonce:#E04100;--sur-accent:#fff;--bord:#E9E1D5;--doux:#FBF7F0;--bord-champ:#D8CFC2;--fond-apercu:#F3ECE1;--titre:Georgia,"Times New Roman",serif',
     L: '--nuit:#002554;--nuit2:#0E3A70;--accent:#DA291C;--accent-fonce:#C2241A;--sur-accent:#fff;--bord:#E3E8EF;--doux:#F1F4F8;--bord-champ:#B9C6D8;--fond-apercu:#E8ECF1;--titre:inherit'
   };
-  const themeDossier = () => ':host{' + (THEMES[(numeroDossier().match(/^DGT[CD]([A-Z])/) || [])[1]] || THEMES.F) + '}';
+  const themeDossier = (num) => ':host{' + (THEMES[((num || numeroDossier()).match(/^DGT[CD]([A-Z])/) || [])[1]] || THEMES.F) + '}';
   const CSS = `
     :host{all:initial}
     button,select,input,textarea{font-family:inherit}
@@ -189,15 +190,24 @@
     return n;
   }
 
-  async function ouvrirFenetre() {
-    const client = await lireClient();
-    const [, dossierId] = location.pathname.match(CHEMIN) || [];
-    const periode = await datesDuDossier(dossierId);
+  /* 21/12/2026, 17 h 12 (Guillaume) : la fenêtre s'ouvre aussi depuis le bloc « Satisfaction client » du Dashboard V2,
+     « sans devoir aller dans le dossier » : le dossier est alors lu en arrière-plan (/contracts/<id>/phases), et le mail part
+     au nom de la société du numéro de dossier, comme depuis le dossier. Appel : window.__extUlyssDemanderAvis(id). */
+  async function ouvrirFenetre(dossierExterne) {
+    let docDossier = null;
+    if (dossierExterne) {
+      const r = await fetch('/contracts/' + encodeURIComponent(dossierExterne) + '/phases', { credentials: 'same-origin' });
+      if (!r.ok) throw new Error('dossier illisible (' + r.status + ')');
+      docDossier = new DOMParser().parseFromString(await r.text(), 'text/html');
+    }
+    const client = await lireClient(docDossier);
+    const dossierId = dossierExterne ? String(dossierExterne) : (location.pathname.match(CHEMIN) || [])[1];
+    const periode = docDossier ? datesDePhase(docDossier) : await datesDuDossier(dossierId);
     const phaseId = '';   // écran Devis : la carte du Planning est reconnue par le dossier
     const hote = el('div');
     document.body.append(hote);
     const racine = hote.attachShadow({ mode: 'open' });
-    racine.append(el('style', {}, CSS), el('style', {}, themeDossier()));
+    racine.append(el('style', {}, CSS), el('style', {}, themeDossier(client.reference)));
     const fermer = () => hote.remove();
     let membres = [];
 
@@ -361,6 +371,14 @@
     }
     return { ok: false, raison: 'Disponible une fois le déménagement réalisé (dossier en « ' + (etat || 'état inconnu') + ' »).' };
   }
+  // Ouverture depuis le Dashboard V2 (bloc « Satisfaction client ») : mêmes contrôles que l'onglet du dossier.
+  window.__extUlyssDemanderAvis = async (id) => {
+    if (window.__extUlyssActif && !window.__extUlyssActif('demande-avis')) return { ok: false, raison: 'Module « Demande d\'avis » coupé sur ce poste.' };
+    let v; try { v = await verdict(id); } catch (e) { return { ok: false, raison: 'Dossier illisible (' + e.message + ').' }; }
+    if (!v.ok) return v;
+    try { await ouvrirFenetre(id); } catch (e) { return { ok: false, raison: 'Dossier illisible (' + e.message + ').' }; }
+    return { ok: true };
+  };
   function insererBouton() {
     const actif = !window.__extUlyssActif || window.__extUlyssActif('demande-avis');
     const deja = document.getElementById(ID_BOUTON);
