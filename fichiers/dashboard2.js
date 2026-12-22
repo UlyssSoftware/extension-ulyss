@@ -587,9 +587,16 @@
     const ligne = (x) => el('div', { class: 'fil-l', role: 'link', tabindex: '0', title: x.l.href ? 'Ouvrir dans Ulyss' : null, onclick: aller(x.l), onkeydown: (e) => { if (e.key === 'Enter') aller(x.l)(e); } },
       pastille(x),
       el('div', { class: 'fil-c' }, el('div', { class: 'fil-t' }, x.titre || '—'), x.sous.length ? el('div', { class: 'fil-s' }, x.sous.join(' · ')) : null, x.suivi && x.suivi.puces && x.suivi.puces.length ? el('div', { class: 'puces' }, x.suivi.puces.map((p) => el('span', { title: p[1] || null }, p[0]))) : null),
-      el('div', { class: 'fil-d' }, x.montant ? el('div', { class: 'fil-m' + (x.mtn < 0 ? ' neg' : '') }, x.montant) : null, el('div', { class: 'fil-tags' }, x.etat && x.etat.t ? el('span', { class: 'pil ' + x.etat.ton }, x.etat.t) : null, x.type ? el('span', { class: 'pil' }, x.type) : null, quand(x))),
-      x.l.equipe !== undefined ? el('div', { style: 'flex:none;margin-left:8px' }, vignettes(x.l.equipe)) : null,
-      x.l.depts && x.l.depts.length ? el('div', { style: 'flex:none;margin-left:10px' }, pastillesDepts(x.l.depts)) : null, nbPhotos(x.l), el('span', { class: 'fil-va' }, '›'));
+      // 22/12/2026, 07 h 56 (Guillaume) : bloc « Déplacements » — partie droite alignée en colonnes de largeur fixe (départ, dates,
+      // équipe jusqu'à 6 portraits, départements jusqu'à 5), quel que soit le contenu de la ligne.
+      x.l.depts !== undefined ? el('div', { style: 'flex:none;display:grid;grid-template-columns:215px 160px 196px 172px;align-items:center;column-gap:10px' },
+        el('div', { style: 'justify-self:end' }, x.etat && x.etat.t ? el('span', { class: 'pil ' + x.etat.ton }, x.etat.t) : null),
+        el('div', { style: 'justify-self:start' }, x.dt ? el('span', { class: 'pil' }, x.dt) : null),
+        el('div', { style: 'justify-self:start;overflow:hidden' }, vignettes(x.l.equipe)),
+        el('div', { style: 'justify-self:start' }, x.l.depts.length ? pastillesDepts(x.l.depts.slice(0, 5)) : null))
+      : el('div', { class: 'fil-d' }, x.montant ? el('div', { class: 'fil-m' + (x.mtn < 0 ? ' neg' : '') }, x.montant) : null, el('div', { class: 'fil-tags' }, x.etat && x.etat.t ? el('span', { class: 'pil ' + x.etat.ton }, x.etat.t) : null, x.type ? el('span', { class: 'pil' }, x.type) : null, quand(x))),
+      x.l.equipe !== undefined && x.l.depts === undefined ? el('div', { style: 'flex:none;margin-left:8px' }, vignettes(x.l.equipe)) : null,
+      nbPhotos(x.l), el('span', { class: 'fil-va' }, '›'));
     const tout = ouverts.has(b.id) || !!rechercheTexte, limite = tout ? Infinity : 8; let n = 0;
     const contenu = ordre.flatMap((g) => { const xs = lignes.filter((x) => groupeDe(x) === g); if (!xs.length) return []; const vis = xs.filter(() => n++ < limite); if (!vis.length) return []; return [g ? el('div', { class: 'fil-g' }, g, el('span', {}, xs.length)) : null, ...vis.map(ligne)]; });
     const reste = lignes.length - Math.min(lignes.length, limite);
@@ -3836,9 +3843,12 @@
     if (!eq) return el('span', { style: 'font-size:11px;color:#94a3b8' }, '…');
     if (!eq.length) return el('span', { style: 'font-size:11px;color:#b45309;font-weight:700', title: 'Personne d\'affecté les jours de découcher' }, 'À affecter');
     const ph = lireLS(CLE_PH);
-    return el('span', { style: 'display:inline-flex;gap:3px;flex-wrap:wrap;align-items:center' }, eq.map((m) => { const src = (ph[m.id] || {}).src || '';
+    // Au plus 6 pastilles sur une ligne : au-delà, 5 portraits et « +n » (liste complète au survol).
+    const vus = eq.length > 6 ? eq.slice(0, 5) : eq, reste = eq.length - vus.length;
+    return el('span', { style: 'display:inline-flex;gap:3px;flex-wrap:nowrap;align-items:center', title: eq.map((m) => m.nom).join(', ') }, vus.map((m) => { const src = (ph[m.id] || {}).src || '';
       return src ? el('img', { src, alt: m.nom, title: m.nom, style: 'width:28px;height:28px;border-radius:50%;object-fit:cover;border:2px solid #fff;box-shadow:0 0 0 1px #cbd5e1' })
-        : el('span', { title: m.nom, style: 'width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;background:#e2e8f0;color:#334155;box-shadow:0 0 0 1px #cbd5e1' }, m.nom.slice(0, 2).toUpperCase()); }));
+        : el('span', { title: m.nom, style: 'width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;background:#e2e8f0;color:#334155;box-shadow:0 0 0 1px #cbd5e1' }, m.nom.slice(0, 2).toUpperCase()); }),
+      reste ? el('span', { style: 'width:28px;height:28px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:10.5px;font-weight:800;background:#111a66;color:#fff' }, '+' + reste) : null);
   }
   function carteDeplacements(memo, enCours) {
     const { lundi } = window.__extUlyssDecouchers.fenetre();
