@@ -590,7 +590,7 @@
       // 22/12/2026, 07 h 56 (Guillaume) : bloc « Déplacements » — partie droite alignée en colonnes de largeur fixe (départ, dates,
       // équipe jusqu'à 6 portraits, départements jusqu'à 5), quel que soit le contenu de la ligne.
       x.l.depts !== undefined ? el('div', { style: 'flex:none;display:grid;grid-template-columns:215px 160px 196px 172px;align-items:center;column-gap:10px' },
-        el('div', { style: 'justify-self:end' }, x.etat && x.etat.t ? el('span', { class: 'pil ' + x.etat.ton }, x.etat.t) : null),
+        el('div', { style: 'justify-self:start' }, x.etat && x.etat.t ? el('span', { class: 'pil ' + x.etat.ton }, x.etat.t) : null),
         el('div', { style: 'justify-self:start' }, x.dt ? el('span', { class: 'pil' }, x.dt) : null),
         el('div', { style: 'justify-self:start;overflow:hidden' }, vignettes(x.l.equipe)),
         el('div', { style: 'justify-self:start' }, x.l.depts.length ? pastillesDepts(x.l.depts.slice(0, 5)) : null))
