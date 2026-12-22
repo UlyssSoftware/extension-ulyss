@@ -3757,7 +3757,7 @@
      Calcul par decouchers.js (window.__extUlyssDecouchers) : cartes des deux semaines au Planning (vue semaine filtrée par
      société, 6 jours ouvrés par page, ≈ 6 s, 6 pages), pré-planification de chaque dossier (≈ 0,7 s), panneau d'affectation des
      jours de découcher (intérimaires, n° de fiche). Équipe partante = personnes des cartes d'un jour où l'équipe découche (hors
-     intérimaires, EXT et « matin seulement »). Photos de fiche réduites à 96 px. Mémoire du poste 4 h (ext-ulyss-depl-dash-v2),
+     intérimaires, EXT et « matin seulement »). Photos de fiche réduites à 96 px. Mémoire du poste 4 h (ext-ulyss-depl-dash-v3),
      photos 30 jours (ext-ulyss-photos-v1). Lecture seule. La coche « Déplacement » ne sert plus à ce bloc. */
   const CLE_DEPL2 = 'ext-ulyss-depl-dash-v3', CLE_PH = 'ext-ulyss-photos-v1';
   const lireLS = (k) => { try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch (e) { return {}; } };

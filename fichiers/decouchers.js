@@ -170,13 +170,13 @@
   window.__extUlyssDecouchers = { lireDossier, nuitDeCarte, cartesDuPlanning, fiches, personnes, fenetre, html };
 
   // Pré-planification ouverte : sa lecture est oubliée (elle vient peut-être d'être modifiée).
-  // 22/12/2026, 07 h 23 (Guillaume) : le calcul du bloc « Déplacements » du dashboard (ext-ulyss-depl-dash-v2) est oublié
+  // 22/12/2026, 07 h 23 (Guillaume) : le calcul du bloc « Déplacements » du dashboard (ext-ulyss-depl-dash-v3 depuis la 1.8.211) est oublié
   // aussi, pour qu'une étape ajoutée (« 23>87 » = retour au dépôt) se voie tout de suite sur ce poste. Aussi après chaque
   // enregistrement fait dans la pré-planification (turbo:submit-end), sans attendre un changement de page.
   function oublierSiPreplanif() {
     const m = location.pathname.match(/^\/contracts\/(\d+)\/phases/); if (!m) return;
     const c = lire(CLE); if (c[m[1]]) { delete c[m[1]]; ecrire(CLE, c); }
-    try { localStorage.removeItem('ext-ulyss-depl-dash-v2'); } catch (e) {}
+    try { ['ext-ulyss-depl-dash-v2', 'ext-ulyss-depl-dash-v3'].forEach((k) => localStorage.removeItem(k)); } catch (e) {}
   }
   document.addEventListener('turbo:submit-end', oublierSiPreplanif);
 
