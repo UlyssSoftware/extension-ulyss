@@ -28,7 +28,7 @@
   const HOTES = /^(fraisseix\.staging\.unova\.fr|ulyss\.fr)$/;
   const essai = () => !!window.__extUlyssRdvEssai;
   if (!HOTES.test(location.hostname) && !essai()) return;
-  const CLE = 'ext-ulyss-decouchers-v1', CLE_FICHES = 'ext-ulyss-fiches-v1', CLASSE = 'ext-ulyss-decouchers';
+  const CLE = 'ext-ulyss-decouchers-v2', CLE_FICHES = 'ext-ulyss-fiches-v1', CLASSE = 'ext-ulyss-decouchers';
   const DUREE = 4 * 3600000;
 
   const isoJ = (d) => d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
@@ -51,6 +51,8 @@
   function destination(ev) {
     const n = propre(ev.name);
     if (n.includes('>')) { const d = n.split('>').pop().trim().split(/[\s/,;]+/)[0].toUpperCase(); if (d) return d; }
+    // Jour « IMMO » (camion immobilisé, l'équipe ne travaille pas sur le chantier — relevé 22/12 sur DGTDL2611-053) : au dépôt.
+    if (/^(IMMO|GM)\b/i.test(n)) return n.slice(0, 4).toUpperCase().replace(/[^A-Z]/g, '');
     return departement(ev.location);
   }
   const chezNous = (d) => d === '87' || d === 'L' || /^GM/.test(d) || /^IMMO/.test(d);
@@ -59,10 +61,17 @@
       .filter((e) => e && e.start && !/^\s*pause\s*$/i.test(e.name || ''));
     const parJour = {};
     ev.forEach((e) => { const j = String(e.start).slice(0, 10); (parJour[j] = parJour[j] || []).push(e); });
+    // 22/12/2026, 07 h 36 (Guillaume) : heure de départ = début de la première étape du jour hors 87 / L / GM (« le but est de
+    // dire à l'équipe à quelle heure ils quittent Limoges ») ; départements visités = tous ceux des étapes, hors 87 / L / GM.
+    const lieuxEtape = (e) => { const n = propre(e.name); const t = n.includes('>') ? n.toUpperCase().split(/[>/]+/).map((x) => x.trim().split(/[\s,;]+/)[0]).filter(Boolean) : []; const d = departement(e.location); return t.concat(d ? [d] : []); };
+    const heure = (e) => { const m = String(e.start || '').match(/T(\d{2}):(\d{2})/); return m ? m[1] + ':' + m[2] : ''; };
     const jours = Object.keys(parJour).sort().map((j) => {
+      const tri = parJour[j].slice().sort((a, b) => (String(a.start) < String(b.start) ? -1 : String(a.start) > String(b.start) ? 1 : 0));
       const der = parJour[j].slice().sort((a, b) => (String(a.end || a.start) < String(b.end || b.start) ? -1 : String(a.end || a.start) > String(b.end || b.start) ? 1 : String(a.start) < String(b.start) ? -1 : 1)).pop();
       const dest = destination(der);
-      return { dest, nuit: dest ? !chezNous(dest) : null };
+      const hors = tri.find((e) => lieuxEtape(e).some((x) => /^[0-9][0-9AB]?[0-9]?$/.test(x) && !chezNous(x)));
+      const depts = [...new Set(tri.flatMap(lieuxEtape).filter((x) => /^(\d{2,3}|2A|2B)$/.test(x) && !chezNous(x)))];
+      return { dest, nuit: dest ? !chezNous(dest) : null, depart: hors ? heure(hors) : '', depts };
     });
     const t = doc.getElementById('phase-title'), bloc = t && t.parentElement ? (t.parentElement.querySelector('#phase-dates') || t.parentElement.querySelector('.ml-2')) : null;
     const m = bloc && !/p[ée]riode/i.test(bloc.textContent) ? propre(bloc.textContent).match(/(\d{1,2} [^\d-]+? \d{4})\s*-\s*(\d{1,2} [^\d-]+? \d{4})/) : null;

@@ -374,7 +374,7 @@
     .d{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums} th.d{text-align:right} .date,.numero{white-space:nowrap} .client{font-weight:700;color:#111a66} .numero{font-weight:700;font-variant-numeric:tabular-nums}
     .neg{color:#b42318;font-weight:700} .montant{font-weight:700}
     .ste{display:inline-block;min-width:38px;text-align:center;font-size:10.5px;font-weight:800;color:#fff;border-radius:999px;padding:3px 8px;letter-spacing:.03em} .ste.vide{background:#eef1fa;color:#b3bad2}
-    .pil{display:inline-block;font-size:11.5px;font-weight:700;border-radius:999px;padding:3px 10px;background:#f1f3f8;color:#4a5578;white-space:nowrap} .pil.neuf{background:#e6eeff;color:#1d4fd7} .pil.attente{background:#fff1dc;color:#b45309} .pil.fini{background:#eaf5ec;color:#22693a}
+    .pil{display:inline-block;font-size:11.5px;font-weight:700;border-radius:999px;padding:3px 10px;background:#f1f3f8;color:#4a5578;white-space:nowrap} .pil.neuf{background:#e6eeff;color:#1d4fd7} .pil.depart{background:#fff1e6;color:#9a3412;font-size:12.5px;font-weight:800} .pil.attente{background:#fff1dc;color:#b45309} .pil.fini{background:#eaf5ec;color:#22693a}
     .puces{display:flex;gap:4px;flex-wrap:wrap} .puces span{font-size:10.5px;font-weight:800;color:#111a66;background:#e9edfb;border-radius:999px;padding:3px 7px;white-space:nowrap}
     .va{width:28px;text-align:right;color:#b3bad2;font-size:16px;white-space:nowrap} .va .photo-nb,.va .photo-place{margin-right:8px;vertical-align:middle} tbody tr:hover .va{color:#111a66} .va a{color:inherit;text-decoration:none}
     .rien{padding:26px 20px 30px;text-align:center;color:#8088a8} .rien b{display:block;color:#22693a;font-size:14px;margin-bottom:2px}
@@ -586,6 +586,7 @@
     };
     const ligne = (x) => el('div', { class: 'fil-l', role: 'link', tabindex: '0', title: x.l.href ? 'Ouvrir dans Ulyss' : null, onclick: aller(x.l), onkeydown: (e) => { if (e.key === 'Enter') aller(x.l)(e); } },
       pastille(x),
+      x.l.depts && x.l.depts.length ? pastillesDepts(x.l.depts) : null,
       el('div', { class: 'fil-c' }, el('div', { class: 'fil-t' }, x.titre || '—'), x.sous.length ? el('div', { class: 'fil-s' }, x.sous.join(' · ')) : null, x.suivi && x.suivi.puces && x.suivi.puces.length ? el('div', { class: 'puces' }, x.suivi.puces.map((p) => el('span', { title: p[1] || null }, p[0]))) : null),
       el('div', { class: 'fil-d' }, x.montant ? el('div', { class: 'fil-m' + (x.mtn < 0 ? ' neg' : '') }, x.montant) : null, el('div', { class: 'fil-tags' }, x.etat && x.etat.t ? el('span', { class: 'pil ' + x.etat.ton }, x.etat.t) : null, x.type ? el('span', { class: 'pil' }, x.type) : null, quand(x))),
       x.l.equipe !== undefined ? el('div', { style: 'flex:none;margin-left:8px' }, vignettes(x.l.equipe)) : null, nbPhotos(x.l), el('span', { class: 'fil-va' }, '›'));
@@ -755,6 +756,7 @@
       if (col.genre === 'etat') return el('td', {}, x.t ? el('span', { class: 'pil ' + x.ton }, x.t) : '');
       if (col.genre === 'type') return el('td', {}, x.t ? el('span', { class: 'pil' }, x.t) : '');
       if (col.genre === 'equipe') return el('td', {}, vignettes(x.equipe));
+      if (col.genre === 'depts') return el('td', {}, pastillesDepts(x.depts));
       return el('td', { class: (droite(col.genre) ? 'd ' : '') + col.genre + (col.genre === 'montant' && /^\s*[-−]/.test(x.t) ? ' neg' : '') }, x.t);
     };
     const aller = (l) => (e) => { if (!l.href || (e.target.closest && e.target.closest('a'))) return; if (e.ctrlKey || e.metaKey) window.open(l.href, '_blank'); else location.href = l.href; };
@@ -3757,7 +3759,7 @@
      jours de découcher (intérimaires, n° de fiche). Équipe partante = personnes des cartes d'un jour où l'équipe découche (hors
      intérimaires, EXT et « matin seulement »). Photos de fiche réduites à 96 px. Mémoire du poste 4 h (ext-ulyss-depl-dash-v2),
      photos 30 jours (ext-ulyss-photos-v1). Lecture seule. La coche « Déplacement » ne sert plus à ce bloc. */
-  const CLE_DEPL2 = 'ext-ulyss-depl-dash-v2', CLE_PH = 'ext-ulyss-photos-v1';
+  const CLE_DEPL2 = 'ext-ulyss-depl-dash-v3', CLE_PH = 'ext-ulyss-photos-v1';
   const lireLS = (k) => { try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch (e) { return {}; } };
   const ecrireLS = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
   let calculDepl = null;
@@ -3788,8 +3790,9 @@
     const groupes = {};
     cartes.forEach((c) => {
       const r = D.nuitDeCarte(infos[c.dossier], c.jour, c.compteur); if (!r || !r.phase) return;
-      const cle = c.dossier + '|' + (r.phase.id || ''), g = groupes[cle] = groupes[cle] || { d: c.dossier, ph: r.phase, nb: infos[c.dossier].phases.length, titre: c.titre, nuits: new Set(), cartesNuit: [], aVoir: false };
-      if (r.nuit) { g.nuits.add(c.jour); g.cartesNuit.push(c); } else if (r.nuit === null) g.aVoir = true;
+      const cle = c.dossier + '|' + (r.phase.id || ''), g = groupes[cle] = groupes[cle] || { d: c.dossier, ph: r.phase, nb: infos[c.dossier].phases.length, titre: c.titre, nuits: new Set(), cartesNuit: [], aVoir: false, departs: {} };
+      const jj = (r.phase.jours || [])[(+(String(c.compteur).split('/')[0]) || 0) - 1];
+      if (r.nuit) { g.nuits.add(c.jour); g.cartesNuit.push(c); if (jj) g.departs[c.jour] = jj.depart || ''; } else if (r.nuit === null) g.aVoir = true;
     });
     const avec = Object.values(groupes).filter((g) => g.nuits.size);
     const f = await D.fiches([...new Set(avec.flatMap((g) => [...g.nuits]))]);
@@ -3797,7 +3800,10 @@
     const lignes = avec.map((g) => {
       const noms = [...new Set(g.cartesNuit.flatMap((c) => D.personnes(c, f)))];
       return { d: g.d, p: g.ph.id, nb: g.nb, titre: g.titre, num: g.ph.num, op: g.ph.op, etat: g.ph.etat, client: g.ph.client, vol: g.ph.vol, km: g.ph.km, debut: g.ph.debut, fin: g.ph.fin, titrePhase: g.ph.titre,
-        nuits: [...g.nuits].sort(), aVoir: g.aVoir, equipe: noms.map((n) => ({ nom: n, id: (f[n] || {}).id || '' })) };
+        nuits: [...g.nuits].sort(), aVoir: g.aVoir, equipe: noms.map((n) => ({ nom: n, id: (f[n] || {}).id || '' })),
+        // Départ = premier jour de découcher : heure de la première étape hors 87 / L / GM de ce jour-là.
+        depart: (() => { const j = [...g.nuits].sort()[0]; return { jour: j, heure: g.departs[j] || '' }; })(),
+        depts: [...new Set((g.ph.jours || []).flatMap((x) => x.depts || []))] };
     });
     const ids = [...new Set(lignes.flatMap((l) => l.equipe.map((m) => m.id)).filter(Boolean))].filter((id) => !photos[id] || maint - photos[id].lu > 30 * 86400000);
     let z = 0; const ouvP = async () => { while (z < ids.length) { const id = ids[z++]; photos[id] = { lu: maint, src: await photoFiche(id) }; } };
@@ -3821,6 +3827,11 @@
     }
     return carteDeplacements(memo, true);
   }
+  function pastillesDepts(ds) {
+    if (!ds || !ds.length) return el('span');
+    return el('span', { style: 'flex:none;display:inline-flex;gap:3px;align-items:center;margin-right:2px', title: 'Département' + (ds.length > 1 ? 's' : '') + ' du chantier (hors 87)' },
+      ds.map((d) => el('span', { style: 'min-width:30px;padding:4px 7px;border-radius:8px;background:#111a66;color:#fff;font-weight:800;font-size:13.5px;text-align:center;letter-spacing:.3px' }, d)));
+  }
   function vignettes(eq) {
     if (!eq) return el('span', { style: 'font-size:11px;color:#94a3b8' }, '…');
     if (!eq.length) return el('span', { style: 'font-size:11px;color:#b45309;font-weight:700', title: 'Personne d\'affecté les jours de découcher' }, 'À affecter');
@@ -3840,22 +3851,22 @@
     const S1 = 'Cette semaine · S' + numSem(lundi) + ' (' + jm(L1) + ' – ' + jm(isoJ(new Date(lundi2.getTime() - 86400000))) + ')';
     const S2 = 'Semaine prochaine · S' + numSem(lundi2) + ' (' + jm(L2) + ' – ' + jm(D2) + ')';
     const lignes = (memo.lignes || []).filter((x) => !/^(annulé|sans suite)$/i.test(x.etat || '')).sort((a, b) => (a.nuits[0] < b.nuits[0] ? -1 : 1));
-    const colonnes = [{ nom: 'Dates', genre: 'date' }, { nom: 'Chantier', genre: 'client' }, { nom: 'Numéro', genre: 'numero' }, { nom: 'Opération', genre: 'texte' }, { nom: 'Découchent', genre: 'texte' }, { nom: 'Volume', genre: 'nombre' }, { nom: 'État', genre: 'etat' }, { nom: 'Équipe partante', genre: 'equipe' }];
+    // 22/12/2026, 07 h 36 (Guillaume) : pas de légende, pas d'état Ulyss ; départements visités (hors 87) en tête de ligne ;
+    // heure de départ (« à quelle heure ils quittent Limoges ») = première étape hors 87 / L / GM du premier jour de découcher.
+    const hhmm = (h) => (h ? h.replace(/^0/, '').replace(/:00$/, ' h').replace(':', ' h ') : '');
+    const colonnes = [{ nom: 'Dép.', genre: 'depts' }, { nom: 'Chantier', genre: 'client' }, { nom: 'Numéro', genre: 'numero' }, { nom: 'Opération', genre: 'texte' }, { nom: 'Découchent', genre: 'texte' }, { nom: 'Volume', genre: 'nombre' }, { nom: 'Départ', genre: 'etat' }, { nom: 'Dates', genre: 'date' }, { nom: 'Équipe partante', genre: 'equipe' }];
     return blocVide('x-deplacements', {
       titre: TITRES_LONGS['x-deplacements'], table: true, figure: false, colonnes, total: lignes.length,
       groupes: { de: (l) => (l.nuit1 < L2 ? S1 : S2), ordre: [S1, S2] },
       vide: ['Aucun déplacement', 'Aucune étape de pré-planification ne fait découcher une équipe du ' + jm(L1) + ' au ' + jm(D2) + '.'],
-      lignes: lignes.map((x) => ({ ste: steDuNumero(x.num), couleur: '', href: '/contracts/' + x.d + '/phases' + (x.p ? '/' + x.p : ''), dossier: String(x.d), nuit1: x.nuits[0], equipe: x.equipe,
-        cellules: [{ t: x.debut ? court2(x.debut) + (x.fin !== x.debut ? ' → ' + court2(x.fin) : '') : '' }, { t: x.client || x.titre || '—' }, { t: x.num }, { t: x.op + (x.nb > 1 && x.titrePhase ? ' · ' + x.titrePhase : '') },
+      lignes: lignes.map((x) => ({ ste: steDuNumero(x.num), couleur: '', href: '/contracts/' + x.d + '/phases' + (x.p ? '/' + x.p : ''), dossier: String(x.d), nuit1: x.nuits[0], equipe: x.equipe, depts: x.depts || [],
+        cellules: [{ t: (x.depts || []).join(' · '), depts: x.depts || [] }, { t: x.client || x.titre || '—' }, { t: x.num }, { t: x.op + (x.nb > 1 && x.titrePhase ? ' · ' + x.titrePhase : '') },
           { t: x.nuits.length + ' nuit' + (x.nuits.length > 1 ? 's' : '') + ' : ' + x.nuits.map(court2).join(', ') + (x.aVoir ? ' ⚠' : '') }, { t: [x.vol, x.km].filter(Boolean).join(' · ') },
-          { t: x.etat, ton: /réalisé|clôturé/i.test(x.etat) ? 'fini' : 'neuf' }, { t: '', equipe: x.equipe }] })),
-      info: 'Déménagements dont une étape de pré-planification fait découcher l\'équipe (dernière étape du jour ni dans le 87, ni à L, ni au GM), du ' + jm(L1) + ' au ' + jm(D2) + '. Équipe partante = personnes au Planning les jours de découcher, intérimaires compris (hors EXT et « matin seulement »).'
-        + (lignes.some((x) => x.aVoir) ? ' ⚠ = un jour du chantier a une dernière étape sans trajet ni adresse : pré-planification à vérifier.' : '')
-        + (memo.erreurs ? ' ' + memo.erreurs + ' lecture(s) en échec, réessayée(s) au prochain calcul.' : '')
-        + (enCours ? ' Mise à jour en cours…' : ''),
+          { t: x.depart && x.depart.jour ? '🚚 Départ ' + court2(x.depart.jour) + (x.depart.heure ? ' à ' + hhmm(x.depart.heure) : '') : '', ton: 'depart' },
+          { t: x.debut ? court2(x.debut) + (x.fin !== x.debut ? ' → ' + court2(x.fin) : '') : '' }, { t: '', equipe: x.equipe }] })),
+      info: memo.erreurs ? memo.erreurs + ' lecture(s) en échec, réessayée(s) au prochain calcul.' : '',
     });
   }
-
   /* 21/12/2026, 13 h 14 (Guillaume) : bloc « Ressenti client » (dossier claude/extension-ressenti-client.md). À la fin d'une
      livraison, le déménageur dit sur le téléphone (module Terrain de Telemak) si le client est content, « difficile à dire » ou
      pas content ; le bureau voit ici le niveau de satisfaction des clients. 🔴 Correction de Guillaume, 21/12/2026, 13 h 17 :
