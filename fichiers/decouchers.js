@@ -226,12 +226,53 @@
       if (col.lastElementChild !== note) col.appendChild(note);
     });
   }
+
+  // ---------- Planning plein écran (/exploitation_requirements/fullscreen?access_token=…) ----------
+  /* 22/12/2026, 14 h 21 (Guillaume) : « Cette page affiche les plannings, peux-tu appliquer la même chose que les plannings de
+     base où tu as fait apparaître les découchers ». Relevé du 22/12 (lecture seule) : turbo-frame #fullscreen rechargé toutes
+     les 30 s ; jours en `.col-span-3.grid.grid-cols-3` (colonnes FRA, LDL, BD) ; cartes `div.bg-white.rounded-8.overflow-hidden`
+     SANS lien vers le dossier ni compteur « j/n » (page ouverte par un jeton, sans session). La pré-planification n'y est donc
+     pas lisible : la nuit se lit sur le TRAJET de la carte, qu'Ulyss tire des étapes du jour (du premier au dernier lieu,
+     vérifié le 21/12) — « 23>87 » ajouté en pré-planification donne « 23>87 » sur la carte. Même règle : trajet finissant ni
+     dans le 87, ni à L, ni au GM / IMMO = l'équipe découche. Noms : dernier groupe de la carte, sans « matin seulement » ni
+     EXT ; intérimaires comptés. Rien n'est lu ni écrit ailleurs que dans la page. */
+  function afficherPleinEcran() {
+    if (!/^\/exploitation_requirements\/fullscreen/.test(location.pathname)) return;
+    poserStyle();
+    const finCarte = (c) => {
+      const ri = c.querySelector('.icon-route'); if (!ri) return '';
+      let t = '', x = ri.nextSibling;
+      while (x && !(x.nodeType === 1 && /icon-/.test(String(x.className || '')))) { if (x.nodeType === 3) t += x.textContent; x = x.nextSibling; }
+      const fin = t.replace(/\s+/g, '').split(/[>+]/).pop().toUpperCase();
+      return fin;
+    };
+    document.querySelectorAll('.col-span-3.grid.grid-cols-3').forEach((jour) => {
+      [...jour.children].forEach((col) => {
+        const noms = new Set(), sansNom = [];
+        col.querySelectorAll('div.bg-white.rounded-8.overflow-hidden').forEach((c) => {
+          if (!c.querySelector('.icon-route')) return;
+          const fin = finCarte(c); if (!fin || chezNous(fin) || /^IMMO/.test(fin)) return;
+          const groupes = [...c.querySelectorAll('.px-1 > div:not(.mb-1)')].filter((d) => d.querySelector(':scope > b'));
+          const gens = groupes.length >= 2 ? [...groupes[groupes.length - 1].querySelectorAll(':scope > b')] : [];
+          const qui = gens.filter((b) => !/text-card-blue/.test(b.className || '')).map((b) => b.textContent.replace(/^\s*-\s*/, '').replace(/[*]/g, '').trim()).filter((n) => n && !/^(EXT|Dem)/i.test(n));
+          if (qui.length) qui.forEach((n) => noms.add(n)); else sansNom.push(propre((c.querySelector('.mb-1 b') || {}).textContent || '').replace(/\*/g, ''));
+        });
+        let note = [...col.children].find((e) => e.classList && e.classList.contains(CLASSE));
+        if (!noms.size && !sansNom.length) { if (note) note.remove(); return; }
+        if (!note) { note = document.createElement('div'); note.className = CLASSE; }
+        note.replaceChildren();
+        if (noms.size) { const b = document.createElement('b'); b.textContent = '🌙 Découchent ce soir : '; note.append(b, [...noms].join(', ')); }
+        if (sansNom.length) { const sp = document.createElement('span'); sp.className = 'av'; sp.textContent = 'Découcher prévu, équipe à affecter : ' + sansNom.join(', '); note.append(sp); }
+        if (col.lastElementChild !== note) col.appendChild(note);
+      });
+    });
+  }
   let minuterie = null;
-  const relancer = () => { clearTimeout(minuterie); minuterie = setTimeout(() => { afficher().catch(() => {}); }, 600); };
+  const relancer = () => { clearTimeout(minuterie); minuterie = setTimeout(() => { afficher().catch(() => {}); try { afficherPleinEcran(); } catch (e) {} }, 600); };
   document.addEventListener('turbo:load', () => { oublierSiPreplanif(); relancer(); });
   document.addEventListener('turbo:frame-load', relancer);
-  if (window.__extUlyssSurveiller) window.__extUlyssSurveiller(() => { if (/^\/exploitation_requirements\/?$/.test(location.pathname)) { const n = document.querySelectorAll('[id^="card_exploitation_requirement_"]').length; if (n !== relancer.n) { relancer.n = n; relancer(); } } });
-  else new MutationObserver(() => { if (/^\/exploitation_requirements\/?$/.test(location.pathname)) { const n = document.querySelectorAll('[id^="card_exploitation_requirement_"]').length; if (n !== relancer.n) { relancer.n = n; relancer(); } } }).observe(document.documentElement, { childList: true, subtree: true });
+  if (window.__extUlyssSurveiller) window.__extUlyssSurveiller(() => { if (/^\/exploitation_requirements\/?$/.test(location.pathname)) { const n = document.querySelectorAll('[id^="card_exploitation_requirement_"]').length; if (n !== relancer.n) { relancer.n = n; relancer(); } } else if (/^\/exploitation_requirements\/fullscreen/.test(location.pathname) && !document.querySelector('#fullscreen .' + CLASSE)) relancer(); });
+  else new MutationObserver(() => { if (/^\/exploitation_requirements\/?$/.test(location.pathname)) { const n = document.querySelectorAll('[id^="card_exploitation_requirement_"]').length; if (n !== relancer.n) { relancer.n = n; relancer(); } } else if (/^\/exploitation_requirements\/fullscreen/.test(location.pathname) && !document.querySelector('#fullscreen .' + CLASSE)) relancer(); }).observe(document.documentElement, { childList: true, subtree: true });
   oublierSiPreplanif();
   relancer();
 })();
