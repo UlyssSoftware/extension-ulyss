@@ -4,6 +4,7 @@
  "fichiers": [
   "LISEZMOI.txt",
   "avis.js",
+  "caisses-gm.js",
   "charge.js",
   "commercial.js",
   "content.js",
