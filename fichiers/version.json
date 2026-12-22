@@ -1,6 +1,6 @@
 {
- "version": "1.8.209",
- "date": "2026-12-21",
+ "version": "1.8.210",
+ "date": "2026-12-22",
  "fichiers": [
   "LISEZMOI.txt",
   "avis.js",
@@ -51,7 +51,7 @@
   "fond.js": "8f8471ac91919ae2ae4c88804c11a1e0b3e3cb54eeb43a6237d39290a6ecd4a6",
   "images.js": "7cd6e3aeb3bd4ded9c1a12d909ffe110ee56251021aa11c335925e3cdb84cd45",
   "logo.js": "118e0d403ffcff3270cb7c4281affb7eb7a08fd6885e0ef295bf62f612b68d12",
-  "manifest.json": "48bfcf803bd7cd10cf095e58c2e2793b5b9782e88fd0527fe27a71f49eb95240",
+  "manifest.json": "34bb42525f6c2d912f5db4ee96da3705a9e7114f1ac85fc4d56982cdbb39cee3",
   "maps-avis.js": "e533a86d402cac67cbca293c9a240172a27ac1af6a78d8de4ba14b14fbfec95b",
   "messages.js": "bedad6aa3d067a956acbcc71b9bc70acea744d9db2a2186a93561a434129d421",
   "modules.js": "f77f994ef87add2d4ca698f4b63be5b2fb1cd391ab10c929ead2e5da6d41b5b6",
@@ -63,7 +63,7 @@
   "tableau-de-bord.js": "39dda7531b45e788b51bf8397cec89416fb1985c64edfb5347e77f9e1455a0b8",
   "tarifs.json": "d52b3d2f8c784ae85e0c2dcf0c976190480e0c939c34073ad6c60924b01febbe",
   "voile.js": "73384220fbd768e26430d5654151523005a20b88e9f513c474513434c4a6ab07",
-  "decouchers.js": "f445150e8ab55b0f39a76791c431d10ae1a19c9b6367d9e4c3d392010b01b43c"
+  "decouchers.js": "cb1d3af1a6490f817ec714e1c2d2cd6cb65c1b8d279a4702d533fce6f01f179c"
  },
- "reference": "8208a379d6e12fe09be4e5886673b645690df661"
+ "reference": "563972e07156e7b2cd4589e9808617f643d80294"
 }
