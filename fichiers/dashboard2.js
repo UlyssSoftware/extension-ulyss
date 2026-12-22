@@ -551,7 +551,7 @@
       const v = (col) => (l.cellules[col.i] || {}).t || '', dCol = ci('date')[0], dt = dCol ? v(dCol) : '', parts = dt.split(/\s+-\s+/);
       const client = ci('client')[0], textes = ci('texte'), num = ci('numero')[0], mt = ci('montant')[0], et = ci('etat')[0], ty = ci('type')[0], su = ci('suivi')[0];
       const titre = client ? v(client) : textes.length ? v(textes[0]) : num ? v(num) : '';
-      const sous = [num && (client || textes.length) ? v(num) : '', ...textes.filter((x) => client || x !== textes[0]).map(v), ...ci('nombre').map(v)].filter(Boolean);
+      const sous = b.sansDetails ? [] : [num && (client || textes.length) ? v(num) : '', ...textes.filter((x) => client || x !== textes[0]).map(v), ...ci('nombre').map(v)].filter(Boolean);
       return { l, dt, d1: dateU(parts[0]), d2: dateU(parts[1] || parts[0]), titre, sous, montant: mt ? v(mt) : '', mtn: mt ? montantDe(v(mt)) : null, etat: et ? l.cellules[et.i] : null, type: ty ? v(ty) : '', suivi: su ? l.cellules[su.i] : null };
     });
     const fs = filtreCarte[b.id] || '';
@@ -586,10 +586,10 @@
     };
     const ligne = (x) => el('div', { class: 'fil-l', role: 'link', tabindex: '0', title: x.l.href ? 'Ouvrir dans Ulyss' : null, onclick: aller(x.l), onkeydown: (e) => { if (e.key === 'Enter') aller(x.l)(e); } },
       pastille(x),
-      x.l.depts && x.l.depts.length ? pastillesDepts(x.l.depts) : null,
       el('div', { class: 'fil-c' }, el('div', { class: 'fil-t' }, x.titre || '—'), x.sous.length ? el('div', { class: 'fil-s' }, x.sous.join(' · ')) : null, x.suivi && x.suivi.puces && x.suivi.puces.length ? el('div', { class: 'puces' }, x.suivi.puces.map((p) => el('span', { title: p[1] || null }, p[0]))) : null),
       el('div', { class: 'fil-d' }, x.montant ? el('div', { class: 'fil-m' + (x.mtn < 0 ? ' neg' : '') }, x.montant) : null, el('div', { class: 'fil-tags' }, x.etat && x.etat.t ? el('span', { class: 'pil ' + x.etat.ton }, x.etat.t) : null, x.type ? el('span', { class: 'pil' }, x.type) : null, quand(x))),
-      x.l.equipe !== undefined ? el('div', { style: 'flex:none;margin-left:8px' }, vignettes(x.l.equipe)) : null, nbPhotos(x.l), el('span', { class: 'fil-va' }, '›'));
+      x.l.equipe !== undefined ? el('div', { style: 'flex:none;margin-left:8px' }, vignettes(x.l.equipe)) : null,
+      x.l.depts && x.l.depts.length ? el('div', { style: 'flex:none;margin-left:10px' }, pastillesDepts(x.l.depts)) : null, nbPhotos(x.l), el('span', { class: 'fil-va' }, '›'));
     const tout = ouverts.has(b.id) || !!rechercheTexte, limite = tout ? Infinity : 8; let n = 0;
     const contenu = ordre.flatMap((g) => { const xs = lignes.filter((x) => groupeDe(x) === g); if (!xs.length) return []; const vis = xs.filter(() => n++ < limite); if (!vis.length) return []; return [g ? el('div', { class: 'fil-g' }, g, el('span', {}, xs.length)) : null, ...vis.map(ligne)]; });
     const reste = lignes.length - Math.min(lignes.length, limite);
@@ -3854,16 +3854,17 @@
     // 22/12/2026, 07 h 36 (Guillaume) : pas de légende, pas d'état Ulyss ; départements visités (hors 87) en tête de ligne ;
     // heure de départ (« à quelle heure ils quittent Limoges ») = première étape hors 87 / L / GM du premier jour de découcher.
     const hhmm = (h) => (h ? h.replace(/^0/, '').replace(/:00$/, ' h').replace(':', ' h ') : '');
-    const colonnes = [{ nom: 'Dép.', genre: 'depts' }, { nom: 'Chantier', genre: 'client' }, { nom: 'Numéro', genre: 'numero' }, { nom: 'Opération', genre: 'texte' }, { nom: 'Découchent', genre: 'texte' }, { nom: 'Volume', genre: 'nombre' }, { nom: 'Départ', genre: 'etat' }, { nom: 'Dates', genre: 'date' }, { nom: 'Équipe partante', genre: 'equipe' }];
+    // 07 h 50 : sans les détails sous le nom (vue Fil), départements tout à droite, après les portraits.
+    const colonnes = [{ nom: 'Chantier', genre: 'client' }, { nom: 'Numéro', genre: 'numero' }, { nom: 'Opération', genre: 'texte' }, { nom: 'Découchent', genre: 'texte' }, { nom: 'Volume', genre: 'nombre' }, { nom: 'Départ', genre: 'etat' }, { nom: 'Dates', genre: 'date' }, { nom: 'Équipe partante', genre: 'equipe' }, { nom: 'Dép.', genre: 'depts' }];
     return blocVide('x-deplacements', {
-      titre: TITRES_LONGS['x-deplacements'], table: true, figure: false, colonnes, total: lignes.length,
+      titre: TITRES_LONGS['x-deplacements'], table: true, figure: false, colonnes, total: lignes.length, sansDetails: true,
       groupes: { de: (l) => (l.nuit1 < L2 ? S1 : S2), ordre: [S1, S2] },
       vide: ['Aucun déplacement', 'Aucune étape de pré-planification ne fait découcher une équipe du ' + jm(L1) + ' au ' + jm(D2) + '.'],
       lignes: lignes.map((x) => ({ ste: steDuNumero(x.num), couleur: '', href: '/contracts/' + x.d + '/phases' + (x.p ? '/' + x.p : ''), dossier: String(x.d), nuit1: x.nuits[0], equipe: x.equipe, depts: x.depts || [],
-        cellules: [{ t: (x.depts || []).join(' · '), depts: x.depts || [] }, { t: x.client || x.titre || '—' }, { t: x.num }, { t: x.op + (x.nb > 1 && x.titrePhase ? ' · ' + x.titrePhase : '') },
+        cellules: [{ t: x.client || x.titre || '—' }, { t: x.num }, { t: x.op + (x.nb > 1 && x.titrePhase ? ' · ' + x.titrePhase : '') },
           { t: x.nuits.length + ' nuit' + (x.nuits.length > 1 ? 's' : '') + ' : ' + x.nuits.map(court2).join(', ') + (x.aVoir ? ' ⚠' : '') }, { t: [x.vol, x.km].filter(Boolean).join(' · ') },
           { t: x.depart && x.depart.jour ? '🚚 Départ ' + court2(x.depart.jour) + (x.depart.heure ? ' à ' + hhmm(x.depart.heure) : '') : '', ton: 'depart' },
-          { t: x.debut ? court2(x.debut) + (x.fin !== x.debut ? ' → ' + court2(x.fin) : '') : '' }, { t: '', equipe: x.equipe }] })),
+          { t: x.debut ? court2(x.debut) + (x.fin !== x.debut ? ' → ' + court2(x.fin) : '') : '' }, { t: '', equipe: x.equipe }, { t: (x.depts || []).join(' · '), depts: x.depts || [] }] })),
       info: memo.erreurs ? memo.erreurs + ' lecture(s) en échec, réessayée(s) au prochain calcul.' : '',
     });
   }
