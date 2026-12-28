@@ -1,6 +1,6 @@
 {
- "version": "1.8.217",
- "date": "2026-12-22",
+ "version": "1.8.218",
+ "date": "2026-12-28",
  "fichiers": [
   "LISEZMOI.txt",
   "avis.js",
@@ -40,7 +40,7 @@
   "charge.js": "a70dc28e49e1a55df3d1f40f7ae99443aa63821c9cd52e48311c142df39cc5b6",
   "commercial.js": "98de4ac0e1de84eb4ca9a261c93f89f7d7d88f01aef4aaaf1caba0eb92397466",
   "content.js": "40a1b4ff243a031daa0121ab2748327fd5350ee911e56194d039940d33f260f0",
-  "dashboard2.js": "f1fd1475b0431b26e697406bd4e9785740ba4e0a2934995f227ca84bd99b2c86",
+  "dashboard2.js": "2989a2f8243afa50fc8a40548d3f4ffea1af67130e89b95de9779ebeb4f69d5d",
   "demande-avis.js": "426161c13a5789bb2fe07c1eba53ab3fa2598f9773b57d6e362abbf1b9b726ed",
   "deplacement.js": "4481dfd84e5ec5b331b6bd102bd3820c9b191e39e23bf61128e2ae06714f4328",
   "documents.js": "f78d896284ea869a6deefd5b179215687e33eb77a4945a42fa8b30086ccb3f1a",
@@ -52,7 +52,7 @@
   "fond.js": "8f8471ac91919ae2ae4c88804c11a1e0b3e3cb54eeb43a6237d39290a6ecd4a6",
   "images.js": "7cd6e3aeb3bd4ded9c1a12d909ffe110ee56251021aa11c335925e3cdb84cd45",
   "logo.js": "118e0d403ffcff3270cb7c4281affb7eb7a08fd6885e0ef295bf62f612b68d12",
-  "manifest.json": "9a2a84a9845848dbafd1445b2f5a3f402a63da80140d263f672425b1f9b91c8f",
+  "manifest.json": "dc4443727edc071a0ae487f21ae66f245640b38225c0f2b9281a6b908c71da96",
   "maps-avis.js": "e533a86d402cac67cbca293c9a240172a27ac1af6a78d8de4ba14b14fbfec95b",
   "messages.js": "bedad6aa3d067a956acbcc71b9bc70acea744d9db2a2186a93561a434129d421",
   "modules.js": "f77f994ef87add2d4ca698f4b63be5b2fb1cd391ab10c929ead2e5da6d41b5b6",
@@ -67,5 +67,5 @@
   "decouchers.js": "7fd308a760eaf2b634d81f3052c51e84afd12884bd3b058a51407f66bf0d7920",
   "caisses-gm.js": "53e93cee4b4b1f4980d7eaa342ff96dff6e97072edcbe2ffd041d7c8f60b16c2"
  },
- "reference": "dbe83a8b42bf8ef091e87ca53d2b2347d34f7629"
+ "reference": "7ffdb2a862fbbd59ebe58a458036445ef05806aa"
 }
