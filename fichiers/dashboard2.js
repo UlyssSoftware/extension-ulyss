@@ -365,6 +365,13 @@
     .ico{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;flex:none;color:var(--c);background:color-mix(in srgb,var(--c) 12%,#fff)}
     h2{margin:0;font-size:15px;font-weight:800;color:#111a66;flex:1;min-width:0;line-height:1.3}
     .ordre{display:inline-flex;align-items:center;gap:5px;border:0;background:#f1f3f8;color:#475569;font:600 12px/1 inherit;padding:6px 9px;border-radius:9px;cursor:pointer;white-space:nowrap}.ordre:hover{background:color-mix(in srgb,var(--c) 14%,#fff);color:var(--c)}.ordre svg{display:block}
+    /* 28/12/2026, 8 h 33 (Guillaume) : bouton « plein écran » à droite de l'en-tête de chaque bloc. */
+    .pe{border:0;background:#f1f3f8;color:#475569;width:30px;height:30px;border-radius:9px;display:grid;place-items:center;cursor:pointer;flex:none;padding:0}.pe:hover{background:color-mix(in srgb,var(--c) 14%,#fff);color:var(--c)}
+    .page.avec-plein{z-index:2147482000;overflow:hidden}
+    .blocs > .carte.plein{position:fixed;inset:0;z-index:60;height:auto;max-height:none;border-radius:0;box-shadow:none;overflow-y:auto;display:flex;flex-direction:column}
+    .blocs > .carte.plein > .tete{position:sticky;top:0;background:#fff;z-index:3;padding:14px 24px;border-bottom:1px solid #eef1fa;flex:none}
+    .blocs > .carte.plein > .tete h2{font-size:18px}
+    .blocs > .carte.plein .graph > svg{max-height:calc(100vh - 230px)} .blocs > .carte.plein .liste{max-height:none}
     .nb{font-size:13px;font-weight:800;color:var(--c);background:color-mix(in srgb,var(--c) 12%,#fff);border-radius:999px;padding:4px 11px;white-space:nowrap}
     .liste{max-height:372px;overflow:auto;padding:0 8px 8px}
     table{border-collapse:collapse;width:100%;font-size:13px}
@@ -746,6 +753,40 @@
   }
   /* 03/12/2026, 17 h 56 (Guillaume, impayés) : « une petite icône avec un filtre pour inverser » l'ordre de la liste. Bloc qui le
      propose : b.ordre = { cle (localStorage), recents (ordre affiché : true = plus récents d'abord) }. Le choix reste sur le poste. */
+  /* Plein écran d'un bloc (28/12/2026, 8 h 33, Guillaume : « ajoute sur la droite un bouton icône plein écran pour faire
+     apparaître chaque élément du dashboard en plein écran »). Le bloc lui-même passe en position fixe par-dessus tout Ulyss
+     (barre latérale comprise) : rien n'est recopié, donc le contenu reste vivant (mail ouvert, bascule du taux de charge…).
+     Sortie : même bouton, ou Échap. L'état survit aux redessins du tableau de bord, pas au rechargement de la page. */
+  let blocPlein = '';
+  const ICONE_PLEIN = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/></svg>';
+  const ICONE_REDUIRE = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h5V3M21 8h-5V3M3 16h5v5M21 16h-5v5"/></svg>';
+  function habillerPlein(bouton, on) {
+    bouton.innerHTML = on ? ICONE_REDUIRE : ICONE_PLEIN;
+    bouton.title = on ? 'Quitter le plein écran (Échap)' : 'Afficher ce bloc en plein écran';
+    bouton.setAttribute('aria-label', bouton.title); bouton.setAttribute('aria-pressed', String(on));
+  }
+  function appliquerPlein() {
+    const zone = ecran && ecran.shadowRoot.querySelector('.page'); if (!zone) return;
+    let trouve = false;
+    zone.querySelectorAll('.blocs > section.carte').forEach((c) => {
+      const on = !!blocPlein && c.id === 'bloc-' + blocPlein; if (on) trouve = true;
+      c.classList.toggle('plein', on);
+      const b = c.querySelector(':scope > .tete > .pe'); if (b) habillerPlein(b, on);
+    });
+    if (!trouve) blocPlein = '';
+    zone.classList.toggle('avec-plein', trouve);
+  }
+  function boutonPlein(b) {
+    const bouton = el('button', { class: 'pe', type: 'button', onclick: (e) => { e.stopPropagation(); blocPlein = blocPlein === b.id ? '' : b.id; appliquerPlein(); } });
+    habillerPlein(bouton, blocPlein === b.id);
+    return bouton;
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || !blocPlein || popPhotos || window.__extUlyssMailOuvert) return;
+    const a = (ecran && ecran.shadowRoot.activeElement) || null;
+    if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;      // Échap dans un champ : laissé au champ
+    blocPlein = ''; appliquerPlein();
+  });
   function boutonOrdre(b) {
     const r = b.ordre.recents;
     return el('button', { class: 'ordre', type: 'button', title: r ? 'Plus récents d\'abord — cliquer pour voir les plus anciens d\'abord' : 'Plus anciens d\'abord — cliquer pour voir les plus récents d\'abord', 'aria-label': 'Inverser l\'ordre de la liste',
@@ -787,8 +828,8 @@
       b.lien ? el('div', { style: 'padding:0 20px 14px' }, el('a', { class: 'detail', href: b.lien[1], onclick: (e) => { e.preventDefault(); const a = document.getElementById('ext-ulyss-raccourci-commercial'); if (a) a.click(); } }, b.lien[0] + ' ›')) : null,
       !b.gros && !b.chiffres.length && !b.graphiques.length ? el('div', { class: 'rien' }, 'Ce bloc ne contient rien que l\'extension sache lire : ouvrez le tableau de bord d\'Ulyss pour le voir.') : null];
     const seulsChiffres = b.chiffres.length && !b.graphiques.length && !(b.lignes && b.lignes.length) && !b.tableau;
-    return el('section', { class: 'carte' + (b.large || (!b.demi && b.chiffres.length && !b.graphiques.length) ? ' large' : '') + (seulsChiffres ? ' chiffres' : ''), id: 'bloc-' + b.id, style: '--c:' + c },
-      el('div', { class: 'tete' }, el('div', { class: 'ico' }, icone(b.id, b)), el('h2', {}, b.titre), menus, b.actionTete ? b.actionTete() : null, b.ordre && b.lignes && b.lignes.length > 1 ? boutonOrdre(b) : null, b.total !== null && b.total !== undefined ? el('span', { class: 'nb' }, b.total) : null),
+    return el('section', { class: 'carte' + (b.large || (!b.demi && b.chiffres.length && !b.graphiques.length) ? ' large' : '') + (seulsChiffres ? ' chiffres' : '') + (blocPlein === b.id ? ' plein' : ''), id: 'bloc-' + b.id, style: '--c:' + c },
+      el('div', { class: 'tete' }, el('div', { class: 'ico' }, icone(b.id, b)), el('h2', {}, b.titre), menus, b.actionTete ? b.actionTete() : null, b.ordre && b.lignes && b.lignes.length > 1 ? boutonOrdre(b) : null, b.total !== null && b.total !== undefined ? el('span', { class: 'nb' }, b.total) : null, boutonPlein(b)),
       corps,
       b.table && b.lignes.length !== b.total && !b.erreur ? el('div', { class: 'pied' }, b.lignes.length + ' lignes affichées par Ulyss sur ' + b.total + '.') : null,
       b.info && !b.erreur ? el('div', { class: 'pied' }, b.info) : null);
@@ -4066,6 +4107,7 @@
     const bandeau = el('div', { class: 'bandeau' }, el('div', { class: 'tuiles' }, ordre.flatMap((t) => t[2].map((b) => el('button', { class: 'tuile' + (resume(b) === '0' ? ' zero' : ''), 'data-bloc': 'bloc-' + b.id, style: '--c:' + t[1], title: b.titre, onclick: () => { const c = zone.querySelector('#' + CSS.escape('bloc-' + b.id)); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'start' }); } }, el('b', {}, resume(b)), el('span', {}, COURTS[b.id] || b.titre))))));
     zone.replaceChildren(tete, ...(onglets ? [onglets] : []), bandeau,
       ...ordre.flatMap((t) => [el('div', { class: 'theme', style: '--c:' + t[1] }, el('i', {}), t[0]), el('div', { class: 'blocs l' + largeur }, t[2].map(carte))]));
+    appliquerPlein();
     zone.style.setProperty('--haut', (bandeau.offsetHeight + 12) + 'px');
     { const c = zone.querySelector('.blocs > .carte:not(.large):not(.chiffres)'), w = c ? c.clientWidth : 0; if (w && Math.abs(w - largeurCarte) > 24) { largeurCarte = w; requestAnimationFrame(() => dessiner()); } }
     zone.scrollTop = haut; Object.keys(defil).forEach((id) => { const l = zone.querySelector('#' + CSS.escape(id) + ' .liste'); if (l) l.scrollTop = defil[id]; });
